@@ -20,7 +20,7 @@ jobs:
           python3 - <<'PY'
           import json, os, gzip, urllib.request, collections
           BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
-          SINCE = "2026-11-27T00:00:00Z"   # London is on GMT in November
+          SINCE = "2026-11-28T00:00:00Z"   # London is on GMT in November
           total = 0
           def call(url, data=None, headers={}):
               global total
