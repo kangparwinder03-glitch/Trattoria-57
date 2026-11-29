@@ -255,6 +255,7 @@ textarea{resize:vertical;min-height:44px}
 .tbl.pending .ttop{background:repeating-linear-gradient(135deg,#c86a48 0 8px,#bb5d3c 8px 16px)}
 .glabel .st{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-top:1px}
 .glabel .st.c{color:#e4f0c4}
+.glabel .nx{font-size:calc(11px * var(--lz,1));font-weight:800;letter-spacing:.4px;margin-top:2px;padding:1px 7px;border-radius:8px;background:rgba(255,255,255,.85);color:var(--wine)}
 .mcard{border:1.5px solid var(--parch2);border-radius:14px;background:#fffaf0;padding:12px 14px;margin-bottom:12px}
 .mcard h3{margin:0 0 2px;font-family:Cinzel,Georgia,serif;font-size:13px;letter-spacing:2px}
 .mcard .to{font-size:13px;color:#5d5640;word-break:break-all}
@@ -566,6 +567,7 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 .tile .tn span{font-size:11px;color:#8a7d62;font-weight:700}
 .tile .who{font-weight:700;font-size:14px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .meta{font-size:12px;color:#6d6448;margin-top:2px}
+.tile .nxt{font-size:11px;font-weight:800;color:var(--wine);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .tt2{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:6px;padding-top:6px}
 .tile .tt2 i{font-style:normal;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;border-radius:8px;padding:2px 7px;color:#fff;background:var(--pine)}
 .tile .tt2 em{font-style:normal;font-weight:800;font-size:14px}
@@ -579,6 +581,14 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 @keyframes tReady{50%{box-shadow:0 0 0 4px rgba(122,150,63,.35)}}@keyframes tQr{50%{box-shadow:0 0 0 4px rgba(63,95,134,.35)}}@keyframes tCall{50%{box-shadow:0 0 0 4px rgba(122,79,138,.35)}}
 .ostrip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 18px 0;padding:10px 12px;border-radius:12px;background:#fdf3d6;border:1px solid #f0dca0;font-size:14px}
 .ostrip b{flex:1;min-width:150px}
+.ostrip.nxt{background:#f6e9ec;border-color:#e3c3cb}.ostrip button.wf{background:#fff;color:var(--wine);border:1px solid #e3c3cb}
+.tday{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f6e9ec;border:1px solid #e3c3cb}
+.tday .tdh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.tday .tdh b{font-size:14px;color:var(--wine)}.tday .tdh small{font-size:12px;color:#8a6a70}
+.tday .tdl{display:flex;gap:8px;flex-wrap:wrap}
+.tdc{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:104px;padding:7px 10px;border-radius:10px;border:1.5px solid #e3c3cb;background:#fff;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.tdc b{font-size:17px}.tdc span{font-size:12px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tdc i{font-style:normal;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#8a6a70}
+.tdc.on{border-color:var(--wine);background:var(--wine);color:#fff}.tdc.on i{color:#f3d9de}
+.tdc.add{border-style:dashed;color:var(--wine)}.tdc.add.on{border-style:solid;color:#fff}
 .ostrip button{border:0;border-radius:10px;padding:9px 12px;font-weight:800;font-size:13px}
 .ostrip .ns{background:var(--wine);color:#fff}.ostrip .cx{background:#efe6d6;color:var(--ink)}
 .datebanner{position:absolute;left:50%;top:62px;transform:translateX(-50%);z-index:7;display:none;align-items:center;gap:8px;background:var(--wine);color:#fff;border-radius:14px;padding:7px 8px 7px 14px;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.2);white-space:nowrap}
@@ -590,6 +600,7 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 .bkrow .tm{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:22px;min-width:58px}
 .bkrow .nm{flex:1;min-width:0}.bkrow .nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bkrow .nm small{font-size:12px;color:#6d6448}
 .bkrow .tb{font-weight:800;font-size:13px;text-align:right;white-space:nowrap}
+.bkrow .tb em.turn{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--wine)}
 .bkrow .tb i{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--pine)}
 .bkrow .tb i.p{color:var(--wine)}
 .tpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:6px}
@@ -597,6 +608,7 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 .tpick button small{display:block;font-weight:600;font-size:11px;color:#8a7d62}
 .tpick button.best{border-color:var(--pine);background:#f1f6e6}
 .tpick button.on{background:var(--olive-dk);border-color:var(--olive-dk);color:#fff}.tpick button.on small{color:#e3e9cf}
+.tpick button.busy{border-style:dashed;background:#fbf3f0;color:#9a7f78}.tpick button.busy small{color:#b0533f}.tpick button.busy.on{background:#b0533f;border-color:#b0533f;color:#fff}.tpick button.busy.on small{color:#fde}
 .trial{font-size:12px;color:#6d6448;margin:0 0 12px}
 @media(max-width:560px){.stat{padding:6px 8px;min-width:0}.stat b{font-size:17px}.stat span{font-size:9px;letter-spacing:.3px;white-space:nowrap}}
 
@@ -1064,7 +1076,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="x" id="shClose" aria-label="Close">×</button>
     </div>
     <div class="sh-body">
-      <div id="shNote"></div><div id="shReg"></div>
+      <div id="shDay"></div><div id="shNote"></div><div id="shReg"></div>
       <div class="row2">
         <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
         <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
@@ -1172,7 +1184,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="row2"><div class="fld"><label for="nbEmail">Email (optional)</label><input id="nbEmail" type="email" inputmode="email" maxlength="80"></div>
         <div class="fld"><label for="nbNotes">Notes</label><input id="nbNotes" maxlength="200" placeholder="Allergies, high chair…"></div></div>
       <div class="row2"><div class="fld"><label for="nbBday">Birthday (optional)</label><input id="nbBday" maxlength="5" inputmode="numeric" placeholder="dd/mm"></div><div class="fld"></div></div>
-      <div class="gl-title"><span>Free tables that day</span><em id="nbFreeN"></em></div>
+      <div class="gl-title"><span>Tables at that time</span><em id="nbFreeN"></em></div>
       <div class="tpick" id="nbTables"></div>
       <p class="trial" id="nbHint" style="margin-top:8px"></p>
     </div>
@@ -1230,6 +1242,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sTurn">How long each booking keeps its table (for 2 bookings on one table, e.g. 17:00 then 19:00)</label><select id="sTurn"><option value="60">1 hour</option><option value="90">1h30</option><option value="120">2 hours</option><option value="150">2h30</option><option value="180">3 hours</option></select></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="sAuto" style="width:20px;height:20px"> Show the emails after every booking is saved</label>
       <p class="trial">Nothing is connected yet, so emails are written for you and you send them from your own mail app. Customers confirm by replying YES; then set the booking to Confirmed.</p>
     </div>
@@ -1327,7 +1340,7 @@ let dragging=null, sheetGroup=null;
 // the restaurant's "day" runs until 5am, so a late night stays on that night's floor, bills and kitchen tickets
 function todayKey(){const d=new Date(Date.now()-5*3600e3);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function homePos(id){return {x:T[id].x,y:T[id].y}}
-function defaultState(){const g=DEFAULT_GROUPS();return {groups:g,tables:layoutFrom(g).tables,bookings:{},done:[]}}
+function defaultState(){const g=DEFAULT_GROUPS();return {groups:g,tables:layoutFrom(g).tables,bookings:{},later:{},done:[]}}
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function str(v,max){return typeof v==="string"?v.slice(0,max):""}
 function cleanGroups(gs){
@@ -1348,6 +1361,8 @@ function cleanBooking(b){
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
     status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0};
 }
+// later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
+function cleanLater(b,id){const t=Math.floor(+b.table);if(!(t>=1&&t<=N))return null;return Object.assign(cleanBooking(b),{table:t,id:str(id,24)})}
 function sanitize(d){
   const s=defaultState();
   if(d&&typeof d==="object"){
@@ -1361,6 +1376,7 @@ function sanitize(d){
     }
     for(const k in d)if(k.startsWith("b:")){const id=+k.slice(2);if(!(id>=1&&id<=N))continue;const b=d[k];
       if(b&&typeof b==="object")s.bookings[id]=cleanBooking(b);else delete s.bookings[id]}
+    for(const k in d)if(k.startsWith("q:")){const id=k.slice(2),b=d[k];const c=b&&typeof b==="object"?cleanLater(b,id):null;if(c)s.later[id]=c;else delete s.later[id]}
     const dn=(Array.isArray(d.done)?d.done:[]).concat(Object.keys(d).filter(k=>k.startsWith("d:")).map(k=>d[k]));
     s.done=dn.filter(b=>b&&typeof b==="object").map(b=>Object.assign(cleanBooking(b),{label:str(b.label,40),paidAt:+b.paidAt||0}))
       .sort((a,b)=>a.paidAt-b.paidAt).filter((b,i,a)=>i===0||doneKey(b)!==doneKey(a[i-1])).slice(-300);
@@ -1372,11 +1388,15 @@ function doneKey(d){return String(d.paidAt||0)+"_"+String(d.label||"").replace(/
 function planPatch(from,to){const p={},A=from.bookings||{},B=to.bookings||{};
   const norm=b=>b&&typeof b==="object"?JSON.stringify(cleanBooking(b)):"null";   // compare tidied copies, or a tablet re-saves forever
   new Set([...Object.keys(A),...Object.keys(B)]).forEach(id=>{if(norm(A[id])!==norm(B[id]))p["b:"+id]=B[id]?cleanBooking(B[id]):null});
+  {const QA=from.later||{},QB=to.later||{},nq=(b,id)=>b&&typeof b==="object"?JSON.stringify(cleanLater(b,id)):"null";
+   new Set([...Object.keys(QA),...Object.keys(QB)]).forEach(id=>{if(nq(QA[id],id)!==nq(QB[id],id))p["q:"+id]=QB[id]?cleanLater(QB[id],id):null})}
   if(JSON.stringify(cleanGroups(from.groups||[]))!==JSON.stringify(cleanGroups(to.groups||[])))p.groups=clone(to.groups);
   const seen=new Set((from.done||[]).map(doneKey));(to.done||[]).forEach(d=>{const k=doneKey(d);if(!seen.has(k))p["d:"+k]=clone(d)});
   return p}
 function applyPlanPatch(st,p){const s=clone(st);
+  s.later=s.later||{};
   for(const k in p){if(k.startsWith("b:")){const id=k.slice(2);if(p[k])s.bookings[id]=cleanBooking(p[k]);else delete s.bookings[id]}
+    else if(k.startsWith("q:")){const id=k.slice(2);const c=p[k]?cleanLater(p[k],id):null;if(c)s.later[id]=c;else delete s.later[id]}
     else if(k==="groups"){const L=layoutFrom(p.groups);if(L.ok){s.groups=clone(p.groups);s.tables=L.tables}}
     else if(k.startsWith("d:"))s.done=(s.done||[]).concat([clone(p[k])]).slice(-300)}
   return s}
@@ -1560,8 +1580,9 @@ function renderTiles(){
     if(fk==="qr"){cls="qr";tag="📱 QR order"}
     if(fk==="call"){cls="call";const f=Object.values(flashes).find(x=>x.kind==="call"&&x.tables.some(i=>g.includes(i)));tag=f&&f.what==="bill"?"💷 Bill":f&&f.what==="ready"?"🔔 Food ready":"🙋 Waiter"}
     const bill=act.length?money(billOf(act).total):"";
+    const nq=laterFor(state,g),nxl=nq.length?`<div class="nxt">⏭ Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"";
     sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b><span>${cap} seats</span></div>
-      <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
+      <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
   }
   const picks=typeof pickupRows==="function"?pickupRows():[];
   const part=(title,list)=>list.length?`<div class="tsec"><h4>${title}</h4><div class="tgrid">${list.sort((a,c)=>a.min-c.min).map(x=>x.html).join("")}</div></div>`:"";
@@ -1580,6 +1601,7 @@ function render(){
   let tHtml="",lHtml="",nb=0,guests=0,usedSeats=0,freeTables=0,pend=0;
   for(const g of groups){
     const L=leadOf(g),b=state.bookings[L],cap=seatsOf(g),party=partyOf(b);
+    const nxt=laterFor(state,g);nb+=nxt.length;const nx=nxt[0];
     if(b){nb++;guests+=party;usedSeats+=cap;if(b.status!=="confirmed")pend++}else freeTables+=g.length;
     let seat=0;const fl=flashFor(g),os=orderStatus(g);
     const ord=g.slice().sort((a,c)=>state.tables[a].x-state.tables[c].x);
@@ -1600,7 +1622,7 @@ function render(){
     let bw=x1-x0,bh=a.h,lx=x0,ly=p0.y;
     if(rot){lx=x0+bw/2-bh/2;ly=p0.y+bh/2-bw/2;[bw,bh]=[bh,bw]}
     lHtml+=`<div class="glabel${b?" booked":""}${rot?" rot":""}${effArea()!=="all"&&a.zone!==effArea()?" dim":""}" data-g="${g.join(",")}" style="left:${lx}px;top:${ly}px;width:${bw}px;height:${bh}px">
-      ${top?`<div class="n">${esc(top)}</div>`:""}<div class="m${b||os?"":" big"}">${esc(main)}</div>${sub?`<div class="s">${sub}</div>`:""}${(()=>{const tm=os&&tableTimer(activeFor(g));return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${os?`<div class="ord ${os.st}${fl?" flash":""}">${fl==="srv"?"🔔 Ready":fl==="qr"?"📱 QR order":fl==="call"?"🙋 Waiter":ST_LABEL[os.st]}</div>`:b?`<div class="st${b.status==="confirmed"?" c":""}">${b.status==="confirmed"?"✓ Confirmed":"Pending"}</div>`:""}</div>`;
+      ${top?`<div class="n">${esc(top)}</div>`:""}<div class="m${b||os?"":" big"}">${esc(main)}</div>${sub?`<div class="s">${sub}</div>`:""}${nx?`<div class="nx">Next ${esc(nx.time||"later")}${nxt.length>1?" +"+(nxt.length-1):""}</div>`:""}${(()=>{const tm=os&&tableTimer(activeFor(g));return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${os?`<div class="ord ${os.st}${fl?" flash":""}">${fl==="srv"?"🔔 Ready":fl==="qr"?"📱 QR order":fl==="call"?"🙋 Waiter":ST_LABEL[os.st]}</div>`:b?`<div class="st${b.status==="confirmed"?" c":""}">${b.status==="confirmed"?"✓ Confirmed":"Pending"}</div>`:""}</div>`;
   }
   if(tablesEl._h!==tHtml){tablesEl.innerHTML=tHtml;tablesEl._h=tHtml}if(labelsEl._h!==lHtml){labelsEl.innerHTML=lHtml;labelsEl._h=lHtml}
   $("sPending").textContent=pend;$("sBooked").textContent=nb;$("sGuests").textContent=guests;
@@ -1728,17 +1750,61 @@ function endDrag(e){
 const TIMES=[];for(let h=12;h<=22;h++)for(const m of ["00","30"])TIMES.push(String(h).padStart(2,"0")+":"+m);
 $("fTime").innerHTML=`<option value="">—</option>`+TIMES.map(t=>`<option>${t}</option>`).join("");
 function groupFor(id){return groupsOf(state.tables).find(g=>g.includes(id))}
-function openSheet(id){
+// ---- table turns: one table can hold several bookings in a day (e.g. 17:00 then 19:00) ----
+// state.bookings[lead] is the party on (or due at) the table now; the rest wait in state.later and move up when the table frees.
+const tMin=t=>{const m=/^(\d\d):(\d\d)$/.exec(t||"");return m?+m[1]*60+ +m[2]:null};
+const turnMins=()=>settings.turn||120;
+const turnTxt=m=>Math.floor(m/60)+"h"+(m%60?String(m%60).padStart(2,"0"):"");
+function laterFor(st,g){return Object.values(st.later||{}).filter(b=>g.includes(b.table)).sort((a,c)=>(a.time||"").localeCompare(c.time||""))}
+const newLaterId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const bareBk=b=>{const x=Object.assign({},b);delete x.table;delete x.id;return cleanBooking(x)};
+function tableDay(st,g){const L=leadOf(g),b=st.bookings[L],out=[];if(b)out.push({ref:"b:"+L,b,now:true});laterFor(st,g).forEach(x=>out.push({ref:"q:"+x.id,b:x}));return out}
+function bkRef(st,ref){ref=String(ref||"");const id=ref.slice(2);return ref.startsWith("b:")?st.bookings[id]||null:ref.startsWith("q:")?(st.later||{})[id]||null:null}
+function allBk(st){const units=unitsOf(st.groups),out=[];
+  for(const L in st.bookings){const g=units.find(u=>u.includes(+L))||[+L];out.push({ref:"b:"+L,L:+L,b:st.bookings[L],g})}
+  for(const id in st.later||{}){const b=st.later[id],g=units.find(u=>u.includes(b.table))||[b.table];out.push({ref:"q:"+id,L:leadOf(g),b,g,later:true})}
+  return out.sort((a,c)=>(a.b.time||"").localeCompare(c.b.time||"")||(a.later?1:0)-(c.later?1:0))}
+// other bookings on the same table less than one sitting (Settings: 2 hours unless changed) away from `time`
+function clashesAt(st,g,time,skipRef){const t=tMin(time);if(t==null)return [];
+  return tableDay(st,g).filter(x=>x.ref!==skipRef&&x.b.status!=="noshow"&&x.b.status!=="cancelled").filter(x=>{const u=tMin(x.b.time);return u!=null&&Math.abs(u-t)<turnMins()})}
+const clashTxt=list=>list.map(x=>`${x.b.time} ${(x.b.guests[0]&&x.b.guests[0].name)||"booking"} (${partyOf(x.b)})`).join(", ");
+const seatedNow=(st,g)=>{const b=st.bookings[leadOf(g)];return !!(b&&b.walkin)||(st===state&&activeFor(g).length>0)};
+// put a booking on a table: straight on if it's empty; ahead of the party there if they haven't sat down and the new one is earlier; otherwise next in line
+function placeBooking(st,L,b){st.later=st.later||{};const g=unitsOf(st.groups).find(u=>u.includes(L))||[L],lead=leadOf(g),cur=st.bookings[lead];
+  if(!cur){st.bookings[lead]=b;return "b:"+lead}
+  const id=newLaterId();
+  if(!seatedNow(st,g)&&tMin(b.time)!=null&&tMin(cur.time)!=null&&tMin(b.time)<tMin(cur.time)){st.later[id]=Object.assign({},cur,{table:lead,id});st.bookings[lead]=b;return "b:"+lead}
+  st.later[id]=Object.assign({},b,{table:lead,id});return "q:"+id}
+// when a table frees (paid, no-show, cancelled, moved) its next booking moves up; an earlier booking goes ahead of one not yet seated.
+// Same answer on every tablet (it reuses the later booking's id), so two tablets doing it at once don't make copies.
+function turnTables(st){if(!st.later)st.later={};let ch=false;
+  for(const g of unitsOf(st.groups)){const L=leadOf(g),q=laterFor(st,g);if(!q.length)continue;const cur=st.bookings[L],n=q[0];
+    if(!cur){if(st===state&&activeFor(g).length)continue;delete st.later[n.id];st.bookings[L]=bareBk(n);ch=true;continue}
+    if(!seatedNow(st,g)&&tMin(n.time)!=null&&tMin(cur.time)!=null&&tMin(n.time)<tMin(cur.time)){st.later[n.id]=Object.assign(clone(cur),{table:L,id:n.id});st.bookings[L]=bareBk(n);ch=true}}
+  return ch}
+// sheetSlot: null = the booking on the table now · "q:<id>" = one of its later bookings · "add" = a new later booking · "first" = seat a walk-in ahead of the booking due
+let sheetSlot=null;
+function openSheet(id,slot){
   const g=groupFor(id);sheetGroup=g;render();
-  const L=leadOf(g),b=state.bookings[L],cap=seatsOf(g);
+  const L=leadOf(g),cur=state.bookings[L],cap=seatsOf(g);
+  sheetSlot=slot||null;if(String(sheetSlot).startsWith("q:")&&!bkRef(state,sheetSlot))sheetSlot=null;if(sheetSlot==="first"&&!cur)sheetSlot=null;
+  const later=String(sheetSlot).startsWith("q:"),b=later?bkRef(state,sheetSlot):sheetSlot?null:cur;
   const ids=g.slice().sort((a,b)=>a-b);
   $("shTitle").innerHTML=esc(gnameLong(g))+`<span class="chip">${cap} people</span>`;
-  $("shSub").textContent=b?"Booked":(g.length>1?`${g.length} tables joined`:"Free");
+  $("shSub").textContent=later?"Later booking on this table":sheetSlot==="add"?"Another booking on this table, later on":sheetSlot==="first"?`Walk-in before the ${cur.time||"next"} booking`:b?"Booked":(g.length>1?`${g.length} tables joined`:"Free");
   const nowT=(()=>{const d=new Date();let h=d.getHours(),m=d.getMinutes()<30?"30":"00";if(m==="00")h++;return String(Math.min(22,Math.max(12,h))).padStart(2,"0")+":"+m})();
-  $("fTime").value=b?b.time:(dateKey===todayKey()?nowT:"19:30");$("fNotes").value=b?b.notes:"";
+  const day=tableDay(state,g);
+  const afterT=(()=>{const ts=day.map(x=>tMin(x.b.time)).filter(x=>x!=null);if(!ts.length)return "19:30";let m=Math.ceil((Math.max(...ts)+turnMins())/30)*30;m=Math.min(m,22*60);return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")})();
+  $("fTime").value=b?b.time:sheetSlot==="add"?afterT:(dateKey===todayKey()?nowT:"19:30");$("fNotes").value=b?b.notes:"";
+  // every booking on this table today, so staff can see the turns and add the next one
+  const myRef=later?sheetSlot:sheetSlot?"":"b:"+L;
+  $("shDay").innerHTML=day.length?`<div class="tday"><div class="tdh"><b>This table today</b><small>kept ${turnTxt(turnMins())} per booking</small></div><div class="tdl">`+
+    day.map(x=>{const n=(x.b.guests[0]&&x.b.guests[0].name)||"Guest";const tag=x.now?(seatedNow(state,g)?"seated now":"due first"):"later";
+      return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span><i>${tag}</i></button>`}).join("")+
+    (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>Add a later booking</span></button>`)+`</div></div>`:"";
   $("fSize").innerHTML=Array.from({length:Math.max(cap+6,partyOf(b))},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
   $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(cap,2));
-  $("shWalk").style.display=b?"none":"";$("shOrder").style.display=b?"":"none";
+  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shSave").style.display=sheetSlot==="first"?"none":"";
   $("fEmail").value=b?b.email:"";setSeg(b?b.status:"pending");$("shMail").style.display=b?"":"none";
   const guests=b?b.guests:[];const rows=Math.max(cap,guests.length);
   let h="";for(let i=0;i<rows;i++){const gu=guests[i]||{name:"",phone:""};
@@ -1747,9 +1813,9 @@ function openSheet(id){
       <input class="gp" type="tel" inputmode="tel" placeholder="Phone" maxlength="30" value="${esc(gu.phone)}"></div>`}
   $("guestList").innerHTML=h;
   $("shNote").innerHTML=guests.filter(x=>x.name.trim()).length>cap?`<div class="note">More guests than seats — join another table or remove some names.</div>`:"";
-  $("shSplit").style.display=g.length>1?"":"none";$("shJoin").style.display=T[g[0]].join?"":"none";
+  $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
   showReg("shReg",(guests[0]||{}).phone,b&&b.email);
-  $("shClear").style.display=b&&!b.walkin&&!activeFor(g).length?"":"none";$("shNoShow").style.display=b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=b&&b.walkin&&!activeFor(g).length?"":"none";
+  $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
@@ -1760,7 +1826,11 @@ function updateCount(){
   $("shCount").textContent=`${n} / ${seatsOf(sheetGroup)}`;
 }
 $("guestList").addEventListener("input",e=>{updateCount();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
-function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;render();applySnapshotLater()}
+function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;sheetSlot=null;render();applySnapshotLater()}
+$("fTime").addEventListener("change",()=>{const c=document.querySelector("#shDay .tdc.add.on b");if(c)c.textContent=$("fTime").value});
+$("shDay").addEventListener("click",e=>{const c=e.target.closest(".tdc[data-slot]");if(!c||!sheetGroup)return;const id=sheetGroup[0];openSheet(id,c.dataset.slot||null)});
+// find a booking again after a save (turnTables may have moved it on or off the table)
+function refOf(st,b){const n=(b.guests[0]&&b.guests[0].name)||"";const x=allBk(st).find(y=>y.b.time===b.time&&((y.b.guests[0]&&y.b.guests[0].name)||"")===n&&y.b.size===b.size);return x?x.ref:null}
 $("shClose").onclick=closeSheet;
 $("sheetOv").addEventListener("pointerdown",e=>{if(e.target===$("sheetOv"))closeSheet()});
 $("shSave").onclick=()=>{
@@ -1770,12 +1840,20 @@ $("shSave").onclick=()=>{
   if(!rows.some(r=>r.name)){toast("Add the lead guest's name (or tap Walk-in)");$("guestList").querySelector(".gn").focus();return}
   const em=$("fEmail").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
-  const g=groupFor(sheetGroup[0]),L=leadOf(g),old=state.bookings[L];
+  const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,later=String(slot).startsWith("q:");
+  const old=later?bkRef(state,slot):slot?null:state.bookings[L];
   const isNew=!old;
-  state.bookings[L]={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,walkin:old?old.walkin:false,
-    sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0};
-  save();toast("Booking saved");closeSheet();
-  if(settings.auto&&(isNew||!state.bookings[L].sentOwner))openMail(L);
+  const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,walkin:old?old.walkin:false,
+    sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
+  const go=()=>{
+    if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
+    else if(slot==="add")placeBooking(state,L,nb);
+    else state.bookings[L]=nb;
+    save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
+    const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
+    if(settings.auto&&b2&&(isNew||!b2.sentOwner))openMail(ref)};
+  const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
+  if(cl.length)ask(`Too close to another booking`,`${gname(g)} also has ${clashTxt(cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Save anyway?`,go);else go();
 };
 $("shWalk").onclick=()=>{
   if(readOnly){toast("View only");return}
@@ -1783,9 +1861,12 @@ $("shWalk").onclick=()=>{
   const rows=[...document.querySelectorAll("#guestList .guest")].map(r=>({name:r.querySelector(".gn").value.trim(),phone:r.querySelector(".gp").value.trim()})).filter(x=>x.name||x.phone);
   if(!rows.length||!rows[0].name)rows.unshift({name:"Walk-in",phone:rows[0]?rows[0].phone:""});
   const d=new Date();
+  if(sheetSlot==="first"&&state.bookings[L]){const cur=state.bookings[L],id=newLaterId();state.later[id]=Object.assign({},cur,{table:L,id})}
   state.bookings[L]={time:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"),notes:$("fNotes").value.trim(),guests:rows.slice(0,1).concat(rows.slice(1).filter(x=>x.name)),
     email:"",status:"confirmed",size:+$("fSize").value||2,walkin:true,sentOwner:0,sentCustomer:0};
-  save();closeSheet();toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`);openOrder(L);
+  save();closeSheet();
+  {const nx=laterFor(state,g)[0];toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`+(nx?` · next booking ${nx.time} (${(nx.guests[0]&&nx.guests[0].name)||"guest"})`:""),nx?5000:2200)}
+  openOrder(L);
 };
 // a party has gone: joined tables go back to how they normally stand (Table 1, 10 and 11 stay as their pairs)
 function unjoinAfter(g){if(!g||g.length<2||activeFor(g).length)return;
@@ -1807,10 +1888,15 @@ function askEnd(L,kind){
       kind==="noshow"?"Marks it as a no-show and frees the table. It's kept in the day report.":kind==="walkout"?"They sat down but left without ordering. The table goes back to free and it's counted as a walk-out in the day report.":"Frees the table. The booking is kept in the records as cancelled.",
       ()=>{if($("ordOv").classList.contains("show"))closeOrder();if($("sheetOv").classList.contains("show"))closeSheet();endBooking(L,kind)});
 }
-$("oStrip").addEventListener("click",e=>{const b=e.target.closest("[data-end]");if(!b||!ord)return;askEnd(leadOf(curGroup()),b.dataset.end)});
+$("oStrip").addEventListener("click",e=>{if(e.target.closest("[data-wf]")&&ord&&!ord.pickup){const L=leadOf(curGroup());closeOrder();openSheet(L,"first");return}const b=e.target.closest("[data-end]");if(!b||!ord)return;askEnd(leadOf(curGroup()),b.dataset.end)});
 $("shNoShow").onclick=()=>{askEnd(leadOf(groupFor(sheetGroup[0])),"noshow")};
 $("shWalkOut").onclick=()=>{askEnd(leadOf(groupFor(sheetGroup[0])),"walkout")};
-$("shClear").onclick=()=>askEnd(leadOf(groupFor(sheetGroup[0])),"cancelled");
+$("shClear").onclick=()=>{const slot=sheetSlot;
+  if(String(slot).startsWith("q:")){if(readOnly){toast("View only");return}const id=slot.slice(2),b=state.later[id];if(!b)return;const who=(b.guests[0]&&b.guests[0].name)||"this booking";
+    ask(`Cancel ${who}'s ${b.time} booking?`,"Takes it off this table. It's kept in the records as cancelled.",()=>{const bk=state.later[id];if(!bk)return;
+      state.done=(state.done||[]).concat([Object.assign(bareBk(bk),{status:"cancelled",label:gname(groupFor(bk.table)),paidAt:Date.now()})]).slice(-300);delete state.later[id];save();
+      if($("sheetOv").classList.contains("show"))closeSheet();toast(`${who}'s ${bk.time} booking cancelled`)});return}
+  askEnd(leadOf(groupFor(sheetGroup[0])),"cancelled")};
 $("shJoin").onclick=()=>{
   if(readOnly){toast("View only");return}
   const g=groupFor(sheetGroup[0]),L=leadOf(g),z=T[L].zone,hp=homePos(L);
@@ -1836,7 +1922,7 @@ $("shSplit").onclick=()=>{
   closeSheet();if(commit(ng,moved))toast("Tables split — back in their places");
 };
 
-$("shMail").onclick=()=>{const L=leadOf(groupFor(sheetGroup[0]));closeSheet();openMail(L)};
+$("shMail").onclick=()=>{const L=leadOf(groupFor(sheetGroup[0])),slot=sheetSlot;closeSheet();openMail(String(slot).startsWith("q:")?slot:"b:"+L)};
 
 // ---------- emails (trial: compose only, sent from the user's own mail app) ----------
 const R={name:"Trattoria 57",tag:"Italian Kitchen & Bar",addr:"55/57 Gisburn Road, Barnoldswick, Lancashire, BB18 5HB",tel:"01282 816554"};
@@ -1848,7 +1934,8 @@ function cleanHH(h){if(!h||typeof h!=="object")return null;const tm=v=>/^\d{2}:\
 function hhActive(){const h=settings&&settings.hh;if(!h||!h.on)return false;const d=new Date(),m=d.getHours()*60+d.getMinutes(),
   mm=v=>+v.slice(0,2)*60+ +v.slice(3),a=mm(h.from),b=mm(h.to);if(!h.days.includes(d.getDay()))return false;return a<=b?(m>=a&&m<b):(m>=a||m<b)}
 function priceOf(n){const it=ITEMS[n];if(!it)return 0;if(hhActive()&&settings.hh.cats.includes(it.cat))return Math.round(it.p*(100-settings.hh.pct))/100;return it.p}
-let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
+function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:120}
+let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
 const cleanUrl=u=>{u=str(u,200).trim();if(!u)return "";if(/^@?[A-Za-z0-9._]{2,30}$/.test(u))return "https://www.instagram.com/"+u.replace(/^@/,"")+"/";return /^https?:\/\//.test(u)?u:"https://"+u};
 const pickPct=v=>v===undefined||v===null||v===""?10:Math.max(0,Math.min(50,+v||0));
@@ -1859,12 +1946,12 @@ const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discou
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
-function composeFor(L){
-  const g=groupsOf(state.tables).find(g=>leadOf(g)===L),b=state.bookings[L];if(!g||!b)return null;
+function composeFor(ref){
+  if(typeof ref==="number"||/^\d+$/.test(ref))ref="b:"+ref;const b=bkRef(state,ref);if(!b)return null;const g=groupFor(ref.startsWith("q:")?b.table:+ref.slice(2));if(!g)return null;
   const tables=gnameLong(g);
   const named=b.guests.filter(x=>x.name.trim()),party=partyOf(b),cap=seatsOf(g);
   const lead=named[0]||{name:"",phone:""},first=(lead.name.split(" ")[0]||"there");
@@ -1899,14 +1986,14 @@ $("mailOv").addEventListener("pointerdown",e=>{if(e.target===$("mailOv"))closeMa
 $("mailBody").addEventListener("click",e=>{
   const bt=e.target.closest("button");if(!bt||mailLead==null)return;const L=mailLead;
   if(bt.dataset.act==="settings"){closeMail();openSettings();return}
-  if(bt.dataset.act==="edit"){closeMail();openSheet(L);setTimeout(()=>$("fEmail").focus(),50);return}
+  if(bt.dataset.act==="edit"){closeMail();const r=String(L),b0=bkRef(state,r.startsWith("q:")||r.startsWith("b:")?r:"b:"+r);if(!b0)return;openSheet(r.startsWith("q:")?b0.table:+r.replace("b:",""),r.startsWith("q:")?r:null);setTimeout(()=>$("fEmail").focus(),50);return}
   const c=composeFor(L);if(!c)return;const m=bt.dataset.k==="owner"?c.owner:c.cust;
   if(bt.classList.contains("copy")){const txt=`To: ${m.to}\nSubject: ${m.subject}\n\n${m.body}`;
     (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast("Email copied")).catch(()=>{
       const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();
       try{document.execCommand("copy");toast("Email copied")}catch(_){toast("Couldn't copy — select the text instead")}ta.remove()});}
   if(bt.classList.contains("mark")){if(readOnly){toast("View only");return}
-    const b=state.bookings[L];if(!b)return;const f=bt.dataset.k==="owner"?"sentOwner":"sentCustomer";
+    const b=bkRef(state,/^\d+$/.test(String(L))?"b:"+L:L);if(!b)return;const f=bt.dataset.k==="owner"?"sentOwner":"sentCustomer";
     b[f]=b[f]?0:Date.now();save();openMail(L)}
 });
 const DAYN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -1916,7 +2003,7 @@ function fillHH(){const h=settings.hh||cleanHH({});$("hhOn").checked=!!(settings
 function readHH(){return cleanHH({on:$("hhOn").checked,from:$("hhFrom").value,to:$("hhTo").value,pct:$("hhPct").value,
   days:[...$("hhDays").querySelectorAll("input:checked")].map(i=>+i.value),cats:[...$("hhCats").querySelectorAll("input:checked")].map(i=>i.value)})}
 document.addEventListener("click",e=>{if(e.target.closest("#sDevMode")){const ov=document.querySelector(".overlay.show");if(ov)ov.classList.remove("show");openModePicker()}});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
@@ -1924,10 +2011,10 @@ $("setSave").onclick=async()=>{
   const em=$("sOwner").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH()};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -1935,7 +2022,7 @@ function subscribeSettings(){
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
     try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -2750,7 +2837,9 @@ function renderOrder(){
   $("oSub").textContent=(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
   {const waiting=!ord.pickup&&b&&!b.walkin&&!ordTickets().length;const lead=b&&b.guests[0]&&b.guests[0].name;
    const bal=(!ord.pickup&&b&&isAlg(b.notes)?`<div class="ostrip alg"><b>⚠ Booking note: ${esc(b.notes)}</b></div>`:"")+(!ord.pickup&&b?profStrip(b):"");
-   $("oStrip").innerHTML=bal+(waiting?`<div class="ostrip"><b>⏳ Waiting for ${esc(lead||"guests")}${b.time?" · "+esc(b.time):""}</b><button class="ns" data-end="noshow">🚫 No-show</button><button class="cx" data-end="cancelled">Cancel booking</button></div>`:"")+
+   $("oStrip").innerHTML=bal+(waiting?`<div class="ostrip"><b>⏳ Waiting for ${esc(lead||"guests")}${b.time?" · "+esc(b.time):""}</b><button class="ns" data-end="noshow">🚫 No-show</button><button class="cx" data-end="cancelled">Cancel booking</button><button class="wf" data-wf="1">🚶 Walk-in first</button></div>`:"")+
+     (()=>{if(ord.pickup)return "";const q=laterFor(state,g);if(!q.length)return "";const n=q[0],nm=(n.guests[0]&&n.guests[0].name)||"Guest";
+       return `<div class="ostrip nxt"><b>⏭ Next booking on this table: ${esc(n.time||"later")} · ${esc(nm)} · ${partyOf(n)}${q.length>1?` (+${q.length-1} more)`:""}</b></div>`})()+
      (()=>{if(!ord.pickup||ord.walk)return "";const live=ordTickets().filter(t=>!t.closed&&t.pat);if(!live.length)return "";const held=live.filter(t=>t.wait&&t.fireAt);
        return `<div class="ostrip pat"><b>⏰ Collection ${esc(live[0].pat)}${held.length?" · goes to the kitchen at "+timeOf(Math.min(...held.map(t=>t.fireAt))):" · in the kitchen"}</b><button data-pat="change">Change time</button>${held.length?`<button class="cx" data-pat="now">🔥 Send now</button>`:""}</div>`})()+
      (!ord.pickup&&b&&b.walkin&&!ordTickets().length&&!cart().length?`<div class="ostrip"><b>🪑 Walk-in · nothing ordered yet</b><button class="cx" data-end="walkout">🚶 Walked out</button></div>`:"");}
@@ -3543,7 +3632,7 @@ function buildReport(src){
   shifts().forEach(x=>{const st=Math.max(x.in,ds),en=Math.min(x.out||Date.now(),de);if(en<=st)return;
     let ms=en-st;x.breaks.forEach(b=>{const bs=Math.max(b.s,st),be=Math.min(b.e||en,en);if(be>bs)ms-=be-bs});staffH[x.staff]=(staffH[x.staff]||0)+Math.max(0,ms)});
   const labour=Object.values(staffH).reduce((a,x)=>a+x,0);
-  const bk=src?src.bk:Object.values(state.bookings).concat(state.done||[]);const bGuests=bk.reduce((a,b)=>a+partyOf(b),0),bConf=bk.filter(b=>b.status==="confirmed").length,noShows=bk.filter(b=>b.status==="noshow").length,cancels=bk.filter(b=>b.status==="cancelled").length,walkouts=bk.filter(b=>b.status==="walkout").length;
+  const bk=src?src.bk:Object.values(state.bookings).concat(Object.values(state.later||{}),state.done||[]);const bGuests=bk.reduce((a,b)=>a+partyOf(b),0),bConf=bk.filter(b=>b.status==="confirmed").length,noShows=bk.filter(b=>b.status==="noshow").length,cancels=bk.filter(b=>b.status==="cancelled").length,walkouts=bk.filter(b=>b.status==="walkout").length;
   return {voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash,card,cash,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
 }
 const mins=ms=>Math.round(ms/60000)+" min";
@@ -3625,7 +3714,7 @@ async function loadPeriod(kind,k){
   const P=periodRange(kind,k),key=kind+":"+P.s,c=perCache[key];
   if(c&&Date.now()-c.at<60000)return c.Pd;
   const [tk,prev,days]=await Promise.all([ticketsBetween(P.s,P.e),ticketsBetween(P.prevS,P.prevE).catch(()=>[]),Promise.all(P.days.map(d=>loadDay(d).catch(()=>defaultState())))]);
-  const bk=[];days.forEach(st=>bk.push(...Object.values(st.bookings||{}),...(st.done||[])));
+  const bk=[];days.forEach(st=>bk.push(...Object.values(st.bookings||{}),...Object.values(st.later||{}),...(st.done||[])));
   const ds=new Date(P.s+"T00:00:00").getTime(),de=new Date(P.e+"T00:00:00").getTime()+864e5;
   const R=buildReport({tk,ds,de,bk});
   const Rp=buildReport({tk:prev,ds:new Date(P.prevS+"T00:00:00").getTime(),de:ds,bk:[]});
@@ -4009,13 +4098,13 @@ async function allDays(){
 async function openBookings(){
   $("bkOv").classList.add("show");$("bkBody").innerHTML=`<div class="empty">Loading…</div>`;
   const days=await allDays();await guestIndex();const keys=Object.keys(days).sort();let html="",total=0;
-  for(const k of keys){const st=days[k];const units=unitsOf(st.groups);
-    const rows=Object.entries(st.bookings).map(([L,b])=>{const g=units.find(u=>u.includes(+L))||[+L];return {L:+L,b,g}}).sort((a,c)=>(a.b.time||"").localeCompare(c.b.time||""));
+  for(const k of keys){const st=days[k];
+    const rows=allBk(st);const turns={},nth={};rows.forEach(x=>{const t=leadOf(x.g);turns[t]=(turns[t]||0)+1;nth[x.ref]=turns[t]});const nthTxt=n=>n+(n%10===1&&n!==11?"st":n%10===2&&n!==12?"nd":n%10===3&&n!==13?"rd":"th");
     if(!rows.length)continue;total+=rows.length;
     const guests=rows.reduce((a,x)=>a+partyOf(x.b),0);
     html+=`<div class="bkday"><h4><span>${esc(dayLabel(k).toUpperCase())}</span><span>${rows.length} · ${guests} guests</span></h4>`+rows.map(x=>{const n=x.b.guests[0]||{};
-      return `<div class="bkrow" data-d="${k}" data-l="${x.L}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}</small></div>
-        <div class="tb">${esc(gname(x.g))}<i class="${x.b.status==="confirmed"?"":"p"}">${x.b.walkin?"seated":x.b.status==="confirmed"?"confirmed":"pending"}</i></div></div>`}).join("")+`</div>`;}
+      return `<div class="bkrow" data-d="${k}" data-l="${x.L}" data-r="${x.later?x.ref:""}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}</small></div>
+        <div class="tb">${esc(gname(x.g))}${turns[leadOf(x.g)]>1?`<em class="turn">${nthTxt(nth[x.ref])} of ${turns[leadOf(x.g)]} here</em>`:""}<i class="${x.b.status==="confirmed"?"":"p"}">${x.b.walkin?"seated":x.b.status==="confirmed"?"confirmed":"pending"}</i></div></div>`}).join("")+`</div>`;}
   $("bkSub").textContent=total?`${total} booking${total===1?"":"s"} from today onwards`:"Today and upcoming";
   $("bkBody").innerHTML=html||`<div class="empty">No upcoming bookings yet.<br>Tap <b>+ New booking</b> to book any day.</div>`;
 }
@@ -4024,21 +4113,26 @@ $("bkBtn").onclick=openBookings;
 $("bkClose").onclick=()=>$("bkOv").classList.remove("show");
 $("bkBody").addEventListener("click",e=>{const r2=e.target.closest(".bkrow");if(!r2)return;const k=r2.dataset.d,L=+r2.dataset.l;
   $("bkOv").classList.remove("show");
-  const go=()=>{if(state.bookings[L])openSheet(L)};
+  const r=r2.dataset.r;const go=()=>{if(r){const b=bkRef(state,r);if(b)openSheet(b.table,r);else if(state.bookings[L])openSheet(L)}else if(state.bookings[L])openSheet(L)};
   if(k!==dateKey){setDate(k);toast("Showing "+dayLabel(k));setTimeout(go,700)}else go()});
 // new booking form
 let nb={table:null,day:null};
 async function nbRefresh(){
   const k=$("nbDate").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
-  const size=+$("nbSize").value||2;const st=await loadDay(k);nb.day=st;
-  const free=unitsOf(st.groups).filter(g=>!st.bookings[leadOf(g)]).map(g=>({g,cap:seatsOf(g)}));
-  const zr=g=>T[g[0]].zone==="din"?0:1;const fits=free.filter(x=>x.cap>=size).sort((a,c)=>(a.cap-c.cap)||(zr(a.g)-zr(c.g))||(leadOf(a.g)-leadOf(c.g)));
-  const best=fits.length?fits[0].cap:null;
-  if(nb.table&&!fits.some(x=>x.g.includes(nb.table)))nb.table=null;
-  $("nbFreeN").textContent=`${fits.length} fit ${size} guest${size===1?"":"s"}`;
-  $("nbTables").innerHTML=fits.map(x=>`<button data-t="${leadOf(x.g)}" class="${x.g.includes(nb.table)?"on":""}${x.cap===best?" best":""}">${esc(gname(x.g))}<small>${x.cap} seats${isBar(x.g[0])?" · bar":""}</small></button>`).join("")||
-    `<div class="note" style="grid-column:1/-1">No single free table fits ${size} that day. Pick the day on the floor plan and join tables first, then book.</div>`;
-  $("nbHint").textContent=fits.length?"Green = best fit. Need tables joined? Join them on that day's floor plan first.":"";
+  const size=+$("nbSize").value||2,tm=$("nbTime").value;const st=await loadDay(k);if(k!==$("nbDate").value||tm!==$("nbTime").value)return;nb.day=st;
+  // a table already booked that day still counts if the other bookings are a full sitting away (e.g. 17:00 and 19:00)
+  const all=unitsOf(st.groups).map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"")}));
+  const zr=g=>T[g[0]].zone==="din"?0:1;const ok=all.filter(x=>x.cap>=size&&!x.cl.length).sort((a,c)=>(a.cap-c.cap)||(a.day.length-c.day.length)||(zr(a.g)-zr(c.g))||(leadOf(a.g)-leadOf(c.g)));
+  const busy=all.filter(x=>x.cap>=size&&x.cl.length).sort((a,c)=>(a.cap-c.cap)||(leadOf(a.g)-leadOf(c.g)));
+  const best=ok.length?ok[0].cap:null;
+  if(nb.table&&!ok.concat(busy).some(x=>x.g.includes(nb.table)))nb.table=null;
+  const around=x=>{const t=tMin(tm),bs=x.day.map(y=>y.b.time).filter(Boolean).sort();if(!bs.length)return "";const before=bs.filter(y=>tMin(y)<t),after=bs.filter(y=>tMin(y)>t);
+    return after.length?` · free till ${after[0]}`:before.length?` · after ${before[before.length-1]}`:""};
+  $("nbFreeN").textContent=`${ok.length} free at ${tm} for ${size}`;
+  $("nbTables").innerHTML=ok.map(x=>`<button data-t="${leadOf(x.g)}" class="${x.g.includes(nb.table)?"on":""}${x.cap===best?" best":""}">${esc(gname(x.g))}<small>${x.cap} seats${isBar(x.g[0])?" · bar":""}${around(x)}</small></button>`).join("")+
+    busy.map(x=>`<button data-t="${leadOf(x.g)}" class="busy${x.g.includes(nb.table)?" on":""}">${esc(gname(x.g))}<small>⚠ booked ${esc(x.cl.map(y=>y.b.time).join(", "))}</small></button>`).join("")||
+    `<div class="note" style="grid-column:1/-1">No single table fits ${size} that day. Pick the day on the floor plan and join tables first, then book.</div>`;
+  $("nbHint").textContent=ok.length||busy.length?`Green = best fit. Tables are free if their other bookings are ${turnTxt(turnMins())} or more away (change it in Settings). Need tables joined? Join them on that day's floor plan first.`:"";
 }
 function openNewBooking(){
   const t=todayKey();$("nbDate").value=dateKey>=t?dateKey:t;$("nbDate").min=t;
@@ -4050,7 +4144,7 @@ function openNewBooking(){
 $("bkNew").onclick=openNewBooking;
 $("nbClose").onclick=()=>$("nbOv").classList.remove("show");
 $("nbBack").onclick=()=>{$("nbOv").classList.remove("show");openBookings()};
-["nbDate","nbSize"].forEach(id=>$(id).addEventListener("change",nbRefresh));
+["nbDate","nbSize","nbTime"].forEach(id=>$(id).addEventListener("change",nbRefresh));
 $("nbTables").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(!b)return;nb.table=+b.dataset.t;
   $("nbTables").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b))});
 $("nbSave").onclick=async()=>{
@@ -4063,15 +4157,18 @@ $("nbSave").onclick=async()=>{
   if(!nb.table){toast("Pick a table");return}
   const st=k===dateKey?state:await loadDay(k);
   const g=unitsOf(st.groups).find(u=>u.includes(nb.table));const L=leadOf(g);
-  if(st.bookings[L]){toast("Someone just booked that table — pick another");nbRefresh();return}
-  st.bookings[L]={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
+  const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
+  const cl=clashesAt(st,g,nbk.time,"");
+  if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
+  nb.okClash=false;
+  placeBooking(st,L,nbk);if(k!==dateKey)turnTables(st);
   try{await saveDay(k,st)}catch(e){toast("Couldn't save — try again");return}
   {const ph=$("nbPhone").value.trim(),nt=$("nbNotes").value.trim(),bd=parseBday($("nbBday").value);
    if(normPh(ph))upsertGuest(ph,Object.assign({name},em?{email:em}:{},bd?{bday:bd}:{},isAlg(nt)?{allergy:nt}:{}))}
   $("nbOv").classList.remove("show");
   toast(`Booked ${name} · ${dayLabel(k)} ${$("nbTime").value} · ${gname(g)}`);
   if(k!==dateKey)setDate(k);
-  setTimeout(()=>{if(settings.auto&&state.bookings[L])openMail(L)},k!==dateKey?800:50);
+  setTimeout(()=>{const r=refOf(state,nbk);if(settings.auto&&r)openMail(r)},k!==dateKey?800:50);
 };
 
 // ---- QR code sheet ----
@@ -4777,7 +4874,7 @@ async function guestIndex(force){
   const days=await allDaysAny(),idx={};
   const add=(k,b,done)=>{const lead=(b.guests&&b.guests[0])||{};const keys=[normPh(lead.phone),(b.email||"").toLowerCase().trim()].filter(Boolean);if(!keys.length)return;
     const e={day:k,name:lead.name||"",status:b.status,notes:b.notes||"",email:b.email||"",phone:lead.phone||"",done};keys.forEach(x=>(idx[x]=idx[x]||[]).push(e))};
-  for(const [k,st] of Object.entries(days)){Object.values(st.bookings||{}).forEach(b=>add(k,b,false));(st.done||[]).forEach(b=>add(k,b,true))}
+  for(const [k,st] of Object.entries(days)){Object.values(st.bookings||{}).concat(Object.values(st.later||{})).forEach(b=>add(k,b,false));(st.done||[]).forEach(b=>add(k,b,true))}
   gIdx=idx;gIdxAt=Date.now();return idx;
 }
 function regInfo(phone,email){
@@ -4822,9 +4919,9 @@ function openReminders(){
   rmDay=addDays(todayKey(),1);$("bkOv").classList.remove("show");
   openX("remind","Reminders","",async e=>{
     const nav=e.target.closest("[data-rd]");if(nav){const nk=addDays(rmDay,+nav.dataset.rd);if(nk<todayKey())return;rmDay=nk;renderRemind();return}
-    const cp=e.target.closest("[data-rc]");if(cp){const b=rmState&&rmState.bookings[+cp.dataset.rc];if(b)copyText(remindMsg(rmDay,b),"Message copied");return}
+    const cp=e.target.closest("[data-rc]");if(cp){const b=rmState&&bkRef(rmState,cp.dataset.rc);if(b)copyText(remindMsg(rmDay,b),"Message copied");return}
     const mk=e.target.closest("[data-rm],[data-rl]");if(!mk)return;
-    const L=+(mk.dataset.rm||mk.dataset.rl),st=rmState,b=st&&st.bookings[L];if(!b)return;if(readOnly){toast("View only");return}
+    const st=rmState,b=st&&bkRef(st,mk.dataset.rm||mk.dataset.rl);if(!b)return;if(readOnly){toast("View only");return}
     b.reminded=mk.dataset.rm&&b.reminded?0:Date.now();try{await saveDay(rmDay,st)}catch(_){toast("Couldn't save");return}
     if(mk.dataset.rm)renderRemind();else setTimeout(renderRemind,400);
   });
@@ -4833,17 +4930,16 @@ function openReminders(){
 async function renderRemind(){
   const k=rmDay;$("xTitle").textContent="Reminders · "+dayLabel(k);$("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button>`;
   const st=await loadDay(k);if(k!==rmDay||xKind!=="remind")return;rmState=st;
-  const units=unitsOf(st.groups);
-  const rows=Object.entries(st.bookings).filter(([,b])=>!b.walkin).map(([L,b])=>({L:+L,b,g:units.find(u=>u.includes(+L))||[+L]})).sort((a,c)=>(a.b.time||"").localeCompare(c.b.time||""));
+  const rows=allBk(st).filter(x=>!x.b.walkin);
   const n=rows.filter(x=>x.b.reminded).length;
   $("xSub").textContent=rows.length?`${n} of ${rows.length} reminded`:"Text or email guests the day before";
   $("xBody").innerHTML=`<div class="wknav"><button data-rd="-1">‹</button><b>${esc(longDate(k))}</b><button data-rd="1">›</button></div>`+(rows.length?rows.map(x=>{
     const g=x.b.guests[0]||{},m=remindMsg(k,x.b),ph=(g.phone||"").replace(/[^\d+]/g,"");
     const mt=x.b.email?mailto({to:x.b.email,subject:`Your table at ${R.name} — ${shortDate(k)}`,body:m}):"";
     return `<div class="rmrow${x.b.reminded?" done":""}"><div class="rmh"><b>${esc(x.b.time||"—")} · ${regStar(g.phone,x.b.email)}${esc(g.name||"Guest")} · ${partyOf(x.b)}</b><span>${esc(gname(x.g))}${x.b.status==="confirmed"?" · confirmed":""}</span></div>
-      <div class="rmb">${ph?`<a class="open" data-rl="${x.L}" href="sms:${esc(ph)}?&body=${encodeURIComponent(m)}" target="_blank" rel="noopener">💬 Text</a>`:`<span class="miss">No phone</span>`}
-      ${mt?`<a class="open" data-rl="${x.L}" href="${esc(mt)}" target="_blank" rel="noopener">✉ Email</a>`:""}
-      <button data-rc="${x.L}">Copy</button><button class="mark${x.b.reminded?" done":""}" data-rm="${x.L}">${x.b.reminded?"✓ Reminded":"Mark done"}</button></div></div>`}).join("")
+      <div class="rmb">${ph?`<a class="open" data-rl="${x.ref}" href="sms:${esc(ph)}?&body=${encodeURIComponent(m)}" target="_blank" rel="noopener">💬 Text</a>`:`<span class="miss">No phone</span>`}
+      ${mt?`<a class="open" data-rl="${x.ref}" href="${esc(mt)}" target="_blank" rel="noopener">✉ Email</a>`:""}
+      <button data-rc="${x.ref}">Copy</button><button class="mark${x.b.reminded?" done":""}" data-rm="${x.ref}">${x.b.reminded?"✓ Reminded":"Mark done"}</button></div></div>`}).join("")
     :`<div class="empty">No bookings on this day.</div>`)+`<p class="trial">Text opens your phone's messages with the reminder written. Nothing is sent automatically.</p>`;
 }
 $("bkRemind").onclick=openReminders;
@@ -5173,6 +5269,7 @@ let writing=false,again=false,pendingSnap=null;
 function markDirty(k,on){try{on?localStorage.setItem(LK+"p23dirty-"+k,"1"):localStorage.removeItem(LK+"p23dirty-"+k)}catch(e){}}
 const isDirty=k=>{try{return localStorage.getItem(LK+"p23dirty-"+k)==="1"}catch(e){return false}};
 async function save(){
+  try{if(turnTables(state))setTimeout(()=>whenFree(render),0)}catch(e){}
   saveLocal();
   if(!db||readOnly){if(!db)setStatus("local","This device");return}
   if(writing){again=true;return}
@@ -5196,7 +5293,7 @@ async function save(){
 // the cloud copy changed: take it, then put back anything this tablet changed that the cloud hasn't got yet
 function rebase(server,key){let mine;
   if(synced&&synced._k===key)mine=planPatch(synced,state);
-  else{mine={};const A=server.bookings||{};for(const id in state.bookings||{})if(!A[id])mine["b:"+id]=clone(state.bookings[id])}   // don't know what the cloud had: keep only tables this tablet added
+  else{mine={};const A=server.bookings||{};for(const id in state.bookings||{})if(!A[id])mine["b:"+id]=clone(state.bookings[id]);const Q=server.later||{};for(const id in state.later||{})if(!Q[id])mine["q:"+id]=clone(state.later[id])}   // don't know what the cloud had: keep only tables this tablet added
   setSynced(server,key);
   const n=Object.keys(mine).length;state=n?applyPlanPatch(server,mine):clone(server);saveLocal();if(n&&!writing)save();else if(n)again=true}
 function applySnapshotLater(){if(pendingSnap&&!dragging&&!$("sheetOv").classList.contains("show")){const s=pendingSnap;pendingSnap=null;rebase(s,dateKey);afterRemote()}}
@@ -5207,7 +5304,7 @@ setInterval(applySnapshotLater,3000);
 function followMoves(){for(const L in carts){if(!carts[L]||!carts[L].length||String(L).startsWith("P"))continue;const k=cartOwner[L];if(!k||k==="free"||partyKey(+L)===k)continue;
   const to=Object.keys(state.bookings).find(id=>partyKey(+id)===k);if(to&&to!==L&&!(carts[to]&&carts[to].length)){carts[to]=carts[L];cartOwner[to]=k;delete carts[L];delete cartOwner[L];keepCarts();
     if(ord&&!ord.pickup&&String(ord.lead)===String(L)){ord.lead=+to;sheetGroup=groupFor(+to);toast("Table moved to "+gname(groupFor(+to))+" — your items came too")}}}}
-function afterRemote(){try{followMoves()}catch(e){}whenFree(render);
+function afterRemote(){try{if(turnTables(state))setTimeout(save,0)}catch(e){}try{followMoves()}catch(e){}whenFree(render);
   if(ord&&!ord.pickup&&$("ordOv").classList.contains("show")){const g=groupFor(ord.lead);
     if(!state.bookings[leadOf(g)]&&!activeFor(g).length){const n=gname(g);delete carts[ord.lead];closeOrder();toast("🔔 "+n+" was paid & cleared on another tablet",4000)}}}
 function subscribe(){
@@ -5418,7 +5515,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261129000522";const APP_VER=67;   // both stamped by the publish script
+const APP_BUILD="20261129134044";const APP_VER=68;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
