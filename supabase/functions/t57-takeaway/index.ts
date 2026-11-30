@@ -1,0 +1,434 @@
+// Trattoria 57 — website takeaway orders (collection only).
+//
+// The website's "Order takeaway" page talks only to this function. It never touches the database itself.
+//   GET  ?a=menu              → the live menu (from the app), today's collection times, what payment is switched on
+//   POST {a:"order", ...}     → checks the basket against the menu and prices it here (never trusts the browser's prices)
+//                               card: makes a Stripe Checkout page (card, Apple Pay, Google Pay) and returns its link
+//                               cash: texts a 6-digit code to the customer's mobile (Twilio Verify)
+//   POST {a:"verify",id,code} → cash: right code → the order goes to the till
+//   POST {a:"resend",id}      → cash: send the code again
+//   GET  ?a=status&id=…       → the thank-you page asks how the order is doing
+//   POST (from Stripe)        → payment confirmed → the order goes to the till
+//
+// An order reaches the till ONLY after Stripe confirms payment, or after the customer types the right text code.
+// It arrives exactly like a takeaway taken on a tablet: same "Takeaway #" number, kitchen/bar tickets, collection time,
+// automatic takeaway discount, red PAID on the floor for card orders. Customers are saved under Guests by phone number.
+//
+// Secrets (Supabase → Edge Functions → Secrets):
+//   STRIPE_SECRET_KEY       sk_test_… for testing, sk_live_… when going live       (no key → card payment hidden)
+//   STRIPE_WEBHOOK_SECRET   whsec_… from Stripe → Developers → Webhooks
+//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID                        (missing → cash hidden)
+//   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
+//   SITE_URL                optional, defaults to the GitHub Pages website
+// Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeaway --no-verify-jwt
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const env = (k: string) => Deno.env.get(k) ?? "";
+const sb = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
+const SITE = (env("SITE_URL") || "https://kangparwinder03-glitch.github.io/T57wedsite/").replace(/\/?$/, "/");
+const TZ = "Europe/London";
+
+// opening hours, Sunday first (same as the website). null = closed.
+const HOURS: ([string, string] | null)[] = [["16:00", "21:30"], ["16:30", "21:00"], null, null, ["16:30", "21:00"], ["16:00", "21:30"], ["16:00", "21:30"]];
+const STEP = 15;          // collection times every 15 minutes
+const PICK_LEAD = 20;     // the kitchen gets a scheduled order 20 minutes before collection (drinks 5) — same as the app
+
+type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: number; st: "k" | "b"; tk?: boolean; ch?: string[] };
+type Line = { n: string; q: number; note: string; p?: number; st?: "k" | "b"; kn?: string };
+type Doc = Record<string, any>;
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "content-type": "application/json" } });
+const fail = (msg: string, status = 400) => json({ ok: false, msg }, status);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const pad = (n: number) => String(n).padStart(2, "0");
+const s = (v: unknown, max: number) => (typeof v === "string" ? v : "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
+
+// ---------- time (always UK time, whatever the server's clock zone) ----------
+function ukParts(ms: number) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
+  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, mi: +p.minute, dow };
+}
+const ymd = (q: { y: number; m: number; d: number }) => `${q.y}-${pad(q.m)}-${pad(q.d)}`;
+const tMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+// epoch ms of today's HH:MM in the UK
+function ukToday(t: string, now = Date.now()) {
+  const q = ukParts(now), off = Date.UTC(q.y, q.m - 1, q.d, q.h, q.mi) - Math.floor(now / 60000) * 60000;
+  const [h, m] = t.split(":").map(Number);
+  return Date.UTC(q.y, q.m - 1, q.d, h, m) - off;
+}
+
+// ---------- database helpers (one table, t57_docs: coll + id + data) ----------
+async function getDoc(coll: string, id: string): Promise<Doc | null> {
+  const { data } = await sb.from("t57_docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
+  return (data?.data as Doc) ?? null;
+}
+async function putDoc(coll: string, id: string, data: Doc) {
+  const { error } = await sb.from("t57_docs").upsert({ coll, id, data, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+}
+async function claim(coll: string, id: string, data: Doc) {
+  const { error } = await sb.from("t57_docs").insert({ coll, id, data, updated_at: new Date().toISOString() });
+  return !error;
+}
+async function countSince(filter: [string, string] | null, sinceMs: number) {
+  let q = sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "weborders").gt("updated_at", new Date(sinceMs).toISOString());
+  if (filter) q = q.filter("data->>" + filter[0], "eq", filter[1]);
+  const { count } = await q;
+  return count ?? 0;
+}
+
+// ---------- settings (⭐ Manager → 🌐 Website orders in the app) ----------
+async function loadCfg() {
+  const [ta, main] = await Promise.all([getDoc("settings", "takeaway"), getDoc("settings", "main")]);
+  const c = ta || {};
+  const tk = main && main.tkPct !== undefined && main.tkPct !== null && main.tkPct !== "" ? Math.max(0, Math.min(50, Math.round(+main.tkPct) || 0)) : 15;
+  return {
+    on: c.on !== false,                                                     // online ordering switched on
+    msg: s(c.msg, 160),                                                    // message shown when switched off
+    lead: Math.max(15, Math.min(180, +c.lead || 30)),                      // earliest collection: this many minutes from now
+    first: Math.max(0, Math.min(120, c.first === undefined ? 15 : +c.first || 0)),   // first collection this long after opening
+    perSlot: Math.max(1, Math.min(30, +c.perSlot || 4)),                   // orders per 15-minute collection time
+    cap: Math.max(20, Math.min(1000, +c.cap || 100)),                      // most a card order can be
+    cash: c.cash !== false,                                                // cash on collection allowed (needs the text-code service)
+    card: c.card !== false,
+    tko: tk,
+  };
+}
+async function loadMenu() {
+  const [m, stock] = await Promise.all([getDoc("settings", "webmenu"), getDoc("stock", "main")]);
+  const items: Item[] = Array.isArray(m?.items) ? m!.items : [];
+  const out = new Set<string>(Array.isArray(stock?.out) ? stock!.out : []);
+  const by = new Map(items.map((x) => [x.n, x]));
+  return { items, by, out, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [] };
+}
+
+// ---------- today's collection times ----------
+async function slotsFor(cfg: Awaited<ReturnType<typeof loadCfg>>, now = Date.now()) {
+  const q = ukParts(now), h = HOURS[q.dow];
+  if (!h) return { slots: [] as { t: string; full: boolean }[], why: "closed" };
+  const open = tMin(h[0]) + cfg.first, close = tMin(h[1]);
+  const nowMin = q.h * 60 + q.mi + cfg.lead;
+  let t = Math.max(open, Math.ceil(nowMin / STEP) * STEP);
+  const times: string[] = [];
+  for (; t <= close; t += STEP) times.push(pad(Math.floor(t / 60)) + ":" + pad(t % 60));
+  if (!times.length) return { slots: [], why: q.h * 60 + q.mi > close ? "late" : "closed" };
+  // how many orders already want each time
+  const { data } = await sb.from("t57_docs").select("data").eq("coll", "weborders").filter("data->>date", "eq", ymd(ukParts(now))).filter("data->>status", "eq", "placed");
+  const used: Record<string, number> = {};
+  (data || []).forEach((r: any) => { const p = r.data?.pat; if (p) used[p] = (used[p] || 0) + 1; });
+  return { slots: times.map((x) => ({ t: x, full: (used[x] || 0) >= cfg.perSlot })), why: "" };
+}
+
+// ---------- pricing: the same sums as the app's bill (takeaway % off food only, per line, rounded the same way) ----------
+function price(lines: Line[], by: Map<string, Item>, tko: number) {
+  const merged: Record<string, { n: string; p: number; q: number; tk: boolean }> = {};
+  let sub = 0;
+  for (const l of lines) {
+    const it = by.get(l.n)!;
+    sub += it.p * l.q;
+    const k = it.n + "|" + it.p;
+    (merged[k] ||= { n: it.n, p: it.p, q: 0, tk: !!it.tk }).q += l.q;
+  }
+  let disc = 0;
+  if (tko) for (const m of Object.values(merged)) if (m.tk) disc += Math.round(m.q * m.p * tko + 1e-6) / 100;
+  disc = r2(disc);
+  return { sub: r2(sub), disc, total: Math.max(0, r2(sub - disc)) };
+}
+
+// UK mobile → +447…  (cash orders need a mobile for the text code)
+function ukMobile(ph: string) {
+  let d = ph.replace(/[^\d+]/g, "");
+  if (d.startsWith("+44")) d = "0" + d.slice(3); else if (d.startsWith("0044")) d = "0" + d.slice(4); else if (d.startsWith("44") && d.length === 12) d = "0" + d.slice(2);
+  d = d.replace(/\D/g, "");
+  return /^07\d{9}$/.test(d) ? "+44" + d.slice(1) : "";
+}
+const normPh = (p: string) => { const d = String(p || "").replace(/\D/g, ""); return d.length >= 7 ? d.slice(-10) : ""; };   // same key as the app's guest profiles
+
+// ---------- outside services ----------
+const form = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
+async function stripe(path: string, body?: Record<string, string | number>) {
+  const r = await fetch("https://api.stripe.com/v1/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: "Bearer " + env("STRIPE_SECRET_KEY"), ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+    body: body ? form(body) : undefined,
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j?.error?.message || "Stripe error " + r.status);
+  return j;
+}
+const twilioOn = () => !!(env("TWILIO_ACCOUNT_SID") && env("TWILIO_AUTH_TOKEN") && env("TWILIO_VERIFY_SID"));
+async function twilio(path: string, body: Record<string, string>) {
+  const r = await fetch(`https://verify.twilio.com/v2/Services/${env("TWILIO_VERIFY_SID")}/${path}`, {
+    method: "POST",
+    headers: { Authorization: "Basic " + btoa(env("TWILIO_ACCOUNT_SID") + ":" + env("TWILIO_AUTH_TOKEN")), "Content-Type": "application/x-www-form-urlencoded" },
+    body: form(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, j };
+}
+async function botOk(token: string, ip: string) {
+  const secret = env("TURNSTILE_SECRET");
+  if (!secret) return true;
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ secret, response: token || "", remoteip: ip }) });
+  const j = await r.json().catch(() => ({}));
+  return !!j.success;
+}
+async function hmacHex(secret: string, msg: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function sameStr(a: string, b: string) { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
+
+// ---------- put a confirmed order on the till ----------
+async function place(id: string, how: Doc) {
+  const o = await getDoc("weborders", id);
+  if (!o) return null;
+  if (o.status === "placed" || o.status === "placing") return o;
+  if (o.status !== "pay" && o.status !== "code") return o;
+  // only one caller wins (Stripe can send the same event twice; the thank-you page may ask at the same moment)
+  const { data: won } = await sb.from("t57_docs").update({ data: { ...o, status: "placing" }, updated_at: new Date().toISOString() })
+    .eq("coll", "weborders").eq("id", id).filter("data->>status", "eq", o.status).select("id");
+  if (!won || !won.length) return await getDoc("weborders", id);
+
+  const now = Date.now(), date = o.date || ymd(ukParts(now));
+  const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "tickets").filter("data->>date", "eq", date);
+  const today = (rows || []).map((r: any) => r.data || {});
+  // takeaway number: a free one between 10 and 99, handed out once (same claims as the tablets use)
+  const usedP = new Set(today.filter((t: Doc) => t.pickup).map((t: Doc) => +t.pno));
+  const pool: number[] = [];
+  for (let i = 10; i <= 99; i++) if (!usedP.has(i)) pool.push(i);
+  if (!pool.length) for (let i = 100; i <= 999; i++) if (!usedP.has(i)) pool.push(i);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  let pno = 0;
+  for (const n of pool.slice(0, 60)) if (await claim("claims", `pno-${date}-${n}`, { kind: "pno", n, date, at: now, by: "Website" })) { pno = n; break; }
+  if (!pno) pno = pool[0] || 999;
+  // order number: the next one after today's highest
+  const no0 = today.reduce((m: number, t: Doc) => Math.max(m, +t.no || 0), 0) + 1;
+  let no = no0;
+  for (let i = 0; i < 40; i++) if (await claim("claims", `no-${date}-${no0 + i}`, { kind: "no", n: no0 + i, date, at: now, by: "Website" })) { no = no0 + i; break; }
+
+  const paid = how.pay === "card";
+  const fire = o.pat ? ukToday(o.pat, now) : 0;
+  const head = paid ? `🌐 WEBSITE · PAID BY CARD` : `🌐 WEBSITE · CASH ON COLLECTION £${o.total.toFixed(2)}`;
+  const parts: ["kitchen" | "bar", Line[]][] = [["kitchen", o.lines.filter((l: Line) => l.st !== "b")], ["bar", o.lines.filter((l: Line) => l.st === "b")]];
+  const made: string[] = [];
+  for (const [st, list] of parts) {
+    if (!list.length) continue;
+    const lead = st === "bar" ? 5 : PICK_LEAD;
+    const wait = !!fire && fire - lead * 60000 > now + 60000;     // later collection: the kitchen gets it 20 minutes before
+    const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "w" + st[0];
+    const t: Doc = {
+      id: tid, date, tables: [], station: st, label: "Takeaway #" + pno,
+      items: list.map((l) => { const x: Doc = { n: l.n, q: l.q, p: l.p || 0, note: l.note, c: "" }; if (st === "kitchen" && l.kn && l.kn !== l.n) x.en = l.kn; return x; }),
+      note: [head, o.note].filter(Boolean).join(" · ").slice(0, 200),
+      status: "new", createdAt: now, updatedAt: now, closed: false, no, covers: 0, by: "", byName: "Website",
+      pickup: true, walk: false, pno, pname: o.name, pphone: o.phone, pat: o.pat || "", web: true, webId: id,
+    };
+    if (o.tko) t.tko = o.tko;
+    if (wait) { t.wait = true; t.fireAt = fire - lead * 60000; }
+    if (paid) { t.closed = true; t.paid = "card"; t.paidAt = now; }
+    await putDoc("tickets", tid, t);
+    made.push(tid);
+  }
+  const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now };
+  await putDoc("weborders", id, done);
+  await saveGuest(done).catch(() => {});
+  return done;
+}
+
+// customer profile, keyed by phone like the app's Guests: name, takeaway count and spend, favourites, recent orders
+async function saveGuest(o: Doc) {
+  const k = normPh(o.phone);
+  if (!k) return;
+  const cur = (await getDoc("guests", k)) || { phone: o.phone, created: Date.now(), visits: 0, spend: 0, items: {} };
+  const items: Record<string, number> = { ...(cur.items || {}) };
+  o.lines.forEach((l: Line) => { items[l.n] = (items[l.n] || 0) + l.q; });
+  const top = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 30);
+  const ord = { d: o.date, at: Date.now(), pno: o.pno, t: o.total, pay: o.pay, pat: o.pat || "", list: o.lines.map((l: Line) => `${l.q}× ${l.n}`).join(", ").slice(0, 200) };
+  await putDoc("guests", k, {
+    ...cur, name: cur.name || o.name, phone: cur.phone || o.phone, items: Object.fromEntries(top),
+    ta: (cur.ta || 0) + 1, taSpend: r2((cur.taSpend || 0) + o.total), lastTa: o.date, last: o.date > (cur.last || "") ? o.date : cur.last,
+    taOrders: [ord, ...(Array.isArray(cur.taOrders) ? cur.taOrders : [])].slice(0, 40), web: true, updated: Date.now(),
+  });
+}
+
+// ---------- the handlers ----------
+async function menu() {
+  const [cfg, m] = await Promise.all([loadCfg(), loadMenu()]);
+  const sl = await slotsFor(cfg);
+  const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
+  const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c).map((x) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, out: m.out.has(x.n) }))]).filter((c: any) => c[1].length);
+  let why = "";
+  if (!m.items.length) why = "Online ordering opens soon. Please call us to order.";
+  else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now. Please call us to order.";
+  else if (!card && !cash) why = "Online ordering opens soon. Please call us to order.";
+  else if (sl.why === "closed") why = "We're closed today. You can see the menu and order on a day we're open.";
+  else if (sl.why === "late") why = "We've stopped taking online orders for today.";
+  else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
+  return json({ ok: true, open: !why, why, cats, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
+}
+
+async function order(b: Doc, ip: string) {
+  // bots: a hidden field people never see, and a form filled in faster than a person could
+  if (s(b.web, 100)) return json({ ok: true, id: "x" + crypto.randomUUID().slice(0, 8), code: true });
+  if (!(+b.ms > 4000)) return fail("Please check your order and try again.");
+  if (!(await botOk(s(b.bot, 2048), ip))) return fail("Please tick the box to show you're not a robot.");
+  const cfg = await loadCfg();
+  if (!cfg.on) return fail(cfg.msg || "We're not taking online orders right now. Please call us.");
+  // flood limits: per device, per phone number, and in total
+  if ((await countSince(["ip", ip], Date.now() - 3600e3)) >= 10) return fail("Too many orders from this device. Please call us.", 429);
+  if ((await countSince(null, Date.now() - 3600e3)) >= 120) return fail("We're very busy right now. Please call us to order.", 429);
+
+  const name = s(b.name, 40), phone = s(b.phone, 30), note = s(b.note, 160), pay = b.pay === "cash" ? "cash" : "card";
+  const digits = phone.replace(/\D/g, "");
+  if (name.length < 2) return fail("Please add your name.");
+  if (digits.length < 10) return fail("Please add a phone number we can call.");
+  if ((await countSince(["digits", digits], Date.now() - 864e5)) >= 8) return fail("Too many orders for this phone number today. Please call us.", 429);
+
+  const m = await loadMenu();
+  if (!Array.isArray(b.lines) || !b.lines.length) return fail("Your basket is empty.");
+  if (b.lines.length > 40) return fail("That's a big order. Please call us.");
+  const lines: Line[] = [];
+  for (const raw of b.lines) {
+    const it = m.by.get(s(raw?.n, 80));
+    if (!it) return fail("Something in your basket is no longer on the menu. Please refresh the page.");
+    if (m.out.has(it.n)) return fail(`Sorry, ${it.en || it.n} has just sold out. Please take it out of your basket.`);
+    const q = Math.floor(+raw.q);
+    if (!(q >= 1 && q <= 20)) return fail("Please check the quantities.");
+    let ln = s(raw.note, 80);
+    if (it.ch && it.ch.length) {
+      const c = s(raw.ch, 60);
+      if (!it.ch.includes(c)) return fail(`Please choose an option for ${it.en || it.n}.`);
+      ln = [c, ln].filter(Boolean).join(", ");
+    }
+    lines.push({ n: it.n, q, note: ln, p: it.p, st: it.st, kn: it.kn || "" });
+  }
+  const sum = price(lines, m.by, cfg.tko);
+  if (sum.total < 1) return fail("Please add something to your basket.");
+
+  const sl = await slotsFor(cfg);
+  const pat = s(b.pat, 5);
+  const slot = sl.slots.find((x) => x.t === pat);
+  if (!slot) return fail("Please pick a collection time.");
+  if (slot.full) return fail(`${pat} is now full. Please pick another time.`);
+
+  if (pay === "card") {
+    if (!cfg.card || !env("STRIPE_SECRET_KEY")) return fail("Card payment isn't available right now.");
+    if (sum.total > cfg.cap) return fail(`Online card orders can be up to £${cfg.cap}. For bigger orders, please call us.`);
+  } else {
+    if (!cfg.cash || !twilioOn()) return fail("Cash on collection isn't available right now.");
+  }
+  let mobile = "";
+  if (pay === "cash") { mobile = ukMobile(phone); if (!mobile) return fail("For cash on collection we text you a code, so please use a UK mobile number (07…)."); }
+
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, lines, pat, date: ymd(ukParts(Date.now())), ...sum, tko: cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
+  if (pay === "card") {
+    const list = lines.map((l) => `${l.q}× ${m.by.get(l.n)!.en || l.n}`).join(", ");
+    const ses = await stripe("checkout/sessions", {
+      mode: "payment", locale: "en-GB", client_reference_id: id, "metadata[order]": id,
+      success_url: SITE + "takeaway.html?order=" + id, cancel_url: SITE + "takeaway.html?cancelled=" + id,
+      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+      "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": "gbp", "line_items[0][price_data][unit_amount]": Math.round(sum.total * 100),
+      "line_items[0][price_data][product_data][name]": `Takeaway for collection at ${pat}`,
+      "line_items[0][price_data][product_data][description]": (list + (sum.disc ? ` (includes ${cfg.tko}% takeaway discount)` : "")).slice(0, 480),
+      "payment_intent_data[description]": `Trattoria 57 takeaway · ${name} · collect ${pat}`, "payment_intent_data[metadata][order]": id,
+    });
+    o.session = ses.id;
+    await putDoc("weborders", id, o);
+    return json({ ok: true, id, url: ses.url });
+  }
+  const v = await twilio("Verifications", { To: mobile, Channel: "sms" });
+  if (!v.ok) return fail("We couldn't text that number. Please check it, or pay by card.");
+  await putDoc("weborders", id, o);
+  return json({ ok: true, id, code: true, to: "•••• " + mobile.slice(-3) });
+}
+
+async function verify(b: Doc) {
+  const id = s(b.id, 40), code = s(b.code, 10).replace(/\D/g, "");
+  const o = await getDoc("weborders", id);
+  if (!o) return fail("Wrong code. Please try again.");      // also what the hidden-field bots get
+  if (o.status === "placed") return json({ ok: true, order: pub(o) });
+  if (o.status !== "code") return fail("This order has expired. Please start again.");
+  if (Date.now() - o.at > 20 * 60000) { await putDoc("weborders", id, { ...o, status: "expired" }); return fail("The code has expired. Please start again."); }
+  if (o.tries >= 5) return fail("Too many wrong codes. Please start again or call us.");
+  const r = await twilio("VerificationCheck", { To: o.mobile, Code: code });
+  if (!r.ok || r.j?.status !== "approved") { await putDoc("weborders", id, { ...o, tries: (o.tries || 0) + 1 }); return fail("Wrong code. Please try again."); }
+  const done = await place(id, { pay: "cash", verifiedAt: Date.now() });
+  return json({ ok: true, order: pub(done) });
+}
+async function resend(b: Doc) {
+  const id = s(b.id, 40), o = await getDoc("weborders", id);
+  if (!o || o.status !== "code") return fail("This order has expired. Please start again.");
+  if ((o.sends || 1) >= 3) return fail("We've already sent 3 codes. Please call us.");
+  const v = await twilio("Verifications", { To: o.mobile, Channel: "sms" });
+  if (!v.ok) return fail("We couldn't text that number.");
+  await putDoc("weborders", id, { ...o, sends: (o.sends || 1) + 1 });
+  return json({ ok: true });
+}
+const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name };
+
+async function status(id: string) {
+  let o = await getDoc("weborders", id);
+  if (!o) return fail("Order not found.", 404);
+  // card: if Stripe's message hasn't arrived yet, ask Stripe directly
+  if (o.status === "pay" && o.session && env("STRIPE_SECRET_KEY")) {
+    try {
+      const ses = await stripe("checkout/sessions/" + encodeURIComponent(o.session));
+      if (ses.payment_status === "paid") o = await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "check" });
+      else if (ses.status === "expired") { o = { ...o, status: "expired" }; await putDoc("weborders", id, o); }
+    } catch (_) { /* try again on the next poll */ }
+  }
+  return json({ ok: true, order: pub(o) });
+}
+
+async function webhook(req: Request) {
+  const body = await req.text(), sig = req.headers.get("stripe-signature") || "", secret = env("STRIPE_WEBHOOK_SECRET");
+  if (!secret) return new Response("no webhook secret set", { status: 500 });
+  const parts = Object.fromEntries(sig.split(",").map((x) => x.split("=", 2)).filter((x) => x.length === 2).map(([k, v]) => [k, v]));
+  const v1s = sig.split(",").filter((x) => x.startsWith("v1=")).map((x) => x.slice(3));
+  const t = +parts.t;
+  if (!t || Math.abs(Date.now() / 1000 - t) > 600) return new Response("old or missing timestamp", { status: 400 });
+  const want = await hmacHex(secret, `${t}.${body}`);
+  if (!v1s.some((v) => sameStr(v, want))) return new Response("bad signature", { status: 400 });
+  const ev = JSON.parse(body);
+  const ses = ev?.data?.object || {};
+  const id = s(ses.client_reference_id || ses.metadata?.order, 40);
+  if (!id) return new Response("ok");
+  if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && ses.payment_status === "paid") {
+    await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "webhook" });
+  } else if (ev.type === "checkout.session.expired") {
+    const o = await getDoc("weborders", id);
+    if (o && o.status === "pay") await putDoc("weborders", id, { ...o, status: "expired" });
+  }
+  return new Response("ok");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  try {
+    if (req.headers.get("stripe-signature")) return await webhook(req);
+    const u = new URL(req.url);
+    const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60);
+    if (req.method === "GET") {
+      const a = u.searchParams.get("a");
+      if (a === "menu") return await menu();
+      if (a === "status") return await status(s(u.searchParams.get("id"), 40));
+      return fail("unknown", 404);
+    }
+    const raw = await req.text();
+    if (raw.length > 20000) return fail("Too big.");
+    const b = JSON.parse(raw || "{}");
+    if (b.a === "order") return await order(b, ip);
+    if (b.a === "verify") return await verify(b);
+    if (b.a === "resend") return await resend(b);
+    return fail("unknown", 404);
+  } catch (e) {
+    console.error(e);
+    return fail("Something went wrong. Please try again, or call us.", 500);
+  }
+});

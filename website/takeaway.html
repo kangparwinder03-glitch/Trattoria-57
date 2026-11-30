@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="icon-192.png">
+<title>Order takeaway · Trattoria 57, Barnoldswick</title>
+<meta name="description" content="Order Trattoria 57 takeaway online for collection. Pay by card, Apple Pay or Google Pay, or cash when you collect.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Takeaway ordering: same paper-and-olive look as the main page. Menu on the left, basket on the right (a bar at the bottom on phones). */
+:root{
+  --paper:#F3EAD8; --paper2:#EADFC8; --ink:#2A2A22; --ink-soft:#5F5B49;
+  --olive:#1F3D2F; --olive-deep:#1A3327; --on-olive:#F3EAD8; --on-olive-soft:#C7CDB9;
+  --wine:#B0432B; --wine-hi:#953722; --on-wine:#FFF8EC; --price:#B0432B;
+  --rule:#D2C3A3; --sel:#1F3D2F; --field:#FBF6EB; --ok:#4F6B2A; --warn-bg:#F7E3B8; --warn-fg:#6A4A0E;
+  --f-display:"Cormorant Garamond",Georgia,"Times New Roman",serif;
+  --f-caps:Cinzel,"Trajan Pro",Georgia,serif;
+  --f-body:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#1E2213; --paper2:#262B19; --ink:#EDE5D0; --ink-soft:#B5AD93;
+  --olive:#2A3216; --olive-deep:#171B0C; --on-olive:#F3EBD8; --on-olive-soft:#BDB597;
+  --wine:#D4694A; --wine-hi:#E07D5E; --on-wine:#1B1208; --price:#E08A6B;
+  --rule:#4A4E33; --sel:#5B6B2F; --field:#2A2F1C; --ok:#9DBB63; --warn-bg:#4A3A14; --warn-fg:#F2D898; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#1E2213; --paper2:#262B19; --ink:#EDE5D0; --ink-soft:#B5AD93;
+  --olive:#2A3216; --olive-deep:#171B0C; --on-olive:#F3EBD8; --on-olive-soft:#BDB597;
+  --wine:#D4694A; --wine-hi:#E07D5E; --on-wine:#1B1208; --price:#E08A6B;
+  --rule:#4A4E33; --sel:#5B6B2F; --field:#2A2F1C; --ok:#9DBB63; --warn-bg:#4A3A14; --warn-fg:#F2D898; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.55}
+a{color:inherit}
+button{font:inherit;color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.caps{font-family:var(--f-caps);letter-spacing:.22em;text-transform:uppercase}
+:focus-visible{outline:2px solid var(--wine);outline-offset:3px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--olive-deep)}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--olive-deep);color:var(--on-olive)}
+.bar .wrap{display:flex;align-items:center;gap:16px;padding-block:10px}
+.bar .mark{font-family:var(--f-caps);font-size:13px;letter-spacing:.25em;text-decoration:none;margin-right:auto;white-space:nowrap}
+.bar .mark b{font-family:var(--f-display);font-size:22px;letter-spacing:0;font-weight:700;margin-left:4px}
+.bar nav{display:flex;gap:18px;font-size:14px}
+.bar nav a{text-decoration:none;color:var(--on-olive-soft)}
+.bar nav a:hover,.bar nav a[aria-current]{color:var(--on-olive)}
+@media (max-width:640px){.bar nav{display:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;background:var(--wine);color:var(--on-wine);
+  font:600 15px/1 var(--f-body);padding:14px 22px;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--wine-hi)}
+.btn[disabled]{opacity:.55;cursor:default}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--rule)}
+.btn.wide{width:100%}
+.intro{border-bottom:1px solid var(--rule)}
+.intro .wrap{padding-block:36px 26px;display:grid;gap:6px}
+.intro .caps{font-size:12px;color:var(--wine)}
+.intro h1{margin:0;font-family:var(--f-display);font-weight:600;font-size:clamp(36px,6vw,54px);line-height:1.02}
+.intro p{margin:4px 0 0;color:var(--ink-soft);max-width:62ch}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pills span{font-size:13px;font-weight:600;border:1px solid var(--rule);border-radius:999px;padding:5px 12px;background:var(--field)}
+.notice{background:var(--warn-bg);color:var(--warn-fg);border-radius:12px;padding:14px 16px;font-weight:500;margin-top:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:40px;align-items:start;padding-block:8px 64px}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr);padding-bottom:110px}}
+.tabs{position:sticky;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:5;background:var(--paper);display:flex;gap:6px;overflow-x:auto;padding-block:12px;border-bottom:1px solid var(--rule);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;border:1px solid var(--rule);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
+.tabs a.on{background:var(--sel);border-color:var(--sel);color:var(--on-olive)}
+.cat{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 118px)}
+.cat h2{margin:28px 0 4px;font-family:var(--f-caps);font-size:14px;letter-spacing:.24em;font-weight:600;color:var(--wine);display:flex;align-items:center;gap:14px}
+.cat h2::after{content:"";flex:1;height:1px;background:var(--rule)}
+.dish{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding-block:12px;border-bottom:1px dotted var(--rule)}
+.dish .it{font-family:var(--f-display);font-weight:700;font-size:20px;line-height:1.2}
+.dish .en{font-family:var(--f-display);font-style:italic;font-size:16px;color:var(--ink-soft);line-height:1.3}
+.dish .d{font-size:14px;color:var(--ink-soft)}
+.dish .side{display:grid;justify-items:end;align-content:start;gap:6px}
+.dish .p{font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;color:var(--price);white-space:nowrap}
+.add{border:1.5px solid var(--olive);background:transparent;color:var(--olive);border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .add{border-color:var(--ink-soft);color:var(--ink)}}
+:root[data-theme="dark"] .add{border-color:var(--ink-soft);color:var(--ink)}
+@media (hover:hover){.add:hover{background:var(--sel);color:var(--on-olive);border-color:var(--sel)}}
+.add:active{background:var(--sel);color:var(--on-olive);border-color:var(--sel)}
+.add[disabled]{opacity:.5;cursor:default;background:transparent;color:var(--ink-soft);border-color:var(--rule)}
+.has{font-size:12px;font-weight:600;color:var(--ok)}
+.choose{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;background:var(--field);border:1px solid var(--rule);border-radius:12px;padding:10px}
+.choose b{width:100%;font-size:13px;color:var(--ink-soft)}
+.choose button{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer}
+@media (hover:hover){.choose button:hover{background:var(--sel);color:var(--on-olive)}}
+/* basket */
+.basket{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);background:var(--field);border:1px solid var(--rule);border-radius:16px;padding:20px;display:grid;gap:14px;max-height:calc(100vh - 90px);overflow:auto}
+.basket h3{margin:0;font-family:var(--f-display);font-size:26px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+.basket h3 .x{display:none;border:0;background:none;font-size:28px;line-height:1;cursor:pointer;color:var(--ink-soft)}
+.lines{display:grid;gap:10px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.line .nm{font-weight:600}
+.line .ch{font-size:13px;color:var(--ink-soft)}
+.line .am{font-variant-numeric:tabular-nums;text-align:right}
+.qty{display:flex;align-items:center;gap:6px;grid-column:1/-1}
+.qty button{width:30px;height:30px;border-radius:50%;border:1px solid var(--rule);background:var(--paper);cursor:pointer;font-weight:700}
+.qty span{min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+.sum{border-top:1px solid var(--rule);padding-top:10px;display:grid;gap:4px;font-variant-numeric:tabular-nums}
+.sum div{display:flex;justify-content:space-between}
+.sum .tot{font-weight:700;font-size:18px}
+.sum .ds{color:var(--ok)}
+.empty{color:var(--ink-soft);font-size:14px;margin:0}
+.f{display:grid;gap:5px}
+label{font-size:13px;font-weight:600;color:var(--ink-soft)}
+input,select,textarea{font:16px var(--f-body);color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:64px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--olive);outline-offset:0;border-color:transparent}
+.pay{display:grid;gap:8px}
+.pay label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--rule);border-radius:12px;padding:10px 12px;cursor:pointer;color:var(--ink);font-weight:500;font-size:14px;background:var(--paper)}
+.pay label:has(input:checked){border-color:var(--olive);box-shadow:inset 0 0 0 1px var(--olive)}
+.pay input{width:auto;margin-top:3px;accent-color:var(--olive)}
+.pay small{display:block;color:var(--ink-soft);font-weight:400}
+.err{color:var(--wine);font-size:14px;font-weight:500;min-height:1.2em;margin:0}
+.small{font-size:13px;color:var(--ink-soft);margin:0}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.code{font-size:28px;letter-spacing:.4em;text-align:center;font-variant-numeric:tabular-nums}
+.linkbtn{border:0;background:none;color:var(--wine);font-weight:600;cursor:pointer;padding:0;text-decoration:underline;font-size:14px}
+/* phone: basket slides up from a bar at the bottom */
+.mbar{display:none}
+@media (max-width:900px){
+  .basket{position:fixed;inset:auto 0 0 0;top:auto;max-height:88vh;border-radius:18px 18px 0 0;z-index:20;transform:translateY(105%);transition:transform .25s ease;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+  .basket.open{transform:none}
+  .basket h3 .x{display:block}
+  .mbar{display:block;position:fixed;inset:auto 0 0 0;z-index:15;background:var(--olive-deep);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+  .mbar .btn{width:100%;justify-content:space-between}
+  .shade{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:19;display:none}
+  .shade.open{display:block}
+}
+@media (prefers-reduced-motion:reduce){.basket{transition:none}}
+.done{max-width:560px;margin:40px auto 80px;background:var(--field);border:1px solid var(--rule);border-radius:18px;padding:28px;text-align:center;display:grid;gap:10px}
+.done h2{margin:0;font-family:var(--f-display);font-size:34px;font-weight:600}
+.done .num{font-family:var(--f-display);font-size:72px;font-weight:700;color:var(--wine);line-height:1}
+.done p{margin:0}
+footer{background:var(--olive-deep);color:var(--on-olive-soft);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;padding-block:28px calc(28px + env(safe-area-inset-bottom,0px))}
+footer b{font-family:var(--f-caps);letter-spacing:.2em;color:var(--on-olive);font-weight:600}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <a class="mark" href="./">Trattoria<b>57</b></a>
+  <nav aria-label="Sections"><a href="./#menu">Menu</a><a href="./#book">Book</a><a href="takeaway.html" aria-current="page">Takeaway</a><a href="./#find">Find us</a></nav>
+</div></div>
+
+<main id="main">
+<section class="intro"><div class="wrap">
+  <span class="caps">Da asporto</span>
+  <h1>Order takeaway</h1>
+  <p>Order online and collect from 55/57 Gisburn Road, Barnoldswick. Choose your dishes, pick a collection time, and pay by card, Apple Pay or Google Pay. Please tell us about any allergies in the note, or call <a href="tel:+441282816554">01282 816554</a>.</p>
+  <div class="pills"><span>Collection only</span><span id="pTk" hidden></span><span id="pHrs">Loading today's times…</span></div>
+  <div class="notice" id="notice" hidden></div>
+</div></section>
+
+<div class="wrap layout" id="layout">
+  <div>
+    <nav class="tabs" id="tabs" aria-label="Menu sections"></nav>
+    <div id="menu"><p class="small" style="margin-top:20px">Loading the menu…</p></div>
+  </div>
+  <aside class="basket" id="basket" aria-label="Your order">
+    <h3>Your order <button class="x" id="bClose" aria-label="Close">×</button></h3>
+    <div id="bView"></div>
+  </aside>
+</div>
+<div class="shade" id="shade"></div>
+<div class="mbar" id="mbar" hidden><button class="btn" id="mOpen"><span id="mCount">View order</span><span id="mTot"></span></button></div>
+</main>
+
+<footer><div class="wrap"><b>Trattoria 57</b><span>Italian Kitchen &amp; Bar · 55/57 Gisburn Road, Barnoldswick BB18 5HB · 01282 816554</span></div></footer>
+
+<script>
+(function(){
+"use strict";
+// the restaurant's takeaway service (Supabase function t57-takeaway). It prices everything itself; this page only shows it.
+const API="https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeaway";
+const $=id=>document.getElementById(id);
+const esc=t=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"£"+(+n).toFixed(2);
+const store={get(k){try{return JSON.parse(localStorage.getItem("t57ta-"+k)||"null")}catch(e){return null}},set(k,v){try{localStorage.setItem("t57ta-"+k,JSON.stringify(v))}catch(e){}}};
+const shownAt=Date.now();
+
+let M=null;                    // menu from the server
+let byN={};                    // dish name → dish
+let basket=(store.get("basket")||[]).filter(x=>x&&x.n&&x.q>0);   // [{n,ch,q}]
+let step="basket";             // basket | details | code
+let pending=null;              // cash order waiting for its text code
+let me=store.get("me")||{};    // name + phone remembered on this device
+let choosing="";               // dish showing its choices
+let busy=false,errMsg="",bot="";
+
+async function api(body,get){
+  const r=await fetch(get?API+"?"+new URLSearchParams(body):API,get?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!j)throw new Error("We couldn't reach the restaurant. Check your connection and try again.");
+  return j;
+}
+
+// ---------- the menu ----------
+function renderMenu(){
+  const cats=M.cats;
+  $("tabs").innerHTML=cats.map(([c],i)=>`<a href="#c${i}">${esc(c)}</a>`).join("");
+  $("menu").innerHTML=cats.map(([c,list],i)=>`<section class="cat" id="c${i}"><h2>${esc(c)}</h2>${list.map(dishHtml).join("")}</section>`).join("");
+  spy();
+}
+function dishHtml(x){
+  const inB=basket.filter(b=>b.n===x.n).reduce((a,b)=>a+b.q,0);
+  const can=M.open&&!x.out;
+  return `<div class="dish" data-n="${esc(x.n)}"><div><div class="it">${esc(x.n)}</div>${x.en?`<div class="en">${esc(x.en)}</div>`:""}${x.d?`<div class="d">${esc(x.d)}</div>`:""}</div>
+    <div class="side"><span class="p">${money(x.p)}</span>${x.out?`<span class="small">Sold out</span>`:`<button class="add" data-add="${esc(x.n)}"${can?"":" disabled"}>Add</button>`}${inB?`<span class="has">${inB} in order</span>`:""}</div>
+    ${choosing===x.n?`<div class="choose"><b>Choose one:</b>${x.ch.map(c=>`<button data-pick="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}</div>`;
+}
+function redrawDish(n){const el=[...document.querySelectorAll(".dish")].find(d=>d.dataset.n===n);if(el&&byN[n])el.outerHTML=dishHtml(byN[n])}
+$("menu").addEventListener("click",e=>{
+  const a=e.target.closest("[data-add]");
+  if(a){const x=byN[a.dataset.add];if(!x)return;if(x.ch&&x.ch.length){const was=choosing;choosing=choosing===x.n?"":x.n;if(was&&was!==x.n)redrawDish(was);redrawDish(x.n);return}addLine(x.n,"");return}
+  const p=e.target.closest("[data-pick]");
+  if(p){const n=p.closest(".dish").dataset.n;choosing="";addLine(n,p.dataset.pick);return}
+});
+function addLine(n,ch){const l=basket.find(b=>b.n===n&&b.ch===ch);if(l)l.q=Math.min(20,l.q+1);else basket.push({n,ch,q:1});save();redrawDish(n);renderBasket();bump()}
+function bump(){const b=$("mOpen");b.animate&&b.animate([{transform:"scale(1)"},{transform:"scale(1.03)"},{transform:"scale(1)"}],{duration:220})}
+function spy(){const tabs=[...$("tabs").querySelectorAll("a")];const secs=tabs.map(a=>document.querySelector(a.getAttribute("href")));
+  const on=()=>{let k=0;secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<160)k=i});tabs.forEach((a,i)=>a.classList.toggle("on",i===k))};
+  addEventListener("scroll",on,{passive:true});on()}
+
+// ---------- prices (the same sums as the restaurant's till: takeaway % off food only) ----------
+function totals(){
+  let sub=0,disc=0;const merged={};
+  basket.forEach(b=>{const x=byN[b.n];if(!x)return;sub+=x.p*b.q;const k=x.n;(merged[k]=merged[k]||{p:x.p,q:0,tk:x.tk}).q+=b.q});
+  if(M&&M.tko)Object.values(merged).forEach(m=>{if(m.tk)disc+=Math.round(m.q*m.p*M.tko+1e-6)/100});
+  sub=Math.round(sub*100)/100;disc=Math.round(disc*100)/100;
+  return {sub,disc,total:Math.max(0,Math.round((sub-disc)*100)/100),n:basket.reduce((a,b)=>a+(byN[b.n]?b.q:0),0)};
+}
+function save(){store.set("basket",basket)}
+
+// ---------- the basket / checkout ----------
+function renderBasket(){
+  basket=basket.filter(b=>b.q>0&&(!M||byN[b.n]));
+  const T=totals();
+  $("mbar").hidden=!T.n||step==="done";
+  $("mCount").textContent=T.n?`View order · ${T.n} item${T.n===1?"":"s"}`:"View order";$("mTot").textContent=T.n?money(T.total):"";
+  const v=$("bView");
+  if(step==="code"&&pending){
+    v.innerHTML=`<p>We've texted a 6-digit code to <b>${esc(pending.to||"your mobile")}</b>. Type it here to send your order to the kitchen.</p>
+      <div class="f"><label for="code">Code from the text</label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+      <p class="err" role="alert">${esc(errMsg)}</p>
+      <button class="btn wide" id="vGo"${busy?" disabled":""}>${busy?"Checking…":"Confirm my order"}</button>
+      <p class="small">No text? <button class="linkbtn" id="vResend">Send it again</button> · <button class="linkbtn" id="vBack">Change my order</button></p>`;
+    const c=$("code");if(c&&!busy)setTimeout(()=>c.focus(),50);return;
+  }
+  if(!T.n){v.innerHTML=`<p class="empty">Your order is empty. Tap <b>Add</b> next to a dish.</p>`;step="basket";return}
+  const lines=basket.map((b,i)=>{const x=byN[b.n];return `<div class="line"><span class="nm">${esc(x.n)}${b.ch?`<span class="ch"> · ${esc(b.ch)}</span>`:""}</span><span class="am">${money(x.p*b.q)}</span>
+    <div class="qty"><button data-q="${i}:-1" aria-label="One less">−</button><span>${b.q}</span><button data-q="${i}:1" aria-label="One more">+</button></div></div>`}).join("");
+  const sum=`<div class="sum">${T.disc?`<div><span>Subtotal</span><span>${money(T.sub)}</span></div><div class="ds"><span>Takeaway discount (${M.tko}% off food)</span><span>−${money(T.disc)}</span></div>`:""}<div class="tot"><span>Total</span><span>${money(T.total)}</span></div></div>`;
+  if(step==="basket"){
+    v.innerHTML=`<div class="lines">${lines}</div>${sum}<p class="err" role="alert">${esc(errMsg)}</p>
+      <button class="btn wide" id="toDetails"${M&&M.open?"":" disabled"}>${M&&M.open?"Continue":"Not taking orders right now"}</button>`;return;
+  }
+  // details
+  const free=M.slots.filter(s=>!s.full);
+  const pick=free.some(s=>s.t===me.pat)?me.pat:(free[0]||{}).t;
+  const overCap=T.total>M.cap;
+  const card=M.card,cash=M.cash;
+  const payPick=me.pay==="cash"&&cash?"cash":card&&!overCap?"card":cash?"cash":"card";
+  v.innerHTML=`<div class="lines">${lines}</div>${sum}
+    <div class="f"><label for="dName">Your name</label><input id="dName" autocomplete="name" maxlength="40" value="${esc(me.name||"")}"></div>
+    <div class="f"><label for="dPhone">Mobile number</label><input id="dPhone" type="tel" autocomplete="tel" maxlength="30" value="${esc(me.phone||"")}"></div>
+    <div class="f"><label for="dTime">Collection time today</label><select id="dTime">${M.slots.map(s=>`<option value="${s.t}"${s.full?" disabled":""}${s.t===pick?" selected":""}>${s.t}${s.full?" (full)":""}</option>`).join("")}</select></div>
+    <div class="f"><label for="dNote">Allergies or requests <span style="font-weight:400">(optional)</span></label><textarea id="dNote" maxlength="160">${esc(me.note||"")}</textarea></div>
+    <div class="hp" aria-hidden="true"><label>Website<input id="dWeb" tabindex="-1" autocomplete="off"></label></div>
+    <div class="pay" role="radiogroup" aria-label="How to pay">
+      ${card?`<label><input type="radio" name="pay" value="card"${payPick==="card"?" checked":""}${overCap?" disabled":""}><span>Pay now by card<small>${overCap?`Card orders online can be up to £${M.cap}. Please call us for bigger orders.`:"Card, Apple Pay or Google Pay, on a secure Stripe page"}</small></span></label>`:""}
+      ${cash?`<label><input type="radio" name="pay" value="cash"${payPick==="cash"?" checked":""}><span>Pay cash when I collect<small>We'll text you a code to check your number</small></span></label>`:""}
+    </div>
+    <div id="botBox"></div>
+    <p class="err" role="alert">${esc(errMsg)}</p>
+    <button class="btn wide" id="dGo"${busy?" disabled":""}>${busy?"Please wait…":"Place order · "+money(T.total)}</button>
+    <button class="linkbtn" id="dBack">‹ Back to my order</button>`;
+  if(M.bot)drawBot();
+}
+$("bView").addEventListener("click",e=>{
+  const q=e.target.closest("[data-q]");if(q){const [i,d]=q.dataset.q.split(":").map(Number);const b=basket[i];if(!b)return;b.q=Math.max(0,Math.min(20,b.q+d));const n=b.n;save();errMsg="";renderBasket();redrawDish(n);return}
+  const t=e.target.closest("button");if(!t)return;
+  if(t.id==="toDetails"){step="details";errMsg="";renderBasket();return}
+  if(t.id==="dBack"){keepMe();step="basket";errMsg="";renderBasket();return}
+  if(t.id==="dGo"){placeOrder();return}
+  if(t.id==="vGo"){checkCode();return}
+  if(t.id==="vResend"){resend();return}
+  if(t.id==="vBack"){pending=null;step="details";errMsg="";renderBasket();return}
+});
+$("bView").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="code"){e.preventDefault();checkCode()}});
+function keepMe(){const g=id=>($(id)||{}).value;if(!$("dName"))return;const r=document.querySelector('input[name="pay"]:checked');
+  me={name:(g("dName")||"").trim(),phone:(g("dPhone")||"").trim(),pat:g("dTime")||"",note:(g("dNote")||"").trim(),pay:r?r.value:me.pay};store.set("me",{name:me.name,phone:me.phone,pay:me.pay})}
+
+async function placeOrder(){
+  if(busy)return;keepMe();errMsg="";
+  if(me.name.length<2){errMsg="Please add your name.";renderBasket();return}
+  if(me.phone.replace(/\D/g,"").length<10){errMsg="Please add your mobile number.";renderBasket();return}
+  if(!me.pat){errMsg="Please pick a collection time.";renderBasket();return}
+  if(!me.pay){errMsg="Please choose how to pay.";renderBasket();return}
+  if(M.bot&&!bot){errMsg="Please tick the box to show you're not a robot.";renderBasket();return}
+  busy=true;renderBasket();
+  try{
+    const j=await api({a:"order",lines:basket.map(b=>({n:b.n,q:b.q,ch:b.ch||""})),name:me.name,phone:me.phone,pat:me.pat,note:me.note,pay:me.pay,web:($("dWeb")||{}).value||"",ms:Date.now()-shownAt,bot});
+    if(!j.ok){errMsg=j.msg||"Something went wrong. Please try again.";if(/menu|refresh|sold out|full/i.test(errMsg))load(true)}
+    else if(j.url){store.set("last",j.id);location.href=j.url;return}
+    else if(j.code){pending={id:j.id,to:j.to};step="code"}
+  }catch(e){errMsg=e.message}
+  busy=false;bot="";renderBasket();
+}
+async function checkCode(){
+  if(busy||!pending)return;const code=($("code").value||"").replace(/\D/g,"");if(code.length<4){errMsg="Please type the code from the text.";renderBasket();return}
+  busy=true;errMsg="";renderBasket();
+  try{const j=await api({a:"verify",id:pending.id,code});if(j.ok&&j.order&&j.order.status==="placed"){showDone(j.order);busy=false;return}errMsg=j.msg||"Wrong code. Please try again."}catch(e){errMsg=e.message}
+  busy=false;renderBasket();
+}
+async function resend(){if(!pending)return;try{const j=await api({a:"resend",id:pending.id});errMsg=j.ok?"We've sent a new code.":j.msg}catch(e){errMsg=e.message}renderBasket()}
+
+// ---------- after ordering ----------
+function showDone(o){
+  basket=[];save();step="done";pending=null;closeBasket();
+  $("layout").outerHTML=`<div class="wrap"><div class="done" role="status">
+    <span class="caps" style="font-size:12px;color:var(--wine)">Grazie${o.name?", "+esc(o.name.split(" ")[0]):""}!</span>
+    <h2>Your order is with the kitchen</h2>
+    <p>Your takeaway number</p><div class="num">#${+o.pno||""}</div>
+    <p>Collect at <b>${esc(o.pat||"")}</b> today from 55/57 Gisburn Road, Barnoldswick.</p>
+    <p>${o.pay==="card"?`Paid ${money(o.total)} by card. Your receipt is on its way by email if you gave one to Stripe.`:`Please bring <b>${money(o.total)}</b> in cash when you collect.`}</p>
+    <p class="small">Need to change something? Call us on <a href="tel:+441282816554">01282 816554</a> and give your number.</p>
+    <a class="btn ghost" href="./">Back to the website</a></div></div>`;
+  $("mbar").hidden=true;scrollTo(0,0);
+}
+async function waitForPayment(id){
+  $("layout").innerHTML=`<div class="done" role="status" style="grid-column:1/-1"><h2>Checking your payment…</h2><p>This only takes a few seconds.</p></div>`;
+  for(let i=0;i<40;i++){
+    try{const j=await api({a:"status",id},true);const o=j.order;
+      if(o&&o.status==="placed"){showDone(o);history.replaceState(null,"","takeaway.html");return}
+      if(o&&(o.status==="expired"||o.status==="failed")){break}}catch(e){}
+    await new Promise(r=>setTimeout(r,i<10?1500:3000));
+  }
+  $("layout").innerHTML=`<div class="done" style="grid-column:1/-1"><h2>We couldn't confirm your payment</h2><p>If money has left your account, please call us on <a href="tel:+441282816554">01282 816554</a> and we'll sort it out straight away.</p><a class="btn" href="takeaway.html">Back to ordering</a></div>`;
+}
+
+// ---------- optional bot check (Cloudflare Turnstile), only when the restaurant switches it on ----------
+function drawBot(){const box=$("botBox");if(!box)return;
+  const go=()=>{if(window.turnstile&&box.isConnected&&!box.dataset.done){box.dataset.done="1";window.turnstile.render(box,{sitekey:M.bot,callback:t=>{bot=t}})}};
+  if(window.turnstile)go();else if(!document.getElementById("tsjs")){const s=document.createElement("script");s.id="tsjs";s.src="https://challenges.cloudflare.com/turnstile/v0/api.js";s.async=true;s.onload=go;document.head.appendChild(s)}else setTimeout(go,500)}
+
+// ---------- phone basket ----------
+function openBasket(){$("basket").classList.add("open");$("shade").classList.add("open")}
+function closeBasket(){const b=$("basket");if(b)b.classList.remove("open");$("shade").classList.remove("open")}
+$("mOpen").onclick=openBasket;$("bClose").onclick=closeBasket;$("shade").onclick=closeBasket;
+
+// ---------- start ----------
+async function load(quiet){
+  try{
+    const j=await api({a:"menu"},true);if(!j.ok)throw new Error(j.msg);
+    M=j;byN={};M.cats.forEach(([,l])=>l.forEach(x=>byN[x.n]=x));
+    const n=$("notice");n.hidden=!M.why;n.textContent=M.why||"";
+    const free=M.slots.filter(s=>!s.full);
+    $("pHrs").textContent=free.length?`Today: collect from ${free[0].t} to ${free[free.length-1].t}`:"No collection times left today";
+    if(M.tko){$("pTk").hidden=false;$("pTk").textContent=`${M.tko}% off food when you collect`}
+    renderMenu();renderBasket();
+  }catch(e){if(quiet)return;$("menu").innerHTML=`<div class="notice">We couldn't load the menu. Please refresh, or call us on <a href="tel:+441282816554">01282 816554</a> to order.</div>`}
+}
+const qs=new URLSearchParams(location.search);
+if(qs.get("order"))waitForPayment(qs.get("order"));
+else{if(qs.get("cancelled")){errMsg="Payment cancelled. Your order is still here.";history.replaceState(null,"","takeaway.html")}load()}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Website takeaway orders: how it works and how to switch it on
+
+Customers order on `takeaway.html` (collection only). They pay by card, Apple Pay or Google Pay through Stripe,
+or choose cash on collection and type in a code we text them. **Nothing reaches the till until Stripe confirms the
+payment, or the text code is right.** Then the order arrives on every tablet like any takeaway: a "Takeaway #" number,
+kitchen and bar tickets, the collection time, the automatic takeaway discount, and a red PAID tile for card orders.
+
+## The pieces
+
+| Piece | Where | What it does |
+|---|---|---|
+| Order page | `website/takeaway.html` (copy it into the T57wedsite repository) | Menu, basket, collection time, payment |
+| Order service | `supabase/functions/t57-takeaway/index.ts` | Prices the order itself, talks to Stripe and Twilio, puts paid orders on the till |
+| Restaurant app (v70) | `docs/index.html` | Publishes the menu for the website, shows website orders, ⭐ Manager → 🌐 Website takeaway orders, guest history |
+
+The website's menu comes from the app: price changes, new dishes and hidden dishes show online as soon as a tablet opens
+the app. Dishes marked out of stock show "Sold out". Drinks online are soft drinks only (no alcohol, no pints).
+
+## Protection against fake orders
+
+- Card orders are paid before anything is cooked. Card orders are capped (£100 by default).
+- Cash orders need the code texted to a UK mobile, so the number is real.
+- Collection times only during opening hours, today only, at least 30 minutes ahead, and at most 4 orders per 15-minute time.
+- A hidden form field and a minimum filling time catch simple bots. Optional: a Cloudflare Turnstile tick box.
+- At most 10 order attempts an hour from one device, 8 a day per phone number, 120 an hour in total.
+- All of these (except the limits per device and phone) can be changed in ⭐ Manager → 🌐 Website takeaway orders,
+  where you can also switch online orders off on a busy night.
+
+## Switching it on (one time)
+
+1. **Stripe** (stripe.com): make an account. In test mode, copy the **Secret key** (`sk_test_…`).
+   In Settings → Payment methods, check Apple Pay and Google Pay are on.
+2. **Twilio** (twilio.com) for the cash text codes: make an account, then Verify → Services → Create, and copy the
+   **Service SID** (`VA…`), plus the **Account SID** and **Auth token** from the console home page.
+3. **Supabase** → your project → Edge Functions → Deploy a new function → via Editor. Name it `t57-takeaway`, paste
+   `supabase/functions/t57-takeaway/index.ts`, and **turn off "Verify JWT"**. Deploy.
+   (With the Supabase CLI: `supabase functions deploy t57-takeaway --no-verify-jwt`.)
+4. Supabase → Edge Functions → Secrets: add `STRIPE_SECRET_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SID`.
+5. **Stripe webhook**: Developers → Webhooks → Add endpoint →
+   `https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeaway`, events `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.expired`. Copy its signing secret (`whsec_…`) into
+   Supabase secrets as `STRIPE_WEBHOOK_SECRET`.
+6. Open the restaurant app once on any tablet (version 70 or later) so the menu is published.
+7. Test with Stripe's test card 4242 4242 4242 4242, any future date, any CVC. When happy, swap the Stripe keys for the
+   live ones (`sk_live_…` and the live webhook's secret).
+
+Card or cash only: leave out the Twilio secrets (cash hidden) or the Stripe key (card hidden), or switch either off in the app.
+
+Optional bot check: create a Cloudflare Turnstile widget, add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` to the secrets.
+
+## Customers
+
+Every website order saves the customer under 👤 Guest profiles by phone number: name, number of takeaways, total spent,
+favourite dishes and their last 40 orders (date, number, total, card or cash, what they had).
