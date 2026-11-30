@@ -806,6 +806,9 @@ body.training{padding-top:30px}
 .wsel{margin-left:auto;text-align:right;font-size:14px;color:#3f5f86;line-height:1.3}.wsel b{font-size:24px}
 .ostrip.pat{background:#eef3f9;border-color:#3f5f86}.ostrip.pat b{color:#2e3d52}
 .patb{background:#3f5f86;color:#fff;border-radius:6px;padding:1px 6px}
+.tile.pick{position:relative}.tile.paidta{border-color:#c0392b}
+.tpaid{position:absolute;top:8px;right:8px;background:#c0392b;color:#fff;font-weight:900;font-size:20px;letter-spacing:2px;border-radius:8px;padding:2px 10px;transform:rotate(-4deg)}
+.tpaid.sm{position:static;display:inline-block;font-size:13px;padding:1px 6px;margin-left:6px;transform:none;vertical-align:middle}
 .station.handsoff .tk button,.station.handsoff .tk .prog,.station.handsoff .heldbar button,.station.handsoff .kseg,.station.handsoff [data-onetap],.station.handsoff .ksum{display:none!important}
 .station.handsoff .tk{cursor:default}
 .station .tk{touch-action:pan-y;transition:transform .18s ease,opacity .18s ease;user-select:none;-webkit-user-select:none}
@@ -1586,7 +1589,7 @@ function renderTiles(){
   }
   const picks=typeof pickupRows==="function"?pickupRows():[];
   const part=(title,list)=>list.length?`<div class="tsec"><h4>${title}</h4><div class="tgrid">${list.sort((a,c)=>a.min-c.min).map(x=>x.html).join("")}</div></div>`:"";
-  el.innerHTML=(picks.length?`<div class="tsec"><h4>🍕 TAKEAWAYS</h4><div class="tgrid">${picks.map(p=>`<button class="tile pick${p.st==="served"?" ready":""}" data-p="${p.pno}"><div class="tn"><b>#${p.pno}</b><span>takeaway</span></div><div class="who">${esc(p.name||"Takeaway")}</div><div class="meta">${p.pat?`⏰ <b>for ${esc(p.pat)}</b> · `:""}${p.items} items · ${ago(p.first)}</div><div class="tt2"><i>${p.st==="served"?"🔔 Ready":p.sched?"⏰ Scheduled":p.st==="preparing"?"Cooking":"Sent"}</i><em>${money(p.total)}</em></div></button>`).join("")}</div></div>`:"")+
+  el.innerHTML=(picks.length?`<div class="tsec"><h4>🍕 TAKEAWAYS</h4><div class="tgrid">${picks.map(p=>`<button class="tile pick${p.paid?" paidta":p.st==="served"?" ready":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}>${p.paid?`<span class="tpaid">PAID</span>`:""}<div class="tn"><b>#${p.pno}</b><span>takeaway</span></div><div class="who">${esc(p.name||"Takeaway")}</div><div class="meta">${p.pat?`⏰ <b>for ${esc(p.pat)}</b> · `:""}${p.items} items · ${ago(p.first)}</div><div class="tt2"><i>${p.paid?"Waiting for pickup":p.st==="served"?"🔔 Ready":p.sched?"⏰ Scheduled":p.st==="preparing"?"Cooking":"Sent"}</i><em>${money(p.total)}</em></div></button>`).join("")}</div></div>`:"")+
     (effArea()!=="din"?part("BAR",sec.bar):area==="auto"?`<button class="barfold" data-area="all">🍸 Bar tables — nobody there yet · tap to show</button>`:"")+(effArea()!=="bar"?part("RESTAURANT",sec.din):"");
 }
 function applyArea(){
@@ -1775,6 +1778,21 @@ function placeBooking(st,L,b){st.later=st.later||{};const g=unitsOf(st.groups).f
   const id=newLaterId();
   if(!seatedNow(st,g)&&tMin(b.time)!=null&&tMin(cur.time)!=null&&tMin(b.time)<tMin(cur.time)){st.later[id]=Object.assign({},cur,{table:lead,id});st.bookings[lead]=b;return "b:"+lead}
   st.later[id]=Object.assign({},b,{table:lead,id});return "q:"+id}
+// bookings and walk-ins this tablet just put on a table, checked against every cloud copy for 15 seconds: if another tablet wrote
+// the same table in the same second and ours was overwritten, it goes back on (walk-in in front of a booking not yet seated, else next in line)
+const bkPend=[];
+const pendBk=(L,b)=>bkPend.push({L:+L,b:JSON.parse(JSON.stringify(b)),at:Date.now(),k:dateKey});
+const dropPend=L=>{for(let i=bkPend.length-1;i>=0;i--)if(bkPend[i].L===+L)bkPend.splice(i,1)};
+const sameBk=(x,y)=>!!(x&&y)&&x.time===y.time&&!!x.walkin===!!y.walkin&&(+x.size||0)===(+y.size||0)&&((x.guests[0]||{}).name||"")===((y.guests[0]||{}).name||"");
+function checkBkPend(){const now=Date.now();let fixed=0;
+  for(let i=bkPend.length-1;i>=0;i--){const p=bkPend[i];if(p.k!==dateKey||now-p.at>15000){bkPend.splice(i,1);continue}
+    const g=groupFor(p.L);if(!g)continue;const L=leadOf(g);
+    if(allBk(state).some(x=>sameBk(x.b,p.b))||(state.done||[]).some(d=>sameBk(d,p.b)&&(+d.paidAt||0)>=p.at&&d.label===gname(g)))continue;   // still there (or moved / finished since, on this table)
+    const cur=state.bookings[L],b=JSON.parse(JSON.stringify(p.b));
+    if(p.b.walkin&&cur&&!seatedNow(state,g)){const id=newLaterId();state.later=state.later||{};state.later[id]=Object.assign({},cur,{table:L,id});state.bookings[L]=b}
+    else placeBooking(state,L,b);
+    fixed++;toast(`⚠ ${gname(g)} was changed on another device at the same moment — both are kept, check the table`,6000)}
+  return fixed}
 // when a table frees (paid, no-show, cancelled, moved) its next booking moves up; an earlier booking goes ahead of one not yet seated.
 // Same answer on every tablet (it reuses the later booking's id), so two tablets doing it at once don't make copies.
 function turnTables(st){if(!st.later)st.later={};let ch=false;
@@ -1849,7 +1867,7 @@ $("shSave").onclick=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
     else state.bookings[L]=nb;
-    save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
+    if(isNew)pendBk(L,nb);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
     if(settings.auto&&b2&&(isNew||!b2.sentOwner))openMail(ref)};
   const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
@@ -1864,7 +1882,7 @@ $("shWalk").onclick=()=>{
   if(sheetSlot==="first"&&state.bookings[L]){const cur=state.bookings[L],id=newLaterId();state.later[id]=Object.assign({},cur,{table:L,id})}
   state.bookings[L]={time:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"),notes:$("fNotes").value.trim(),guests:rows.slice(0,1).concat(rows.slice(1).filter(x=>x.name)),
     email:"",status:"confirmed",size:+$("fSize").value||2,walkin:true,sentOwner:0,sentCustomer:0};
-  save();closeSheet();
+  pendBk(L,state.bookings[L]);save();closeSheet();
   {const nx=laterFor(state,g)[0];toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`+(nx?` · next booking ${nx.time} (${(nx.guests[0]&&nx.guests[0].name)||"guest"})`:""),nx?5000:2200)}
   openOrder(L);
 };
@@ -1876,7 +1894,7 @@ function unjoinAfter(g){if(!g||g.length<2||activeFor(g).length)return;
 function endBooking(L,kind){
   const bk=state.bookings[L];if(!bk)return;const g=groupFor(L);
   state.done=(state.done||[]).concat([Object.assign({},bk,{status:kind,label:gname(g),paidAt:Date.now()})]).slice(-300);
-  delete state.bookings[L];delete carts[L];delete cartOwner[L];save();unjoinAfter(g);render();
+  delete state.bookings[L];delete carts[L];delete cartOwner[L];dropPend(L);save();unjoinAfter(g);render();
   toast(kind==="noshow"?`${gname(g)} marked no-show · table free`:kind==="walkout"?`🚶 ${gname(g)} walked out · table free`:`Booking cancelled · ${gname(g)} free`);
 }
 function askEnd(L,kind){
@@ -2347,10 +2365,10 @@ let mgrUntil=0;const MGR_GRACE=5*60000;   // after the manager PIN, other manage
 const money=n=>"£"+n.toFixed(2);
 function cleanTicket(id,d){
   if(!d||typeof d!=="object")return null;
-  const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
+  const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
   const tables=Array.isArray(d.tables)?d.tables.map(Number).filter(i=>i>=1&&i<=N):[];
   return {id,date:str(d.date,10),tables,label:str(d.label,30),items,note:str(d.note,200),
-    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0};
+    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0};
 }
 function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
 function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,80).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
@@ -2574,8 +2592,30 @@ async function putTicket(t){
 // the tablet's own copy changes at once; the cloud save happens in the background (in order, per ticket),
 // so paying or changing an order never waits on a slow or hung connection
 const tkChain={},tkBusy=new Set(),tkPend={};
+// ---- two devices changing the same bill in the same second (service test, 30 Nov) ----
+// payments and tips are lists: a save sends the whole list, so a payment taken on another tablet a moment earlier
+// used to be overwritten. Now each save adds/removes only its own entries on top of the cloud's newest copy, then checks again.
+const DEV_ID=Math.random().toString(36).slice(2,10);
+const payKey=x=>[x.at,x.m,x.a,x.tab||""].join("|");
+function merge3(server,base,mine){const k=payKey,b=new Set((base||[]).map(k)),m=new Set((mine||[]).map(k));
+  const out=(server||[]).filter(x=>!(b.has(k(x))&&!m.has(k(x))));const have=new Set(out.map(k));
+  (mine||[]).forEach(x=>{if(!b.has(k(x))&&!have.has(k(x))){out.push(x);have.add(k(x))}});return out.sort((a,c)=>(a.at||0)-(c.at||0))}
+async function freshRaw(id){if(!db||outbox.length)return null;
+  try{const sn=await Promise.race([db.collection("tickets").doc(id).get(),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),4000))]);return sn&&sn.exists?sn.data():null}catch(e){return null}}
+const LISTS=["pays","tips"];
 async function patchTicket(t,fields){
   if(fields&&fields.items)fields=Object.assign({},fields,{items:withEn(t.station,fields.items)});
+  const lists=fields?LISTS.filter(k=>k in fields):[];
+  if(lists.length){const base={};lists.forEach(k=>base[k]=JSON.parse(JSON.stringify(t[k]||[])));fields=Object.assign({},fields);
+    if(fields.closed)fields.closedDev=DEV_ID;
+    if(tkChain[t.id])await tkChain[t.id].catch(()=>{});
+    const srv=await freshRaw(t.id);
+    if(srv){const cs=cleanTicket(t.id,srv);
+      if(fields.closed&&srv.closed&&srv.closedDev&&srv.closedDev!==DEV_ID){   // already paid on another tablet: don't add a second payment or tip
+        lists.forEach(k=>fields[k]=cs[k]);delete fields.closedDev;toast("⚠ "+t.label+" was already paid on another tablet — check the card machine / till wasn't used twice",7000)}
+      else lists.forEach(k=>{fields[k]=merge3(cs[k],base[k],fields[k])})}
+    const want={};lists.forEach(k=>want[k]={add:fields[k].filter(x=>!base[k].some(y=>payKey(y)===payKey(x))).map(payKey),del:base[k].filter(x=>!fields[k].some(y=>payKey(y)===payKey(x))).map(payKey)});
+    setTimeout(()=>listRepair(t,base,want,fields.closedDev?1:0,0),1500+Math.random()*700)}
   Object.assign(t,fields,{updatedAt:Date.now()});
   if(!db){storeLocal();ticketsChanged();return}
   const f={...fields,updatedAt:t.updatedAt};
@@ -2586,6 +2626,18 @@ async function patchTicket(t,fields){
   const p=(tkChain[t.id]||Promise.resolve()).then(run);tkChain[t.id]=p;
   p.finally(()=>{if(tkChain[t.id]===p){delete tkChain[t.id];tkBusy.delete(t.id);delete tkPend[t.id]}});
 }
+// a moment after saving a payment, look again: if another tablet's save wiped ours out, put ours back (never twice for one bill close)
+async function listRepair(t,base,want,closing,tries){
+  const srv=await freshRaw(t.id);if(!srv)return;const cs=cleanTicket(t.id,srv);
+  if(closing&&srv.closedDev&&srv.closedDev!==DEV_ID){toast("⚠ "+t.label+" was paid on another tablet at the same moment — check the card machine / till wasn't used twice",7000);return}
+  const fix={};LISTS.forEach(k=>{if(!want[k])return;const have=new Set(cs[k].map(payKey));
+    if(want[k].add.some(x=>!have.has(x))||want[k].del.some(x=>have.has(x))){const mine=(t[k]||[]).filter(x=>want[k].add.includes(payKey(x)));
+      fix[k]=cs[k].filter(x=>!want[k].del.includes(payKey(x))).concat(mine.filter(x=>!have.has(payKey(x)))).sort((a,c)=>(a.at||0)-(c.at||0))}});
+  if(!Object.keys(fix).length||tries>=3)return;
+  Object.assign(t,fix,{updatedAt:Date.now()});const f={...fix,updatedAt:t.updatedAt};
+  try{await db.collection("tickets").doc(t.id).update(f)}catch(e){queueWrite("update",t.id,f)}
+  ticketsChanged();if(ord&&$("ordOv").classList.contains("show"))whenFree(renderOrder);if(typeof xKind!=="undefined"&&xKind==="split")renderSplit();
+  setTimeout(()=>listRepair(t,base,want,closing,tries+1),1500+Math.random()*700)}
 // ---- floor alerts: flash + chime when kitchen moves an order ----
 const prevSt={};let stInit=false;
 const flashes={};           // ticketId -> {kind:"prep"|"srv", until, tables, label}
@@ -3123,7 +3175,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     const pace=false;   // everything goes to the kitchen together (one ticket, grouped STARTERS / MAINS / DESSERTS)
     if(pace)parts=[["kitchen",pace.st],["kitchen",pace.mn,true]].concat(parts.filter(p=>p[0]==="bar"));
     const made=parts.map(([st,list,hold])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
-      label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:(x.note||"").trim(),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
+      label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:(x.note||"").trim(),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},x.lid?{lid:x.lid}:{},x.of?{of:x.of}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
       note:[st==="kitchen"?bkAlg:"",(ord.note||"").trim()].filter(Boolean).join(" · ").slice(0,200),status:"new",createdAt:Date.now(),updatedAt:Date.now(),closed:false,no,covers:coversLeft,by:waiter?waiter.id:"",byName:waiter?waiter.name:"",
       pickup:!!ord.pickup,walk:!!(ord.pickup&&ord.walk),pno:ord.pickup?ord.pno:0,pname:ord.pickup?(ord.pname||"").trim():"",pphone:ord.pickup?(ord.pphone||"").trim():""};coversLeft=0;
       if(ord.pickup&&!ord.walk&&ord.pat)t.pat=ord.pat;   // pickups go to the kitchen straight away, collection time printed big on top
@@ -3263,7 +3315,12 @@ async function hashPin(pin,salt){
 }
 const staffStore=useColl("staff",renderStaff);
 const SHIFT_WINDOW=60*864e5; // keep ~2 months of shifts live
-const shiftStore=useColl("shifts",renderStaff,q=>q.where("in",">=",Date.now()-SHIFT_WINDOW));
+const shiftStore=useColl("shifts",()=>{dedupeShifts();renderStaff()},q=>q.where("in",">=",Date.now()-SHIFT_WINDOW));
+// someone clocked in on two devices at the same moment: keep one open shift (every device picks the same one: earliest, then lowest id)
+function dedupeShifts(){if(!db||readOnly||!shiftStore.loaded)return;const by={};
+  Object.entries(shiftStore.docs).forEach(([id,d])=>{if(d&&+d.in&&!+d.out)(by[d.staff]=by[d.staff]||[]).push({id,in:+d.in})});
+  for(const k in by){const l=by[k].sort((a,b)=>a.in-b.in||(a.id<b.id?-1:1));if(l.length<2)continue;
+    l.slice(1).filter(x=>x.in-l[0].in<=10*60000).forEach(x=>shiftStore.del(x.id))}}
 const mgrStore=useColl("staffcfg",renderStaff);
 const stockStore=useColl("stock",()=>{const d=stockStore.docs.main;const was=[...outSet].sort().join("|");outSet=new Set(d&&Array.isArray(d.out)?d.out.map(enName).filter(n=>ITEMS[n]):[]);
   if(typeof view==="undefined")return;if([...outSet].sort().join("|")===was&&xKind!=="stock")return;whenFree(renderKitchen);if(ord&&$("ordOv").classList.contains("show"))whenFree(renderOrder);if(view==="guest")renderGuest();if(xKind==="stock")renderStock()});
@@ -4027,10 +4084,16 @@ function openTables(){
   }
   return rows;
 }
+// a takeaway paid up front stays on the floor tiles and in Open tables with a red PAID until 15 minutes after its collection time
+// (no time picked: 30 minutes after ordering), or until someone taps it and marks it collected (owner, 30 Nov)
+const TA_KEEP=15,TA_ASAP=30;
+function taUntil(list){const first=Math.min(...list.map(t=>t.createdAt)),pat=(list.find(t=>t.pat)||{}).pat;if(!pat)return first+TA_ASAP*60000;
+  const [h,m]=pat.split(":").map(Number),d=new Date(first);d.setHours(h,m,0,0);return d.getTime()+TA_KEEP*60000}
 function pickupRows(){
-  const by={};tickets.filter(t=>t.pickup&&!t.walk&&!t.closed).forEach(t=>{(by[t.pno]=by[t.pno]||[]).push(t)});
-  return Object.entries(by).map(([p,list])=>{let st="served";for(const k of ["new","received","preparing"])if(list.some(t=>t.status===k)){st=k;break}
-    return {pno:+p,list,st,total:billOf(list).total,items:list.reduce((a,t)=>a+t.items.reduce((s2,x)=>s2+x.q,0),0),
+  const by={},now=Date.now();tickets.filter(t=>t.pickup&&!t.walk&&!t.rejected&&!t.collected&&t.items.some(x=>!x.v)).forEach(t=>{(by[t.pno]=by[t.pno]||[]).push(t)});
+  return Object.entries(by).filter(([p,list])=>list.some(t=>!t.closed)||(list.every(t=>t.paid)&&now<=taUntil(list))).map(([p,list])=>{let st="served";for(const k of ["new","received","preparing"])if(list.some(t=>t.status===k)){st=k;break}
+    const paid=list.every(t=>t.closed&&t.paid);
+    return {pno:+p,list,st,paid,until:paid?taUntil(list):0,total:billOf(list).total,items:list.reduce((a,t)=>a+t.items.reduce((s2,x)=>s2+x.q,0),0),
       first:Math.min(...list.map(t=>t.createdAt)),name:(list.find(t=>t.pname)||{}).pname||"",pat:(list.find(t=>t.pat)||{}).pat||"",sched:list.every(t=>t.wait)}}).sort((a,b)=>(a.pat||"99")<(b.pat||"99")?-1:(a.pat||"99")>(b.pat||"99")?1:a.first-b.first);
 }
 function renderList(){
@@ -4046,9 +4109,9 @@ function renderList(){
       ${r.tags.length?`<div class="tags">${r.tags.map(([c,t])=>`<span class="tg ${c}">${t}</span>`).join("")}</div>`:""}</div>
       <div class="amt">${r.ordered?money(r.total):"—"}<small>${r.ordered?"bill so far":""}</small></div></div>`};
   $("listBody").innerHTML=(ord.length?`<h4>ORDERED (${ord.length})</h4>`+ord.map(row).join(""):`<div class="empty">No tables have ordered yet.</div>`)+
-    (picks.length?`<h4>🍕 PICKUP ORDERS (${picks.length})</h4>`+picks.map(p=>`<div class="orow${p.st==="served"?" attn":""}" data-p="${p.pno}"><div class="tn2" style="color:#3f5f86">#${p.pno}</div>
-      <div class="who"><b>${esc(p.name||"Takeaway")}${p.pat?" · ⏰ for "+esc(p.pat):""}</b>${p.items} items · ordered ${ago(p.first)}<div class="tags"><span class="tg ${p.st}">${p.st==="served"?"Ready to collect":p.sched?"Scheduled":p.st==="preparing"?"Cooking":p.st}</span></div></div>
-      <div class="amt">${money(p.total)}<small>to pay</small></div></div>`).join(""):"")+
+    (picks.length?`<h4>🍕 PICKUP ORDERS (${picks.length})</h4>`+picks.map(p=>`<div class="orow${p.st==="served"&&!p.paid?" attn":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}><div class="tn2" style="color:#3f5f86">#${p.pno}${p.paid?`<span class="tpaid sm">PAID</span>`:""}</div>
+      <div class="who"><b>${esc(p.name||"Takeaway")}${p.pat?" · ⏰ for "+esc(p.pat):""}</b>${p.items} items · ordered ${ago(p.first)}<div class="tags"><span class="tg ${p.st}">${p.paid?"Paid · waiting for pickup":p.st==="served"?"Ready to collect":p.sched?"Scheduled":p.st==="preparing"?"Cooking":p.st}</span></div></div>
+      <div class="amt">${money(p.total)}<small>${p.paid?"paid":"to pay"}</small></div></div>`).join(""):"")+
     (wait.length?`<h4>SEATED OR BOOKED · NO ORDER YET (${wait.length})</h4>`+wait.map(row).join(""):"");
 }
 $("pickBtn").onclick=()=>{if(dateKey!==todayKey())setDate(todayKey());openPickup(0,"menu")};
@@ -4056,7 +4119,7 @@ $("listBtn").onclick=()=>{$("listOv").classList.add("show");renderList()};
 $("listClose").onclick=()=>$("listOv").classList.remove("show");
 $("listOv").addEventListener("pointerdown",e=>{if(e.target===$("listOv"))$("listOv").classList.remove("show")});
 $("listBody").addEventListener("click",e=>{const r2=e.target.closest(".orow");if(!r2)return;
-  if(r2.dataset.p){$("listOv").classList.remove("show");openPickup(+r2.dataset.p,"sent");return}const id=+r2.dataset.t,g=groupFor(id);
+  if(r2.dataset.p){$("listOv").classList.remove("show");if(r2.dataset.paid)askCollected(+r2.dataset.p);else openPickup(+r2.dataset.p,"sent");return}const id=+r2.dataset.t,g=groupFor(id);
   $("listOv").classList.remove("show");if(state.bookings[leadOf(g)]||activeFor(g).length)openOrder(id,activeFor(g).length?"sent":"menu");else openSheet(id)});
 setInterval(()=>{if($("listOv").classList.contains("show"))renderList()},30000);
 
@@ -4161,7 +4224,7 @@ $("nbSave").onclick=async()=>{
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
   nb.okClash=false;
-  placeBooking(st,L,nbk);if(k!==dateKey)turnTables(st);
+  placeBooking(st,L,nbk);if(k!==dateKey)turnTables(st);else pendBk(L,nbk);
   try{await saveDay(k,st)}catch(e){toast("Couldn't save — try again");return}
   {const ph=$("nbPhone").value.trim(),nt=$("nbNotes").value.trim(),bd=parseBday($("nbBday").value);
    if(normPh(ph))upsertGuest(ph,Object.assign({name},em?{email:em}:{},bd?{bday:bd}:{},isAlg(nt)?{allergy:nt}:{}))}
@@ -4266,10 +4329,12 @@ function startVoid(tid,xi){
   mgrCheck(()=>{const x=t.items[xi];
     openX("void","Void 1× "+x.n,`${t.label} · ${money(x.p)}`,async e=>{
       const b=e.target.closest("[data-vr]");if(!b)return;closeX();
-      const items=t.items.map(y=>({...y})),it=items[xi];if(!it||it.v)return;
-      const vv={...it,q:1,v:true,vr:b.dataset.vr,vb:waiter?waiter.name:"Manager"};
-      if(it.q>1){it.q--;items.splice(xi+1,0,vv)}else items[xi]=vv;
-      await patchTicket(t,{items});toast(`Voided 1× ${it.n} · ${b.dataset.vr}`);ticketsChanged()});
+      const it=t.items[xi];if(!it||it.v)return;const vr=b.dataset.vr,vb=waiter?waiter.name:"Manager";
+      // worked out on the newest copy of the order, so a change made on another tablet in the same second isn't undone
+      const vd=items=>items.filter(y=>y.v&&y.n===it.n&&y.p===it.p&&y.vr===vr).reduce((a,y)=>a+y.q,0),want=vd(t.items)+1;
+      await itemsOp(t,items=>{const i=items.findIndex(y=>unitLike(y,it)&&ownKey(y)===ownKey(it)&&(y.lid||"")===(it.lid||""));if(i<0)return null;
+        const vv={...items[i],q:1,v:true,vr,vb};if(items[i].q>1){items[i].q--;items.splice(i+1,0,vv)}else items[i]=vv;return items},items=>vd(items)>=want);
+      toast(`Voided 1× ${it.n} · ${vr}`);ticketsChanged()});
     $("xBody").innerHTML=`<div class="gl-title"><span>Why?</span></div><div class="dchips">${VOID_REASONS.map(r=>`<button data-vr="${r}">${r}</button>`).join("")}</div>
       <p class="trial">It comes off the bill, the ${stOf(t)==="bar"?"bar":"kitchen"} sees it crossed out, and it's listed under Voids on the day report.</p>`;
     $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Cancel</button>`},"Voids need a manager");
@@ -4717,8 +4782,13 @@ async function retab(key){
   const B=billOf(ordTickets());const pd=[it.g].concat(shOf(it)||[]).find(n=>n&&tabPaid(B,n));if(pd){toast(pd+" has already paid");return}
   const opts=[""].concat(tabNames(ordTickets()).filter(n=>!tabPaid(B,n)));const nx=opts[(opts.indexOf(it.g||"")+1)%opts.length];
   if(opts.length<2){toast("Add a guest first (+ Guest on the menu)");return}
-  const items=t.items.map(y=>Object.assign({},y));delete items[+xi].sh;if(nx)items[+xi].g=nx;else delete items[+xi].g;
-  await patchTicket(t,{items});toast(`${it.n} → ${nx||"Table"}`);ticketsChanged()}
+  // a dish's paid extras / sauce / mixer (and a deal's dishes) go with it
+  const lids=new Set();if(it.lid)lids.add(it.lid);let grow=true;while(grow){grow=false;ordTickets().forEach(kt=>kt.items.forEach(y=>{if(y.of&&lids.has(y.of)&&y.lid&&!lids.has(y.lid)){lids.add(y.lid);grow=true}}))}
+  const set=y=>{delete y.sh;if(nx)y.g=nx;else delete y.g};
+  for(const kt of ordTickets()){const items=kt.items.map(y=>Object.assign({},y));let ch=false;
+    items.forEach((y,i)=>{if((kt===t&&i===+xi)||(!y.v&&y.of&&lids.has(y.of)&&(y.g||"")===(it.g||"")&&!shOf(y))){set(y);ch=true}});
+    if(ch)await patchTicket(kt,{items})}
+  toast(`${it.n} → ${nx||"Table"}`);ticketsChanged()}
 
 // ---- split bill & part payments ----
 let spl={n:2,sel:{},ppl:[],share:false};
@@ -4814,14 +4884,39 @@ async function assignOne(key){
   if(B.pays.some(p=>!p.tab&&(p.it||{})[it.n+"|"+it.p])){toast("Some "+it.n+" was already paid with “pay for items” below");return}
   if(!sel.length||spl.share&&sel.length<2){toast(spl.share?"Tap the people who shared it first":tabNames(ordTickets()).length?"Tap a person first":"Add a person first");return}
   const same=sel.length===1?!shOf(it)&&it.g===sel[0]:!!shOf(it)&&shOf(it).length===sel.length&&sel.every(n=>shOf(it).includes(n));
-  const items=t.items.map(y=>Object.assign({},y)),one=Object.assign({},items[+xi],{q:1});delete one.g;delete one.sh;
-  if(!same){if(sel.length===1)one.g=sel[0];else one.sh=sel}
-  if(items[+xi].q>1){items[+xi].q--;items.splice(+xi+1,0,one)}else items[+xi]=one;
-  // put identical lines back together (2× Peroni for Anna, not 1× + 1×)
-  const sig=y=>JSON.stringify(Object.assign({},y,{q:0,sh:shOf(y)?shOf(y).slice().sort():undefined})),out=[];
-  items.forEach(y=>{const m=!y.v&&out.find(z=>!z.v&&sig(z)===sig(y));if(m)m.q+=y.q;else out.push(y)});
-  await patchTicket(t,{items:out});ticketsChanged();renderSplit();
+  // the move is worked out again on the cloud's newest copy of the order (another tablet may have just changed it), checked a moment
+  // later and put back if another tablet's save wiped it out. A dish's paid extras, sauce or mixer (and a deal's dishes) move with it.
+  const to=same?{}:sel.length===1?{g:sel[0]}:{sh:sel.slice()},nid=l=>l+"."+Date.now().toString(36).slice(-5)+Math.random().toString(36).slice(2,4);
+  const nl=it.lid&&it.q>1?nid(it.lid):it.lid,plan=new Map(),addM=(tk,m)=>{if(!plan.has(tk))plan.set(tk,[]);plan.get(tk).push(m)};
+  addM(t,{it,to,newLid:nl,newOf:it.of||""});
+  const kids=(lid,newLid,depth)=>{if(!lid||depth>2)return;ordTickets().forEach(kt=>kt.items.filter(y=>!y.v&&y.of===lid&&ownKey(y)===ownKey(it)).forEach(y=>{
+    const cl=y.lid&&y.q>1?nid(y.lid):y.lid;addM(kt,{it:y,to,newLid:cl,newOf:newLid});kids(y.lid,cl,depth+1)}))};
+  kids(it.lid,nl,0);
+  for(const [tk,ms] of plan)await moveUnits(tk,ms);
+  ticketsChanged();renderSplit();
   toast(`1× ${it.n} → ${same?"Table":sel.join(" & ")}`)}
+// ---- order lines changed from two tablets at once: redo the change on the newest copy, check it a moment later ----
+const ownKey=y=>shOf(y)?"sh:"+shOf(y).slice().sort().join("|"):"g:"+(y.g||"");
+const unitLike=(y,it)=>!y.v&&y.n===it.n&&y.p===it.p&&(y.note||"")===(it.note||"");
+function regroup(items){const sig=y=>JSON.stringify(Object.assign({},y,{q:0,sh:shOf(y)?shOf(y).slice().sort():undefined})),out=[];
+  items.forEach(y=>{const m=!y.v&&out.find(z=>!z.v&&sig(z)===sig(y));if(m)m.q+=y.q;else out.push(y)});return out}
+async function itemsOp(t,op,done,tries){tries=tries||0;
+  if(tkChain[t.id])await tkChain[t.id].catch(()=>{});   // this tablet's own last change goes first
+  const raw=await freshRaw(t.id),src=raw?cleanTicket(t.id,raw).items:t.items;
+  if(raw&&done(src))return;
+  const out=op(src.map(y=>Object.assign({},y)));if(!out)return;
+  await patchTicket(t,{items:out});
+  if(tries<3)setTimeout(async()=>{const r=await freshRaw(t.id);if(r&&!done(cleanTicket(t.id,r).items)){await itemsOp(t,op,done,tries+1);ticketsChanged();if(xKind==="split")renderSplit()}},1500+Math.random()*700)}
+// move ONE of line `it` (as it stands now, owned by whoever) onto owner `to` ({} = the table, {g}, {sh}); lid/of keep extras tied to their dish
+// several such moves on one order are saved together
+function moveUnits(t,ms){
+  const cnt=(items,m)=>items.filter(y=>unitLike(y,m.it)&&ownKey(y)===ownKey(m.to)).reduce((a,y)=>a+y.q,0);
+  const want=new Map();ms.forEach(m=>{const k=m.it.n+"|"+m.it.p+"|"+(m.it.note||"")+"|"+ownKey(m.to);want.set(k,(want.has(k)?want.get(k):cnt(t.items,m))+1);m.k=k});
+  const done=items=>ms.every(m=>cnt(items,m)>=want.get(m.k));
+  return itemsOp(t,items=>{let any=false;ms.forEach(m=>{const it=m.it,i=items.findIndex(y=>unitLike(y,it)&&ownKey(y)===ownKey(it)&&(y.lid||"")===(it.lid||"")&&(y.of||"")===(it.of||""));if(i<0)return;any=true;
+    const one=Object.assign({},items[i],{q:1});delete one.g;delete one.sh;Object.assign(one,JSON.parse(JSON.stringify(m.to)));
+    if(m.newLid)one.lid=m.newLid;else delete one.lid;if(m.newOf)one.of=m.newOf;else delete one.of;
+    if(items[i].q>1){items[i].q--;items.splice(i+1,0,one)}else items[i]=one});return any?regroup(items):null},done)}
 async function recordPay(amt,m,it,tab,tip){
   if(readOnly){toast("View only");return}
   const B=billOf(ordTickets());if(!B.anchor)return;amt=Math.round(Math.min(amt,B.left)*100)/100;if(amt<=0)return;
@@ -4855,7 +4950,7 @@ async function finishBill(pay,tip){
   if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`);closeOrder();ticketsChanged();return}
   const L=leadOf(g),bk=state.bookings[L];
   if(bk)recordVisit(bk,B,gname(g));
-  if(bk){state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save()}
+  if(bk){dropPend(L);state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save()}
   unjoinAfter(g);
   gIdx=null;toast(`Paid · ${how} · table is free again`);closeOrder();ticketsChanged();
 }
@@ -5236,7 +5331,10 @@ $("areaBar").addEventListener("click",e=>{
   const a=e.target.closest("[data-area]");if(a){area=a.dataset.area;try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}
   if(e.target.closest("#modeBtn")){mode=mode==="tiles"?"map":"tiles";try{localStorage.setItem("t57-mode",mode)}catch(_){}applyArea()}});
 $("tilesView").addEventListener("click",e=>{if(e.target.closest(".barfold")){area="all";try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}const t=e.target.closest(".tile");if(!t)return;
-  if(t.dataset.p){openPickup(+t.dataset.p,"sent");return}tableTap(+t.dataset.t)});
+  if(t.dataset.p){if(t.dataset.paid)askCollected(+t.dataset.p);else openPickup(+t.dataset.p,"sent");return}tableTap(+t.dataset.t)});
+function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)return;
+  ask(`Takeaway #${pno}${r.name?" · "+r.name:""} — collected?`,`Already paid ${money(r.total)}${r.pat?" · collection "+r.pat:""}. It leaves the floor by itself at ${timeOf(r.until)}.`,async()=>{
+    if(readOnly){toast("View only");return}for(const t of r.list)await patchTicket(t,{collected:true});toast(`#${pno} collected`);ticketsChanged()})}
 $("resetBtn").onclick=()=>{if(readOnly){toast("View only");return}if(Date.now()>=mgrUntil){mgrCheck(()=>$("resetBtn").click(),"Resetting the layout needs a manager");return}
   ask("Reset the layout?","All joined tables split back to their own spots (tables 1, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
     const all=new Set();for(let i=1;i<=N;i++)all.add(i);commit(DEFAULT_GROUPS(),all);toast("Layout reset")})};
@@ -5266,6 +5364,11 @@ let synced=null;   // the plan exactly as the cloud last had it ({…, _k: day})
 function loadSynced(k){try{const v=JSON.parse(localStorage.getItem(LK+"p23sync-"+k)||"null");if(v){const s=sanitize(v);s._k=k;return s}}catch(e){}return null}
 function setSynced(s,k){synced=clone(s);synced._k=k}
 let writing=false,again=false,pendingSnap=null;
+// the cloud's own time on each copy of the floor plan: a copy older than the newest one seen is out of date (live updates can arrive
+// after this tablet has already read a newer copy). Before this, a late copy briefly removed a table just seated here and shut its order screen.
+let planSeen={k:"",at:0};
+function planOld(k,sn){const at=Date.parse((sn&&sn.metadata&&sn.metadata.updatedAt)||"")||0;if(!at)return false;
+  if(planSeen.k!==k)planSeen={k,at:0};if(at<planSeen.at)return true;planSeen.at=at;return false}
 function markDirty(k,on){try{on?localStorage.setItem(LK+"p23dirty-"+k,"1"):localStorage.removeItem(LK+"p23dirty-"+k)}catch(e){}}
 const isDirty=k=>{try{return localStorage.getItem(LK+"p23dirty-"+k)==="1"}catch(e){return false}};
 async function save(){
@@ -5281,7 +5384,7 @@ async function save(){
     if(Object.keys(patch).length){patch.updatedAt=Date.now();await db.doc("plan23/"+key).update(patch);if(synced===base){setSynced(applyPlanPatch(base,patch),key);saveLocal()}}
     setStatus("live","Saved · live");if(!again)markDirty(key,false);
     // changes other tablets made while this one was saving are picked up straight away
-    try{const sn=await db.doc("plan23/"+key).get();if(sn.exists&&key===dateKey&&!again){rebase(sanitize(clone(sn.data())),key);afterRemote()}}catch(e){}}
+    try{const sn=await db.doc("plan23/"+key).get();if(sn.exists&&key===dateKey&&!again&&!planOld(key,sn)){rebase(sanitize(clone(sn.data())),key);afterRemote()}}catch(e){}}
   catch(err){
     if(err&&err.code==="invalid_argument"){readOnly=true;markDirty(key,false);setStatus("local","View only");toast("You have view-only access")}
     else if(err&&err.code==="quota_exceeded"){setStatus("local","Storage full");toast("Storage is full — couldn't save")}
@@ -5295,7 +5398,7 @@ function rebase(server,key){let mine;
   if(synced&&synced._k===key)mine=planPatch(synced,state);
   else{mine={};const A=server.bookings||{};for(const id in state.bookings||{})if(!A[id])mine["b:"+id]=clone(state.bookings[id]);const Q=server.later||{};for(const id in state.later||{})if(!Q[id])mine["q:"+id]=clone(state.later[id])}   // don't know what the cloud had: keep only tables this tablet added
   setSynced(server,key);
-  const n=Object.keys(mine).length;state=n?applyPlanPatch(server,mine):clone(server);saveLocal();if(n&&!writing)save();else if(n)again=true}
+  let n=Object.keys(mine).length;state=n?applyPlanPatch(server,mine):clone(server);try{n+=checkBkPend()}catch(e){}saveLocal();if(n&&!writing)save();else if(n)again=true}
 function applySnapshotLater(){if(pendingSnap&&!dragging&&!$("sheetOv").classList.contains("show")){const s=pendingSnap;pendingSnap=null;rebase(s,dateKey);afterRemote()}}
 // a change from another tablet held back while the booking form was open is never left waiting (the app used to re-download everything every 20s, which hid this)
 setInterval(applySnapshotLater,3000);
@@ -5320,6 +5423,7 @@ function subscribe(){
     if(!synced||synced._k!==key){const sv=loadSynced(key);if(sv)synced=sv;else if(isDirty(key)){if(writing)return;markDirty(key,false)}}
     // nothing saved in the cloud for this day (new day, or a manager reset): show a clean floor, not an old copy kept on this tablet
     if(!snap.exists){setSynced(defaultState(),key);if(Object.keys(state.bookings||{}).length||(state.done||[]).length){state=defaultState();saveLocal();for(const k in carts)delete carts[k];for(const k in cartOwner)delete cartOwner[k];keepCarts();render()}return}
+    if(planOld(key,snap))return;   // an older copy arriving late (another tablet's save from a moment ago): never step back to it
     const s=sanitize(clone(snap.data()));
     if((dragging||$("sheetOv").classList.contains("show"))&&view!=="guest"){pendingSnap=s;return}   // only the booking form / a drag holds updates back
     rebase(s,key);afterRemote();if(view==="guest")renderGuest();if(typeof syncCalls==="function")syncCalls();
@@ -5343,11 +5447,11 @@ function loadSupaLib(src){return new Promise((res,rej)=>{if(window.supabase&&win
 function makeSupaDb(sb){
   const TB="t57_docs",subs=new Set(),inflight={},lastSent={};
   const err=e=>{const x=new Error((e&&e.message)||"db error");x.code=(e&&/fetch|network|Failed/i.test(e.message||""))?"unavailable":"unknown";return x};
-  const snapDoc=(coll,id,row,pending)=>({id,exists:!!row,data:()=>row?clone(row.data):undefined,metadata:{fromCache:false,hasPendingWrites:!!pending}});
+  const snapDoc=(coll,id,row,pending)=>({id,exists:!!row,data:()=>row?clone(row.data):undefined,metadata:{fromCache:false,hasPendingWrites:!!pending,updatedAt:(row&&row.updated_at)||""}});
   const okWhere=(data,w)=>w.every(([f,op,v])=>{const a=data?data[f]:undefined;return op==="=="?a===v:op===">="?a>=v:op==="<="?a<=v:op===">"?a>v:op==="<"?a<v:true});
   const applyWhere=(q,w)=>{w.forEach(([f,op,v])=>{const col=typeof v==="number"?"data->"+f:"data->>"+f;const m={"==":"eq",">=":"gte","<=":"lte",">":"gt","<":"lt"}[op];if(m)q=q.filter(col,m,typeof v==="number"?v:String(v))});return q};
   async function fetchColl(coll,w){let q=sb.from(TB).select("id,data").eq("coll",coll);q=applyWhere(q,w);const {data,error}=await q.limit(5000);if(error)throw err(error);return (data||[]).filter(r=>okWhere(r.data,w))}
-  async function fetchDoc(coll,id){const {data,error}=await sb.from(TB).select("id,data").eq("coll",coll).eq("id",id).maybeSingle();if(error)throw err(error);return data}
+  async function fetchDoc(coll,id){const {data,error}=await sb.from(TB).select("id,data,updated_at").eq("coll",coll).eq("id",id).maybeSingle();if(error)throw err(error);return data}
   function refreshAll(coll){subs.forEach(s=>{if(!coll||s.coll===coll)s.kick()})}
   // Data use (Supabase free plan = 5 GB a month): a change arrives over the live connection WITH the changed item,
   // so we update our copy from that instead of downloading the whole list again on every tablet.
@@ -5356,7 +5460,7 @@ function makeSupaDb(sb){
   function onChange(p){const ev=p.eventType,nw=p.new||{},od=p.old||{},c=nw.coll||od.coll;seen(nw.updated_at);
     if(!c){refreshAll();return}
     const full=ev==="DELETE"?od.id!=null:(nw.id!=null&&nw.data&&typeof nw.data==="object"&&!(p.errors&&p.errors.length));
-    subs.forEach(s=>{if(s.coll!==c)return;if(!full){s.kick();return}s.apply(ev==="DELETE"?null:{id:nw.id,data:nw.data},od.id)})}
+    subs.forEach(s=>{if(s.coll!==c)return;if(!full){s.kick();return}s.apply(ev==="DELETE"?null:{id:nw.id,data:nw.data,updated_at:nw.updated_at},od.id)})}
   function ensureChannel(){if(chan)return;chan=sb.channel("t57-all").on("postgres_changes",{event:"*",schema:"public",table:TB},onChange)
     .subscribe(st=>{if(st==="SUBSCRIBED"){live=true;refreshAll()}else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT"||st==="CLOSED")live=false})}
   // safety net if live updates drop: once a minute ask only "when did anything last change?" (a few bytes),
