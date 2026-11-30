@@ -11,8 +11,9 @@
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
 //
 // An order reaches the till ONLY after Stripe confirms payment, or after the customer types the right text code.
-// It arrives exactly like a takeaway taken on a tablet: same "Takeaway #" number, kitchen/bar tickets, collection time,
-// automatic takeaway discount, red PAID on the floor for card orders. Customers are saved under Guests by phone number.
+// It arrives exactly like a takeaway taken on a tablet: same "Takeaway #" number, kitchen ticket, collection time,
+// automatic takeaway discount, red PAID on the floor for card orders. Food only (no drinks online): dishes, extra large,
+// half & half pizzas, extras and sauces, and deals. Customers are saved under Guests by phone number.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   STRIPE_SECRET_KEY       sk_test_… for testing, sk_live_… when going live       (no key → card payment hidden)
@@ -33,8 +34,12 @@ const HOURS: ([string, string] | null)[] = [["16:00", "21:30"], ["16:30", "21:00
 const STEP = 15;          // collection times every 15 minutes
 const PICK_LEAD = 20;     // the kitchen gets a scheduled order 20 minutes before collection (drinks 5) — same as the app
 
-type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: number; st: "k" | "b"; tk?: boolean; ch?: string[] };
-type Line = { n: string; q: number; note: string; p?: number; st?: "k" | "b"; kn?: string };
+type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: number; tk?: boolean; ch?: string[]; xl?: number; ex?: string[]; only?: number };
+type Ad = { p: number; kn?: string; tk?: boolean; l: string; ask?: string; sauce?: boolean };
+type Deal = { n: string; p: number; d?: string; when?: string; days: number[]; from: string; to: string; slots: { i: number; l: string; ch: string[] }[]; ad: { n: string; l: string; p: number }[] };
+// one line on the kitchen ticket and the bill, exactly as a tablet would save it
+type TI = { n: string; q: number; p: number; note: string; kn?: string; tk: boolean; lid?: string; of?: string; da?: number };
+type Menu = Awaited<ReturnType<typeof loadMenu>>;
 type Doc = Record<string, any>;
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
@@ -102,7 +107,83 @@ async function loadMenu() {
   const items: Item[] = Array.isArray(m?.items) ? m!.items : [];
   const out = new Set<string>(Array.isArray(stock?.out) ? stock!.out : []);
   const by = new Map(items.map((x) => [x.n, x]));
-  return { items, by, out, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [] };
+  const addons: Record<string, Ad> = m?.addons && typeof m.addons === "object" ? m.addons : {};
+  const halves: Record<string, string[]> = m?.halves && typeof m.halves === "object" ? m.halves : {};
+  const deals: Deal[] = Array.isArray(m?.deals) ? m!.deals : [];
+  return { items, by, out, addons, halves, deals, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [] };
+}
+// a deal is on at this collection time (days and hours set in ⭐ Manager → Deals & offers)
+const dealOn = (D: Deal, dow: number, min: number) => (!D.days?.length || D.days.includes(dow)) && (!D.from || !D.to || (min >= tMin(D.from) && min <= tMin(D.to)));
+const halfShort = (n: string) => String(n).replace(/^Pizza all'/i, "").replace(/^(?:Pizza |PZ\. ?)/i, "").replace(/ Pizza$/i, "");
+const halfName = (a: string, b: string) => "½ " + halfShort(a) + " / ½ " + halfShort(b);
+const newLid = () => "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+class Bad extends Error {}
+
+// the basket from the website → ticket lines, checked against the live menu and priced here (the browser's prices are never used)
+function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; label: string } {
+  const q = Math.floor(+raw?.q);
+  if (!(q >= 1 && q <= 20)) throw new Bad("Please check the quantities.");
+  const note = s(raw.note, 80);
+  const gone = () => new Bad("Something in your basket is no longer on the menu. Please refresh the page.");
+  const soldOut = (n: string) => { if (m.out.has(n)) throw new Bad(`Sorry, ${m.by.get(n)?.en || n} has just sold out. Please take it out of your basket.`); };
+  // priced extras / sauces on a dish: their own bill lines, linked to the dish, and written on the dish's kitchen note
+  const extras = (allowed: string[], parent: string) => {
+    const ex: [string, string][] = [];
+    const want = raw.ex && typeof raw.ex === "object" ? raw.ex : {};
+    for (const k of Object.keys(want).slice(0, 12)) { if (!allowed.includes(k) || !m.addons[k]) throw gone(); soldOut(k); ex.push([k, s(want[k], 40)]); }
+    const txt = ex.map(([k, d]) => "+ " + m.addons[k].l.toLowerCase() + (m.addons[k].sauce ? " sauce" : "") + (d ? ": " + d : ""));
+    const lines = (lid: string): TI[] => ex.map(([k, d]) => ({ n: k, q, p: m.addons[k].p, note: ("for " + parent + (d ? ": " + d : "")).slice(0, 120), kn: m.addons[k].kn, tk: !!m.addons[k].tk, of: lid }));
+    return { ex, txt, lines };
+  };
+  if (raw.deal) {
+    const D = m.deals.find((x) => x.n === s(raw.deal, 60));
+    if (!D) throw gone();
+    if (!dealOn(D, dow, patMin)) throw new Bad(`${D.n} is only for ${D.when || "certain times"}. Please pick another collection time or take it out.`);
+    const picks = Array.isArray(raw.picks) ? raw.picks : [];
+    const lid = newLid(), out: TI[] = [{ n: D.n, q, p: D.p, note: ["price only, dishes listed separately", note].filter(Boolean).join(", ").slice(0, 120), kn: D.n, tk: false, lid }];
+    const names: string[] = [];
+    D.slots.forEach((sl, i) => {
+      const pk = picks[i] || {}, n = s(pk.n, 80);
+      if (!sl.ch.includes(n)) throw new Bad(`${D.n}: please choose your ${sl.l.toLowerCase()}.`);
+      soldOut(n);
+      const it = m.by.get(n);
+      let c = "";
+      if (it?.ch?.length) { c = s(pk.ch, 60); if (!it.ch.includes(c)) throw new Bad(`${D.n}: please choose an option for ${it.en || n}.`); }
+      out.push({ n, q, p: 0, note: [D.n, c].filter(Boolean).join(", ").slice(0, 120), kn: it?.kn || n, tk: !!it?.tk, of: lid });
+      names.push(it?.en || n);
+    });
+    for (const an of (Array.isArray(raw.ad) ? raw.ad : []).slice(0, 6)) {
+      const a = D.ad.find((x) => x.n === an);
+      if (!a) throw gone();
+      out.push({ n: a.n, q, p: a.p, note: "", kn: a.n, tk: false, of: lid, da: 1 });
+    }
+    return { items: out, label: `${D.n} (${names.join(", ")})` };
+  }
+  if (Array.isArray(raw.half)) {
+    const cat = s(raw.cat, 30), list = m.halves[cat] || [];
+    const [a, b] = raw.half.map((x: unknown) => s(x, 80));
+    if (!list.includes(a) || !list.includes(b) || a === b) throw gone();
+    soldOut(a); soldOut(b);
+    const A = m.by.get(a)!, B = m.by.get(b)!;
+    const name = halfName(a, b), kn = halfName(A.kn || a, B.kn || b);
+    const allowed = A.cat === "Pizza" ? A.ex || [] : B.cat === "Pizza" ? B.ex || [] : [];
+    const e = extras(allowed, name), lid = e.ex.length ? newLid() : "";
+    const top: TI = { n: name, q, p: Math.max(A.p, B.p), note: [...e.txt, note].filter(Boolean).join(", ").slice(0, 120), kn, tk: true };
+    if (lid) top.lid = lid;
+    return { items: [top, ...e.lines(lid)], label: `Half & half: ${A.en || a} / ${B.en || b}` };
+  }
+  const it = m.by.get(s(raw.n, 80));
+  if (!it || it.only) throw gone();
+  soldOut(it.n);
+  let c = "";
+  if (it.ch?.length) { c = s(raw.ch, 60); if (!it.ch.includes(c)) throw new Bad(`Please choose an option for ${it.en || it.n}.`); }
+  const xl = !!raw.xl;
+  if (xl && !it.xl) throw gone();
+  const name = xl ? it.n + " (XL)" : it.n;
+  const e = extras(it.ex || [], name), lid = e.ex.length ? newLid() : "";
+  const top: TI = { n: name, q, p: xl ? it.xl! : it.p, note: [...e.txt, c, note].filter(Boolean).join(", ").slice(0, 120), kn: xl ? (it.kn || it.n) + " (XL)" : it.kn, tk: !!it.tk };
+  if (lid) top.lid = lid;
+  return { items: [top, ...e.lines(lid)], label: (it.en || it.n) + (xl ? " (extra large)" : "") };
 }
 
 // ---------- today's collection times ----------
@@ -123,17 +204,16 @@ async function slotsFor(cfg: Awaited<ReturnType<typeof loadCfg>>, now = Date.now
 }
 
 // ---------- pricing: the same sums as the app's bill (takeaway % off food only, per line, rounded the same way) ----------
-function price(lines: Line[], by: Map<string, Item>, tko: number) {
-  const merged: Record<string, { n: string; p: number; q: number; tk: boolean }> = {};
+function price(items: TI[], tko: number) {
+  const merged: Record<string, { p: number; q: number; tk: boolean }> = {};
   let sub = 0;
-  for (const l of lines) {
-    const it = by.get(l.n)!;
-    sub += it.p * l.q;
-    const k = it.n + "|" + it.p;
-    (merged[k] ||= { n: it.n, p: it.p, q: 0, tk: !!it.tk }).q += l.q;
+  for (const l of items) {
+    sub += l.p * l.q;
+    const k = l.n + "|" + l.p;
+    (merged[k] ||= { p: l.p, q: 0, tk: l.tk }).q += l.q;
   }
   let disc = 0;
-  if (tko) for (const m of Object.values(merged)) if (m.tk) disc += Math.round(m.q * m.p * tko + 1e-6) / 100;
+  if (tko) for (const x of Object.values(merged)) if (x.tk) disc += Math.round(x.q * x.p * tko + 1e-6) / 100;
   disc = r2(disc);
   return { sub: r2(sub), disc, total: Math.max(0, r2(sub - disc)) };
 }
@@ -214,22 +294,27 @@ async function place(id: string, how: Doc) {
   const paid = how.pay === "card";
   const fire = o.pat ? ukToday(o.pat, now) : 0;
   const head = paid ? `🌐 WEBSITE · PAID BY CARD` : `🌐 WEBSITE · CASH ON COLLECTION £${o.total.toFixed(2)}`;
-  const parts: ["kitchen" | "bar", Line[]][] = [["kitchen", o.lines.filter((l: Line) => l.st !== "b")], ["bar", o.lines.filter((l: Line) => l.st === "b")]];
   const made: string[] = [];
-  for (const [st, list] of parts) {
-    if (!list.length) continue;
-    const lead = st === "bar" ? 5 : PICK_LEAD;
-    const wait = !!fire && fire - lead * 60000 > now + 60000;     // later collection: the kitchen gets it 20 minutes before
-    const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "w" + st[0];
+  const items: TI[] = Array.isArray(o.items) ? o.items : [];
+  {
+    const st = "kitchen";
+    const wait = !!fire && fire - PICK_LEAD * 60000 > now + 60000;     // later collection: the kitchen gets it 20 minutes before
+    const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "wk";
     const t: Doc = {
       id: tid, date, tables: [], station: st, label: "Takeaway #" + pno,
-      items: list.map((l) => { const x: Doc = { n: l.n, q: l.q, p: l.p || 0, note: l.note, c: "" }; if (st === "kitchen" && l.kn && l.kn !== l.n) x.en = l.kn; return x; }),
+      items: items.map((l) => {
+        const x: Doc = { n: l.n, q: l.q, p: l.p || 0, note: l.note, c: "" };
+        if (l.kn && l.kn !== l.n) x.en = l.kn;
+        if (l.lid) x.lid = l.lid;
+        if (l.of) x.of = l.of;
+        return x;
+      }),
       note: [head, o.note].filter(Boolean).join(" · ").slice(0, 200),
       status: "new", createdAt: now, updatedAt: now, closed: false, no, covers: 0, by: "", byName: "Website",
       pickup: true, walk: false, pno, pname: o.name, pphone: o.phone, pat: o.pat || "", web: true, webId: id,
     };
     if (o.tko) t.tko = o.tko;
-    if (wait) { t.wait = true; t.fireAt = fire - lead * 60000; }
+    if (wait) { t.wait = true; t.fireAt = fire - PICK_LEAD * 60000; }
     if (paid) { t.closed = true; t.paid = "card"; t.paidAt = now; }
     await putDoc("tickets", tid, t);
     made.push(tid);
@@ -246,9 +331,9 @@ async function saveGuest(o: Doc) {
   if (!k) return;
   const cur = (await getDoc("guests", k)) || { phone: o.phone, created: Date.now(), visits: 0, spend: 0, items: {} };
   const items: Record<string, number> = { ...(cur.items || {}) };
-  o.lines.forEach((l: Line) => { items[l.n] = (items[l.n] || 0) + l.q; });
+  (o.items || []).forEach((l: TI) => { if (!l.of || !l.p) items[l.n] = (items[l.n] || 0) + l.q; });   // dishes, not the extras
   const top = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 30);
-  const ord = { d: o.date, at: Date.now(), pno: o.pno, t: o.total, pay: o.pay, pat: o.pat || "", list: o.lines.map((l: Line) => `${l.q}× ${l.n}`).join(", ").slice(0, 200) };
+  const ord = { d: o.date, at: Date.now(), pno: o.pno, t: o.total, pay: o.pay, pat: o.pat || "", list: (o.labels || []).join(", ").slice(0, 200) };
   await putDoc("guests", k, {
     ...cur, name: cur.name || o.name, phone: cur.phone || o.phone, items: Object.fromEntries(top),
     ta: (cur.ta || 0) + 1, taSpend: r2((cur.taSpend || 0) + o.total), lastTa: o.date, last: o.date > (cur.last || "") ? o.date : cur.last,
@@ -261,7 +346,12 @@ async function menu() {
   const [cfg, m] = await Promise.all([loadCfg(), loadMenu()]);
   const sl = await slotsFor(cfg);
   const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
-  const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c).map((x) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, out: m.out.has(x.n) }))]).filter((c: any) => c[1].length);
+  const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined });
+  const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
+  const extra = m.items.filter((x) => x.only).map(dish);   // dishes only offered inside a deal
+  const dow = ukParts(Date.now()).dow;
+  const deals = m.deals.filter((D) => !D.days?.length || D.days.includes(dow));
+  const addons = Object.fromEntries(Object.entries(m.addons).map(([k, v]) => [k, { ...v, out: m.out.has(k) }]));
   let why = "";
   if (!m.items.length) why = "Online ordering opens soon. Please call us to order.";
   else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now. Please call us to order.";
@@ -269,7 +359,7 @@ async function menu() {
   else if (sl.why === "closed") why = "We're closed today. You can see the menu and order on a day we're open.";
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 async function order(b: Doc, ip: string) {
@@ -289,32 +379,22 @@ async function order(b: Doc, ip: string) {
   if (digits.length < 10) return fail("Please add a phone number we can call.");
   if ((await countSince(["digits", digits], Date.now() - 864e5)) >= 8) return fail("Too many orders for this phone number today. Please call us.", 429);
 
-  const m = await loadMenu();
-  if (!Array.isArray(b.lines) || !b.lines.length) return fail("Your basket is empty.");
-  if (b.lines.length > 40) return fail("That's a big order. Please call us.");
-  const lines: Line[] = [];
-  for (const raw of b.lines) {
-    const it = m.by.get(s(raw?.n, 80));
-    if (!it) return fail("Something in your basket is no longer on the menu. Please refresh the page.");
-    if (m.out.has(it.n)) return fail(`Sorry, ${it.en || it.n} has just sold out. Please take it out of your basket.`);
-    const q = Math.floor(+raw.q);
-    if (!(q >= 1 && q <= 20)) return fail("Please check the quantities.");
-    let ln = s(raw.note, 80);
-    if (it.ch && it.ch.length) {
-      const c = s(raw.ch, 60);
-      if (!it.ch.includes(c)) return fail(`Please choose an option for ${it.en || it.n}.`);
-      ln = [c, ln].filter(Boolean).join(", ");
-    }
-    lines.push({ n: it.n, q, note: ln, p: it.p, st: it.st, kn: it.kn || "" });
-  }
-  const sum = price(lines, m.by, cfg.tko);
-  if (sum.total < 1) return fail("Please add something to your basket.");
-
   const sl = await slotsFor(cfg);
   const pat = s(b.pat, 5);
   const slot = sl.slots.find((x) => x.t === pat);
   if (!slot) return fail("Please pick a collection time.");
   if (slot.full) return fail(`${pat} is now full. Please pick another time.`);
+
+  const m = await loadMenu();
+  if (!Array.isArray(b.lines) || !b.lines.length) return fail("Your basket is empty.");
+  if (b.lines.length > 40) return fail("That's a big order. Please call us.");
+  const items: TI[] = [], labels: string[] = [];
+  try {
+    const dow = ukParts(Date.now()).dow, patMin = tMin(pat);
+    for (const raw of b.lines) { const e = expand(raw, m, dow, patMin); items.push(...e.items); labels.push(`${e.items[0].q}× ${e.label}`); }
+  } catch (e) { if (e instanceof Bad) return fail(e.message); throw e; }
+  const sum = price(items, cfg.tko);
+  if (sum.total < 1) return fail("Please add something to your basket.");
 
   if (pay === "card") {
     if (!cfg.card || !env("STRIPE_SECRET_KEY")) return fail("Card payment isn't available right now.");
@@ -326,9 +406,9 @@ async function order(b: Doc, ip: string) {
   if (pay === "cash") { mobile = ukMobile(phone); if (!mobile) return fail("For cash on collection we text you a code, so please use a UK mobile number (07…)."); }
 
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
-  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, lines, pat, date: ymd(ukParts(Date.now())), ...sum, tko: cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
+  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
   if (pay === "card") {
-    const list = lines.map((l) => `${l.q}× ${m.by.get(l.n)!.en || l.n}`).join(", ");
+    const list = labels.join(", ");
     const ses = await stripe("checkout/sessions", {
       mode: "payment", locale: "en-GB", client_reference_id: id, "metadata[order]": id,
       success_url: SITE + "takeaway.html?order=" + id, cancel_url: SITE + "takeaway.html?cancelled=" + id,

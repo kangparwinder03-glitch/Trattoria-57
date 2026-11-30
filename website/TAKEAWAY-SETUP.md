@@ -14,7 +14,11 @@ kitchen and bar tickets, the collection time, the automatic takeaway discount, a
 | Restaurant app (v70) | `docs/index.html` | Publishes the menu for the website, shows website orders, ⭐ Manager → 🌐 Website takeaway orders, guest history |
 
 The website's menu comes from the app: price changes, new dishes and hidden dishes show online as soon as a tablet opens
-the app. Dishes marked out of stock show "Sold out". Drinks online are soft drinks only (no alcohol, no pints).
+the app. Dishes marked out of stock show "Sold out". No drinks are sold online.
+
+Customers can order everything the tablets offer for food: extra large, half & half pizzas, pizza and pasta extras,
+sauces, dish choices, and today's deals (deal drinks, such as a coffee, are left out online). The order service prices
+each of these exactly like the till, including the takeaway discount.
 
 ## Protection against fake orders
 

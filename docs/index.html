@@ -4666,20 +4666,32 @@ function profStrip(b){const P=bkProf(b);if(!P)return "";const d=daysToBday(P.bda
     `<div class="ostrip prof"><span>${bits.map(esc).join(" · ")}${P.notes?`<i>📝 ${esc(P.notes)}</i>`:""}</span></div>`}
 // ================= website takeaway orders (supabase/functions/t57-takeaway) =================
 // The website's takeaway menu is published from here, so price changes, new dishes and hidden dishes reach it straight away.
-// Out-of-stock dishes are read from the stock list by the website itself. Drinks: soft drinks only (no alcohol, no pints).
+// Out-of-stock dishes are read from the stock list by the website itself. No drinks online.
 var webMenuSent="",webMenuT=0;
-function webMenuDoc(){const cats=[],items=[];
+// No drinks online (owner, 30 Nov): food only, with extra large, half & half, extras, sauces and deals like on the tablets.
+function webMenuDoc(){const cats=[],items=[],addons={};
   const enOf=n=>{const b=pastaStarterOf(n);if(b){const e=EN_OF[b]||EN_SHOW[b]||"";return e?e+" (starter size)":""}return EN_OF[n]||EN_SHOW[n]||""};
-  const add=(cat,list)=>{const got=list.filter(([n,p])=>p>0&&!(cat==="Soft Drinks"&&/· (Pint|Regular|Half)$|Cordial|Rubinetto/i.test(n)));if(!got.length)return;cats.push(cat);
-    got.forEach(([n,p,d])=>{const ch=CHOICES[n];items.push(Object.assign({n,en:enOf(n),kn:kitchenEn(n),d:d||"",cat,p,st:BAR_CATS.has(cat)?"b":"k",tk:tkOk(n)},Array.isArray(ch)&&ch.length?{ch:ch.slice(0,60)}:{}))})};
-  MENU.forEach(([cat,list])=>{if(!BAR_CATS.has(cat)&&cat!=="Deals")add(cat,list)});
-  const sd=MENU.find(c=>c[0]==="Soft Drinks");if(sd)add("Soft Drinks",sd[1]);
-  return {cats,items}}
+  const isAd=n=>isPizzaAddon(n)||isPizzaAddon(String(n).replace(/ \(Starter\)$/,""));   // extras are offered on their dish, not on their own
+  const food=n=>{const it=ITEMS[n];return !!it&&!BAR_CATS.has(it.cat)&&it.station!=="bar"&&!isAd(n)};
+  const ch=n=>{const c=CHOICES[n];return Array.isArray(c)&&c.length?c.filter(food).length||!c.some(x=>ITEMS[x])?c.slice(0,60):null:null};
+  const addAd=k=>{if(!addons[k]&&ITEMS[k])addons[k]={p:priceOf(k),kn:kitchenEn(k),tk:tkOk(k),l:exLabel(k),ask:exAsk(k)?exPh(k):"",sauce:isSauce(k)}};
+  const dish=(n,p,d,cat)=>{const o={n,en:enOf(n),kn:kitchenEn(n),d:d||"",cat,p,tk:tkOk(n)};const c=ch(n);if(c)o.ch=c;
+    const x=ITEMS[xlName(n)];if(x){o.xl=x.xlr?priceOf(x.n):Math.round((priceOf(n)+xlHalf(n))*100)/100}
+    const ex=addonsFor(n);if(ex.length){o.ex=ex;ex.forEach(addAd)}return o};
+  MENU.forEach(([cat,list])=>{if(BAR_CATS.has(cat)||cat==="Deals")return;const got=list.filter(([n,p])=>p>0&&!isAd(n));if(!got.length)return;cats.push(cat);
+    got.forEach(([n,p,d])=>items.push(dish(n,p,d,cat)))});
+  pizzaExtras(halfChoices("Pizza")[0]||"").forEach(addAd);
+  const halves={};["Pizza","Garlic Pizzas"].forEach(c=>{const l=halfChoices(c).filter(n=>ITEMS[n]&&!ITEMS[n].hidden);if(l.length>1&&cats.includes(c))halves[c]=l});
+  const deals=[];dealsNow().forEach(D=>{if(!D.on||!ITEMS[D.n]||!ITEMS[D.n].deal)return;
+    const slots=D.slots.map((sl,i)=>({i,l:sl.l||"Choice "+(i+1),ch:dealChoices(sl).filter(food)})).filter(sl=>sl.ch.length);   // drinks (e.g. the coffee) aren't sold online
+    if(!slots.length)return;slots.forEach(sl=>sl.ch.forEach(n=>{if(!items.some(x=>x.n===n)&&ITEMS[n])items.push(Object.assign(dish(n,ITEMS[n].p,ITEMS[n].d,ITEMS[n].cat),{only:1}))}));
+    deals.push({n:D.n,p:priceOf(D.n),d:D.d||"",when:dealWhen(D),days:D.days||[],from:D.from||"",to:D.to||"",slots,ad:(D.addons||[]).map(a=>({n:dealAddonName(a,D),l:a.n,p:priceOf(dealAddonName(a,D))})),dropped:D.slots.length-slots.length})});
+  return {cats,items,addons,halves,deals}}
 function publishWebMenu(){clearTimeout(webMenuT);webMenuT=setTimeout(async()=>{if(!db||readOnly||TRAIN||(typeof view!=="undefined"&&view==="guest"))return;
   const m=webMenuDoc(),body=JSON.stringify(m);if(body===webMenuSent||!m.items.length)return;
   try{const sn=await db.doc("settings/webmenu").get();const cur=sn&&sn.exists?sn.data():null;
     if(cur&&(+cur.ver||0)>(APP_VER||0))return;   // a tablet on a newer version looks after it
-    if(cur&&JSON.stringify({cats:cur.cats,items:cur.items})===body){webMenuSent=body;return}
+    if(cur&&JSON.stringify({cats:cur.cats,items:cur.items,addons:cur.addons,halves:cur.halves,deals:cur.deals})===body){webMenuSent=body;return}
     await db.doc("settings/webmenu").set(Object.assign({ver:APP_VER||0,at:Date.now()},m));webMenuSent=body}catch(e){}},4000)}
 // a guest's takeaway history (website orders), newest first
 function taHistory(P){const L=Array.isArray(P.taOrders)?P.taOrders:[];if(!P.ta&&!L.length)return "";
@@ -5666,7 +5678,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261130153521";const APP_VER=70;   // both stamped by the publish script
+const APP_BUILD="20261130154620";const APP_VER=70;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

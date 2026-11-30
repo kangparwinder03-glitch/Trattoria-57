@@ -87,6 +87,18 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .choose b{width:100%;font-size:13px;color:var(--ink-soft)}
 .choose button{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer}
 @media (hover:hover){.choose button:hover{background:var(--sel);color:var(--on-olive)}}
+.opt{grid-column:1/-1;display:grid;gap:10px;background:var(--field);border:1px solid var(--rule);border-radius:12px;padding:12px}
+.opt .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.opt .row>b{width:100%;font-size:13px;color:var(--ink-soft)}
+.opt .row button{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer}
+.opt .row button[aria-pressed="true"]{background:var(--sel);border-color:var(--sel);color:var(--on-olive)}
+.opt .row button small{opacity:.8}
+.opt select,.opt input{padding:9px 10px}
+.opt .go{justify-self:start}
+.opt .why{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;font-size:14px}
+.special{border:1.5px solid var(--olive);border-radius:14px;padding:14px;margin:14px 0 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;background:var(--field)}
+.special .it{font-family:var(--f-display);font-weight:700;font-size:21px;line-height:1.2}
+.special .when{font-size:13px;font-weight:600;color:var(--wine)}
 /* basket */
 .basket{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);background:var(--field);border:1px solid var(--rule);border-radius:16px;padding:20px;display:grid;gap:14px;max-height:calc(100vh - 90px);overflow:auto}
 .basket h3{margin:0;font-family:var(--f-display);font-size:26px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
@@ -184,11 +196,11 @@ const shownAt=Date.now();
 
 let M=null;                    // menu from the server
 let byN={};                    // dish name → dish
-let basket=(store.get("basket")||[]).filter(x=>x&&x.n&&x.q>0);   // [{n,ch,q}]
+let basket=(store.get("basket")||[]).filter(x=>x&&x.q>0&&(x.n||x.half||x.deal));   // dishes {n,ch,xl,ex}, half & half {half,cat,ex}, deals {deal,picks,ad}
 let step="basket";             // basket | details | code
 let pending=null;              // cash order waiting for its text code
 let me=store.get("me")||{};    // name + phone remembered on this device
-let choosing="";               // dish showing its choices
+let opt=null;                  // the options panel that is open: {key, kind, …choices so far}
 let busy=false,errMsg="",bot="";
 
 async function api(body,get){
@@ -199,45 +211,110 @@ async function api(body,get){
 }
 
 // ---------- the menu ----------
+const halfShort=n=>String(n).replace(/^Pizza all'/i,"").replace(/^(?:Pizza |PZ\. ?)/i,"").replace(/ Pizza$/i,"");
+const dealOf=n=>(M.deals||[]).find(d=>d.n===n);
+const needsOpt=x=>!!((x.ch&&x.ch.length)||x.xl||(x.ex&&x.ex.length));
+const exOut=k=>M.addons[k]&&M.addons[k].out;
 function renderMenu(){
-  const cats=M.cats;
-  $("tabs").innerHTML=cats.map(([c],i)=>`<a href="#c${i}">${esc(c)}</a>`).join("");
-  $("menu").innerHTML=cats.map(([c,list],i)=>`<section class="cat" id="c${i}"><h2>${esc(c)}</h2>${list.map(dishHtml).join("")}</section>`).join("");
+  const sec=[];
+  if((M.deals||[]).length)sec.push(["Deals",M.deals.map(dealHtml).join("")]);
+  M.cats.forEach(([c,list])=>sec.push([c,(M.halves&&M.halves[c]?halfHtml(c):"")+list.map(dishHtml).join("")]));
+  $("tabs").innerHTML=sec.map(([c],i)=>`<a href="#c${i}">${esc(c)}</a>`).join("");
+  $("menu").innerHTML=sec.map(([c,h],i)=>`<section class="cat" id="c${i}"><h2>${esc(c)}</h2>${h}</section>`).join("");
   spy();
 }
+const inBasket=f=>basket.filter(f).reduce((a,b)=>a+b.q,0);
 function dishHtml(x){
-  const inB=basket.filter(b=>b.n===x.n).reduce((a,b)=>a+b.q,0);
-  const can=M.open&&!x.out;
-  return `<div class="dish" data-n="${esc(x.n)}"><div><div class="it">${esc(x.n)}</div>${x.en?`<div class="en">${esc(x.en)}</div>`:""}${x.d?`<div class="d">${esc(x.d)}</div>`:""}</div>
-    <div class="side"><span class="p">${money(x.p)}</span>${x.out?`<span class="small">Sold out</span>`:`<button class="add" data-add="${esc(x.n)}"${can?"":" disabled"}>Add</button>`}${inB?`<span class="has">${inB} in order</span>`:""}</div>
-    ${choosing===x.n?`<div class="choose"><b>Choose one:</b>${x.ch.map(c=>`<button data-pick="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}</div>`;
+  const inB=inBasket(b=>b.n===x.n),can=M.open&&!x.out,key="d:"+x.n;
+  return `<div class="dish" data-key="${esc(key)}"><div><div class="it">${esc(x.n)}</div>${x.en?`<div class="en">${esc(x.en)}</div>`:""}${x.d?`<div class="d">${esc(x.d)}</div>`:""}</div>
+    <div class="side"><span class="p">${money(x.p)}</span>${x.out?`<span class="small">Sold out</span>`:`<button class="add" data-open="${esc(key)}"${can?"":" disabled"}>${opt&&opt.key===key?"Close":"Add"}</button>`}${inB?`<span class="has">${inB} in order</span>`:""}</div>
+    ${opt&&opt.key===key?optHtml():""}</div>`;
 }
-function redrawDish(n){const el=[...document.querySelectorAll(".dish")].find(d=>d.dataset.n===n);if(el&&byN[n])el.outerHTML=dishHtml(byN[n])}
+function halfHtml(c){const key="h:"+c,inB=inBasket(b=>b.half&&b.cat===c);
+  return `<div class="special" data-key="${esc(key)}"><div><div class="it">Half &amp; half pizza</div><div class="d">${c==="Garlic Pizzas"?"Half a garlic pizza, half any other pizza.":"Any two pizzas on one base."} You pay the price of the dearer half.</div></div>
+    <div class="side"><button class="add" data-open="${esc(key)}"${M.open?"":" disabled"}>${opt&&opt.key===key?"Close":"Make one"}</button>${inB?`<span class="has">${inB} in order</span>`:""}</div>${opt&&opt.key===key?optHtml():""}</div>`}
+function dealHtml(D){const key="deal:"+D.n,inB=inBasket(b=>b.deal===D.n);
+  return `<div class="special" data-key="${esc(key)}"><div><div class="it">${esc(D.n)}</div>${D.d?`<div class="d">${esc(D.d)}</div>`:""}<div class="when">${esc(D.when||"")}${D.dropped?" · drinks not included for takeaway":""}</div></div>
+    <div class="side"><span class="p">${money(D.p)}</span><button class="add" data-open="${esc(key)}"${M.open?"":" disabled"}>${opt&&opt.key===key?"Close":"Choose"}</button>${inB?`<span class="has">${inB} in order</span>`:""}</div>${opt&&opt.key===key?optHtml():""}</div>`}
+// the options panel under a dish, the half & half card or a deal
+function optHtml(){const o=opt,btn=(on,attr,label)=>`<button ${attr} aria-pressed="${on?"true":"false"}">${label}</button>`;
+  const exRows=list=>{list=(list||[]).filter(k=>M.addons[k]&&!exOut(k));if(!list.length)return "";const sa=list.filter(k=>M.addons[k].sauce),ex=list.filter(k=>!M.addons[k].sauce);
+    const row=(ks,title)=>ks.length?`<div class="row"><b>${title}</b>${ks.map(k=>btn(k in o.ex,`data-ex="${esc(k)}"`,`${esc(M.addons[k].l)} <small>+${money(M.addons[k].p)}</small>`)).join("")}</div>`:"";
+    return row(sa,"Add a sauce?")+row(ex,"Extras?")+ex.filter(k=>k in o.ex&&M.addons[k].ask).map(k=>`<label class="why">${esc(M.addons[k].l)}:<input data-exw="${esc(k)}" maxlength="40" placeholder="${esc(M.addons[k].ask)}" value="${esc(o.ex[k]||"")}"></label>`).join("")};
+  let h="";
+  if(o.kind==="d"){const x=byN[o.n];
+    if(x.ch&&x.ch.length)h+=`<div class="row"><b>Choose one</b>${x.ch.map(c=>btn(o.ch===c,`data-ch="${esc(c)}"`,esc(c))).join("")}</div>`;
+    if(x.xl)h+=`<div class="row"><b>Size</b>${btn(!o.xl,'data-xl="0"',`Regular <small>${money(x.p)}</small>`)}${btn(o.xl,'data-xl="1"',`Extra large <small>${money(x.xl)}</small>`)}</div>`;
+    h+=exRows(x.ex)}
+  else if(o.kind==="h"){const list=M.halves[o.cat].filter(n=>byN[n]&&!byN[n].out),sel=(id,v,other)=>`<select id="${id}"><option value="">Choose…</option>${list.filter(n=>n!==other).map(n=>`<option${n===v?" selected":""}>${esc(n)}</option>`).join("")}</select>`;
+    h+=`<div class="row"><b>First half</b>${sel("hA",o.a,o.b)}</div><div class="row"><b>Second half</b>${sel("hB",o.b,o.a)}</div>`;
+    const pz=[o.a,o.b].map(n=>byN[n]).find(x=>x&&x.ex&&x.ex.length);if(pz)h+=exRows(pz.ex)}
+  else{const D=dealOf(o.deal);
+    D.slots.forEach((sl,i)=>{const pk=o.picks[i]||{},it=byN[pk.n];h+=`<div class="row"><b>${esc(sl.l)}</b><select data-slot="${i}"><option value="">Choose…</option>${sl.ch.filter(n=>byN[n]&&!byN[n].out).map(n=>`<option value="${esc(n)}"${n===pk.n?" selected":""}>${esc(n)}${byN[n].en?" ("+esc(byN[n].en)+")":""}</option>`).join("")}</select></div>`;
+      if(it&&it.ch&&it.ch.length)h+=`<div class="row"><b>${esc(it.n)}: choose one</b>${it.ch.map(c=>btn(pk.ch===c,`data-sch="${i}" data-v="${esc(c)}"`,esc(c))).join("")}</div>`});
+    if(D.ad.length)h+=`<div class="row"><b>Add-ons?</b>${D.ad.map(a=>btn(o.ad.includes(a.n),`data-dad="${esc(a.n)}"`,`${esc(a.l)} <small>+${money(a.p)}</small>`)).join("")}</div>`}
+  const L=optLine(),miss=missing(L);
+  return `<div class="opt">${h}<p class="err" role="alert">${esc(o.err||"")}</p><button class="btn go" data-addopt>${miss?"Add to order":"Add to order · "+money(unitOf(L))}</button></div>`}
+function optLine(){const o=opt;if(o.kind==="d")return {n:o.n,ch:o.ch||"",xl:!!o.xl,ex:{...o.ex},q:1};if(o.kind==="h")return {half:[o.a,o.b],cat:o.cat,ex:{...o.ex},q:1};return {deal:o.deal,picks:o.picks.map(p=>({...p})),ad:o.ad.slice(),q:1}}
+function missing(L){
+  if(L.n){const x=byN[L.n];return x.ch&&x.ch.length&&!L.ch?"Please choose one.":""}
+  if(L.half)return L.half[0]&&L.half[1]?"":"Please choose both halves.";
+  const D=dealOf(L.deal);for(let i=0;i<D.slots.length;i++){const p=L.picks[i];if(!p||!p.n)return `Please choose your ${D.slots[i].l.toLowerCase()}.`;const it=byN[p.n];if(it&&it.ch&&it.ch.length&&!p.ch)return `Please choose an option for ${it.n}.`}return ""}
+function redraw(key){const el=[...document.querySelectorAll("[data-key]")].find(d=>d.dataset.key===key);if(!el)return;const [k,...r]=key.split(":"),v=r.join(":");
+  const h=k==="d"?(byN[v]&&dishHtml(byN[v])):k==="h"?halfHtml(v):(dealOf(v)&&dealHtml(dealOf(v)));if(h)el.outerHTML=h}
 $("menu").addEventListener("click",e=>{
-  const a=e.target.closest("[data-add]");
-  if(a){const x=byN[a.dataset.add];if(!x)return;if(x.ch&&x.ch.length){const was=choosing;choosing=choosing===x.n?"":x.n;if(was&&was!==x.n)redrawDish(was);redrawDish(x.n);return}addLine(x.n,"");return}
-  const p=e.target.closest("[data-pick]");
-  if(p){const n=p.closest(".dish").dataset.n;choosing="";addLine(n,p.dataset.pick);return}
+  const op=e.target.closest("[data-open]");
+  if(op){const key=op.dataset.open,was=opt&&opt.key;
+    if(was===key){opt=null;redraw(key);return}
+    const [k,...r]=key.split(":"),v=r.join(":");
+    if(k==="d"&&!needsOpt(byN[v])){if(was){opt=null;redraw(was)}addLine({n:v,ch:"",xl:false,ex:{},q:1});return}
+    opt=k==="d"?{key,kind:"d",n:v,ch:"",xl:false,ex:{}}:k==="h"?{key,kind:"h",cat:v,a:"",b:"",ex:{}}:{key,kind:"deal",deal:v,picks:[],ad:[]};
+    if(was)redraw(was);redraw(key);return}
+  if(!opt)return;const o=opt;let b;
+  if((b=e.target.closest("[data-ch]")))o.ch=b.dataset.ch;
+  else if((b=e.target.closest("[data-xl]")))o.xl=b.dataset.xl==="1";
+  else if((b=e.target.closest("[data-ex]"))){const k=b.dataset.ex;if(k in o.ex)delete o.ex[k];else o.ex[k]=""}
+  else if((b=e.target.closest("[data-sch]"))){const i=+b.dataset.sch;o.picks[i]={...(o.picks[i]||{}),ch:b.dataset.v}}
+  else if((b=e.target.closest("[data-dad]"))){const n=b.dataset.dad;o.ad=o.ad.includes(n)?o.ad.filter(x=>x!==n):[...o.ad,n]}
+  else if(e.target.closest("[data-addopt]")){const L=optLine(),m=missing(L);if(m){o.err=m;redraw(o.key);return}const key=o.key;opt=null;addLine(L);redraw(key);return}
+  else return;
+  o.err="";redraw(o.key);
 });
-function addLine(n,ch){const l=basket.find(b=>b.n===n&&b.ch===ch);if(l)l.q=Math.min(20,l.q+1);else basket.push({n,ch,q:1});save();redrawDish(n);renderBasket();bump()}
+$("menu").addEventListener("change",e=>{if(!opt)return;const t=e.target;
+  if(t.id==="hA"||t.id==="hB"){opt[t.id==="hA"?"a":"b"]=t.value;const pz=[opt.a,opt.b].map(n=>byN[n]).find(x=>x&&x.ex&&x.ex.length);if(!pz)opt.ex={};redraw(opt.key);return}
+  if(t.dataset.slot!=null){opt.picks[+t.dataset.slot]={n:t.value,ch:""};opt.err="";redraw(opt.key)}});
+$("menu").addEventListener("input",e=>{if(opt&&e.target.dataset.exw!=null)opt.ex[e.target.dataset.exw]=e.target.value});
+const sameLine=(a,b)=>JSON.stringify({...a,q:0})===JSON.stringify({...b,q:0});
+function addLine(L){const l=basket.find(b=>sameLine(b,L));if(l)l.q=Math.min(20,l.q+1);else basket.push(L);save();
+  if(L.n)redraw("d:"+L.n);renderBasket();bump()}
 function bump(){const b=$("mOpen");b.animate&&b.animate([{transform:"scale(1)"},{transform:"scale(1.03)"},{transform:"scale(1)"}],{duration:220})}
 function spy(){const tabs=[...$("tabs").querySelectorAll("a")];const secs=tabs.map(a=>document.querySelector(a.getAttribute("href")));
   const on=()=>{let k=0;secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<160)k=i});tabs.forEach((a,i)=>a.classList.toggle("on",i===k))};
   addEventListener("scroll",on,{passive:true});on()}
 
-// ---------- prices (the same sums as the restaurant's till: takeaway % off food only) ----------
+// ---------- prices (the same sums as the restaurant's till: takeaway % off food only, not sides, sauces or deals) ----------
+// a basket line as the till's bill lines: [name, price, discountable]
+function billLines(L){const ad=(ks,list)=>Object.keys(ks||{}).filter(k=>M.addons[k]).map(k=>[k,M.addons[k].p,!!M.addons[k].tk]);
+  if(L.n){const x=byN[L.n];if(!x)return null;return [[L.xl?x.n+" (XL)":x.n,L.xl?x.xl:x.p,!!x.tk],...ad(L.ex)]}
+  if(L.half){const A=byN[L.half[0]],B=byN[L.half[1]];if(!A||!B)return null;return [["½ "+halfShort(A.n)+" / ½ "+halfShort(B.n),Math.max(A.p,B.p),true],...ad(L.ex)]}
+  const D=dealOf(L.deal);if(!D)return null;return [[D.n,D.p,false],...L.ad.map(n=>D.ad.find(a=>a.n===n)).filter(Boolean).map(a=>[a.n,a.p,false])]}
+const unitOf=L=>{const b=billLines(L);return b?Math.round(b.reduce((s,x)=>s+x[1],0)*100)/100:0};
+function lineName(L){if(L.n)return L.n+(L.xl?" (extra large)":"");if(L.half)return "Half & half: "+halfShort(L.half[0])+" / "+halfShort(L.half[1]);return L.deal}
+function lineInfo(L){const ex=Object.entries(L.ex||{}).filter(([k])=>M.addons[k]).map(([k,v])=>"+ "+M.addons[k].l.toLowerCase()+(M.addons[k].sauce?" sauce":"")+(v?": "+v:""));
+  if(L.deal){const D=dealOf(L.deal);return [...L.picks.map(p=>p.n+(p.ch?" ("+p.ch+")":"")),...L.ad.map(n=>{const a=D&&D.ad.find(x=>x.n===n);return "+ "+(a?a.l:n)})].join(" · ")}
+  return [L.ch,...ex].filter(Boolean).join(" · ")}
 function totals(){
-  let sub=0,disc=0;const merged={};
-  basket.forEach(b=>{const x=byN[b.n];if(!x)return;sub+=x.p*b.q;const k=x.n;(merged[k]=merged[k]||{p:x.p,q:0,tk:x.tk}).q+=b.q});
+  let sub=0,disc=0,n=0;const merged={};
+  basket.forEach(L=>{const b=billLines(L);if(!b)return;n+=L.q;b.forEach(([nm,p,tk])=>{sub+=p*L.q;const k=nm+"|"+p;(merged[k]=merged[k]||{p,q:0,tk}).q+=L.q})});
   if(M&&M.tko)Object.values(merged).forEach(m=>{if(m.tk)disc+=Math.round(m.q*m.p*M.tko+1e-6)/100});
   sub=Math.round(sub*100)/100;disc=Math.round(disc*100)/100;
-  return {sub,disc,total:Math.max(0,Math.round((sub-disc)*100)/100),n:basket.reduce((a,b)=>a+(byN[b.n]?b.q:0),0)};
+  return {sub,disc,total:Math.max(0,Math.round((sub-disc)*100)/100),n};
 }
 function save(){store.set("basket",basket)}
 
 // ---------- the basket / checkout ----------
 function renderBasket(){
-  basket=basket.filter(b=>b.q>0&&(!M||byN[b.n]));
+  basket=basket.filter(b=>b.q>0&&(!M||billLines(b)));
   const T=totals();
   $("mbar").hidden=!T.n||step==="done";
   $("mCount").textContent=T.n?`View order · ${T.n} item${T.n===1?"":"s"}`:"View order";$("mTot").textContent=T.n?money(T.total):"";
@@ -251,7 +328,7 @@ function renderBasket(){
     const c=$("code");if(c&&!busy)setTimeout(()=>c.focus(),50);return;
   }
   if(!T.n){v.innerHTML=`<p class="empty">Your order is empty. Tap <b>Add</b> next to a dish.</p>`;step="basket";return}
-  const lines=basket.map((b,i)=>{const x=byN[b.n];return `<div class="line"><span class="nm">${esc(x.n)}${b.ch?`<span class="ch"> · ${esc(b.ch)}</span>`:""}</span><span class="am">${money(x.p*b.q)}</span>
+  const lines=basket.map((b,i)=>{const inf=lineInfo(b);return `<div class="line"><span class="nm">${esc(lineName(b))}${inf?`<span class="ch"><br>${esc(inf)}</span>`:""}</span><span class="am">${money(unitOf(b)*b.q)}</span>
     <div class="qty"><button data-q="${i}:-1" aria-label="One less">−</button><span>${b.q}</span><button data-q="${i}:1" aria-label="One more">+</button></div></div>`}).join("");
   const sum=`<div class="sum">${T.disc?`<div><span>Subtotal</span><span>${money(T.sub)}</span></div><div class="ds"><span>Takeaway discount (${M.tko}% off food)</span><span>−${money(T.disc)}</span></div>`:""}<div class="tot"><span>Total</span><span>${money(T.total)}</span></div></div>`;
   if(step==="basket"){
@@ -281,7 +358,7 @@ function renderBasket(){
   if(M.bot)drawBot();
 }
 $("bView").addEventListener("click",e=>{
-  const q=e.target.closest("[data-q]");if(q){const [i,d]=q.dataset.q.split(":").map(Number);const b=basket[i];if(!b)return;b.q=Math.max(0,Math.min(20,b.q+d));const n=b.n;save();errMsg="";renderBasket();redrawDish(n);return}
+  const q=e.target.closest("[data-q]");if(q){const [i,d]=q.dataset.q.split(":").map(Number);const b=basket[i];if(!b)return;b.q=Math.max(0,Math.min(20,b.q+d));save();errMsg="";renderBasket();redraw(b.n?"d:"+b.n:b.half?"h:"+b.cat:"deal:"+b.deal);return}
   const t=e.target.closest("button");if(!t)return;
   if(t.id==="toDetails"){step="details";errMsg="";renderBasket();return}
   if(t.id==="dBack"){keepMe();step="basket";errMsg="";renderBasket();return}
@@ -303,7 +380,7 @@ async function placeOrder(){
   if(M.bot&&!bot){errMsg="Please tick the box to show you're not a robot.";renderBasket();return}
   busy=true;renderBasket();
   try{
-    const j=await api({a:"order",lines:basket.map(b=>({n:b.n,q:b.q,ch:b.ch||""})),name:me.name,phone:me.phone,pat:me.pat,note:me.note,pay:me.pay,web:($("dWeb")||{}).value||"",ms:Date.now()-shownAt,bot});
+    const j=await api({a:"order",lines:basket,name:me.name,phone:me.phone,pat:me.pat,note:me.note,pay:me.pay,web:($("dWeb")||{}).value||"",ms:Date.now()-shownAt,bot});
     if(!j.ok){errMsg=j.msg||"Something went wrong. Please try again.";if(/menu|refresh|sold out|full/i.test(errMsg))load(true)}
     else if(j.url){store.set("last",j.id);location.href=j.url;return}
     else if(j.code){pending={id:j.id,to:j.to};step="code"}
@@ -356,7 +433,7 @@ $("mOpen").onclick=openBasket;$("bClose").onclick=closeBasket;$("shade").onclick
 async function load(quiet){
   try{
     const j=await api({a:"menu"},true);if(!j.ok)throw new Error(j.msg);
-    M=j;byN={};M.cats.forEach(([,l])=>l.forEach(x=>byN[x.n]=x));
+    M=j;M.addons=M.addons||{};M.halves=M.halves||{};M.deals=M.deals||[];byN={};M.cats.forEach(([,l])=>l.forEach(x=>byN[x.n]=x));(M.extra||[]).forEach(x=>byN[x.n]=x);
     const n=$("notice");n.hidden=!M.why;n.textContent=M.why||"";
     const free=M.slots.filter(s=>!s.full);
     $("pHrs").textContent=free.length?`Today: collect from ${free[0].t} to ${free[free.length-1].t}`:"No collection times left today";
