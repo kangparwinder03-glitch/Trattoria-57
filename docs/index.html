@@ -581,7 +581,9 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 @keyframes tReady{50%{box-shadow:0 0 0 4px rgba(122,150,63,.35)}}@keyframes tQr{50%{box-shadow:0 0 0 4px rgba(63,95,134,.35)}}@keyframes tCall{50%{box-shadow:0 0 0 4px rgba(122,79,138,.35)}}
 .ostrip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 18px 0;padding:10px 12px;border-radius:12px;background:#fdf3d6;border:1px solid #f0dca0;font-size:14px}
 .ostrip b{flex:1;min-width:150px}
-.ostrip.nxt{background:#f6e9ec;border-color:#e3c3cb}.ostrip button.wf{background:#fff;color:var(--wine);border:1px solid #e3c3cb}
+.ostrip.nxt{background:#f6e9ec;border-color:#e3c3cb}
+.ostrip.pre{background:#e7efe0;border-color:#b9cfa8}.ostrip.pre button{background:#fff;color:#3d5a2a;border:1px solid #b9cfa8}.ostrip.pre button.on{background:#3d5a2a;color:#fff}.ostrip.pre button.go{background:var(--wine);color:#fff;border-color:var(--wine)}.ostrip.pre small{flex-basis:100%;color:#4c5b40}
+.tile .nxt.pre{background:#e7efe0;color:#3d5a2a}.ostrip button.wf{background:#fff;color:var(--wine);border:1px solid #e3c3cb}
 .tday{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f6e9ec;border:1px solid #e3c3cb}
 .tday .tdh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.tday .tdh b{font-size:14px;color:var(--wine)}.tday .tdh small{font-size:12px;color:#8a6a70}
 .tday .tdl{display:flex;gap:8px;flex-wrap:wrap}
@@ -1246,6 +1248,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sTurn">How long each booking keeps its table (for 2 bookings on one table, e.g. 17:00 then 19:00)</label><select id="sTurn"><option value="60">1 hour</option><option value="90">1h30</option><option value="120">2 hours</option><option value="150">2h30</option><option value="180">3 hours</option></select></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sPreAt">Party pre-orders print in the kitchen at (on the day, or the day before if the booking says so)</label><select id="sPreAt"></select></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="sAuto" style="width:20px;height:20px"> Show the emails after every booking is saved</label>
       <p class="trial">Nothing is connected yet, so emails are written for you and you send them from your own mail app. Customers confirm by replying YES; then set the booking to Confirmed.</p>
     </div>
@@ -1362,8 +1365,17 @@ function groupsFromOldTables(t){
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,40).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0};
+    status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
 }
+// ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
+// kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
+function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
+  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
+    for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
+      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
+    y.q=Math.max(1,Math.min(99,Math.floor(+y.q)||1));return y});
+  if(!items.length)return null;
+  return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
 function cleanLater(b,id){const t=Math.floor(+b.table);if(!(t>=1&&t<=N))return null;return Object.assign(cleanBooking(b),{table:t,id:str(id,24)})}
 function sanitize(d){
@@ -1583,7 +1595,8 @@ function renderTiles(){
     if(fk==="qr"){cls="qr";tag="📱 QR order"}
     if(fk==="call"){cls="call";const f=Object.values(flashes).find(x=>x.kind==="call"&&x.tables.some(i=>g.includes(i)));tag=f&&f.what==="bill"?"💷 Bill":f&&f.what==="ready"?"🔔 Food ready":"🙋 Waiter"}
     const bill=act.length?money(billOf(act).total):"";
-    const nq=laterFor(state,g),nxl=nq.length?`<div class="nxt">⏭ Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"";
+    const pre=b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
+    const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭ Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
     sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b><span>${cap} seats</span></div>
       <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
   }
@@ -1620,7 +1633,7 @@ function render(){
     const lead=b&&b.guests[0]&&b.guests[0].name.trim();
     const short=groupNames(g).join("+");
     const main=b?(lead||"Booked"):(os?"Seated":short);
-    const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>`:cap+" seats";
+    const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
     const top=b||os?short:"";
     let bw=x1-x0,bh=a.h,lx=x0,ly=p0.y;
     if(rot){lx=x0+bw/2-bh/2;ly=p0.y+bh/2-bw/2;[bw,bh]=[bh,bw]}
@@ -1822,7 +1835,7 @@ function openSheet(id,slot){
     (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>Add a later booking</span></button>`)+`</div></div>`:"";
   $("fSize").innerHTML=Array.from({length:Math.max(cap+6,partyOf(b))},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
   $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(cap,2));
-  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shSave").style.display=sheetSlot==="first"?"none":"";
+  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shOrder").textContent=dateKey>todayKey()?(b&&b.pre?`📋 Pre-order (${preCount(b.pre)} dishes)`:"📋 Pre-order food"):"🍽 Order";$("shSave").style.display=sheetSlot==="first"?"none":"";
   $("fEmail").value=b?b.email:"";setSeg(b?b.status:"pending");$("shMail").style.display=b?"":"none";
   const guests=b?b.guests:[];const rows=Math.max(cap,guests.length);
   let h="";for(let i=0;i<rows;i++){const gu=guests[i]||{name:"",phone:""};
@@ -1952,6 +1965,9 @@ function cleanHH(h){if(!h||typeof h!=="object")return null;const tm=v=>/^\d{2}:\
 function hhActive(){const h=settings&&settings.hh;if(!h||!h.on)return false;const d=new Date(),m=d.getHours()*60+d.getMinutes(),
   mm=v=>+v.slice(0,2)*60+ +v.slice(3),a=mm(h.from),b=mm(h.to);if(!h.days.includes(d.getDay()))return false;return a<=b?(m>=a&&m<b):(m>=a||m<b)}
 function priceOf(n){const it=ITEMS[n];if(!it)return 0;if(hhActive()&&settings.hh.cats.includes(it.cat))return Math.round(it.p*(100-settings.hh.pct))/100;return it.p}
+const PRE_TIMES=["10:00","11:00","12:00","13:00","14:00","14:30","15:00","15:30","16:00","17:00"];
+function cleanPreAt(v){return PRE_TIMES.includes(v)?v:"15:00"}
+const preAt=()=>cleanPreAt(settings.preAt);
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:120}
 let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
@@ -1964,7 +1980,7 @@ const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discou
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
@@ -2021,7 +2037,7 @@ function fillHH(){const h=settings.hh||cleanHH({});$("hhOn").checked=!!(settings
 function readHH(){return cleanHH({on:$("hhOn").checked,from:$("hhFrom").value,to:$("hhTo").value,pct:$("hhPct").value,
   days:[...$("hhDays").querySelectorAll("input:checked")].map(i=>+i.value),cats:[...$("hhCats").querySelectorAll("input:checked")].map(i=>i.value)})}
 document.addEventListener("click",e=>{if(e.target.closest("#sDevMode")){const ov=document.querySelector(".overlay.show");if(ov)ov.classList.remove("show");openModePicker()}});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
@@ -2029,10 +2045,10 @@ $("setSave").onclick=async()=>{
   const em=$("sOwner").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -2040,7 +2056,7 @@ function subscribeSettings(){
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
     try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -2836,6 +2852,7 @@ function openOrder(id,tab){
   {const b=state.bookings[L],seen=new Set(),gs=[];(b&&b.guests||[]).forEach(x=>{const n=str(x&&x.name||"",20).trim();const k=n.toLowerCase();
      if(n&&!/^(walk-?in|guest|table)\b/i.test(n)&&!seen.has(k)){seen.add(k);gs.push(n)}});
    if(gs.length>=2)ord.guests=gs}   // 2+ names on the booking: each gets a tab ("Food for: 👤 Anna") so they can pay separately
+  {const b=state.bookings[L];if(b&&!b.walkin&&dateKey>todayKey())startPre(L)}   // a booking on a later day: the order is a pre-order
   sheetGroup=g;render();
   $("ordOv").classList.add("show");renderOrder();
 }
@@ -2861,7 +2878,8 @@ function openPickup(pno,tab){
     const c=carts["P"+p];delete carts["P"+p];delete cartOwner["P"+p];carts["P"+n]=c||[];cartOwner["P"+n]="pickup";o.pno=n;o.lead="P"+n;
     if(ord===o){renderOrder();toast(`Takeaway number is #${n} (another tablet took #${p})`,4000)}})}
 }
-function cart(){return carts[ord.lead]||(carts[ord.lead]=[])}
+function cart(){if(ord.pre)return ord.pre.cart;return carts[ord.lead]||(carts[ord.lead]=[])}
+function startPre(L){const b=state.bookings[L],p=b&&b.pre;ord.pre={L,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu"}
 function closeOrder(){$("ordOv").classList.remove("show");ord=null;sheetGroup=null;render();applySnapshotLater()}
 $("oClose").onclick=closeOrder;
 $("ordOv").addEventListener("pointerdown",e=>{if(e.target===$("ordOv"))closeOrder()});
@@ -2886,7 +2904,8 @@ function renderOrder(){
     $("oSub").textContent=ord.walk?(ord.pname?ord.pname+" · ":"")+"Served and paid at the bar":(ord.pname?ord.pname+(ord.pphone?" · "+ord.pphone:""):"Collection order")+(ord.pat?" · ⏰ ready for "+ord.pat:ord.patOk?" · ASAP":" · ⏰ pick Now or a time")+" · tell the customer their number";}
   else{$("oTitle").innerHTML=esc(gnameLong(g))+`<span class="chip">${seatsOf(g)} seats</span>`;
   const lead=b&&b.guests[0]&&b.guests[0].name;
-  $("oSub").textContent=(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
+  $("oSub").textContent=(ord.pre?"📋 PRE-ORDER · "+shortDate(ord.pre.key)+" · ":"")+(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
+  if(ord.pre)$("oStrip").innerHTML=preStrip(b);else
   {const waiting=!ord.pickup&&b&&!b.walkin&&!ordTickets().length;const lead=b&&b.guests[0]&&b.guests[0].name;
    const bal=(!ord.pickup&&b&&isAlg(b.notes)?`<div class="ostrip alg"><b>⚠ Booking note: ${esc(b.notes)}</b></div>`:"")+(!ord.pickup&&b?profStrip(b):"");
    $("oStrip").innerHTML=bal+(waiting?`<div class="ostrip"><b>⏳ Waiting for ${esc(lead||"guests")}${b.time?" · "+esc(b.time):""}</b><button class="ns" data-end="noshow">🚫 No-show</button><button class="cx" data-end="cancelled">Cancel booking</button><button class="wf" data-wf="1">🚶 Walk-in first</button></div>`:"")+
@@ -2894,8 +2913,10 @@ function renderOrder(){
        return `<div class="ostrip nxt"><b>⏭ Next booking on this table: ${esc(n.time||"later")} · ${esc(nm)} · ${partyOf(n)}${q.length>1?` (+${q.length-1} more)`:""}</b></div>`})()+
      (()=>{if(!ord.pickup||ord.walk)return "";const live=ordTickets().filter(t=>!t.closed&&t.pat);if(!live.length)return "";const held=live.filter(t=>t.wait&&t.fireAt);
        return `<div class="ostrip pat"><b>⏰ Collection ${esc(live[0].pat)}${held.length?" · goes to the kitchen at "+timeOf(Math.min(...held.map(t=>t.fireAt))):" · in the kitchen"}</b><button data-pat="change">Change time</button>${held.length?`<button class="cx" data-pat="now">🔥 Send now</button>`:""}</div>`})()+
+     (!ord.pickup&&b&&b.pre&&dateKey===todayKey()?preTodayStrip(b):"")+
      (!ord.pickup&&b&&b.walkin&&!ordTickets().length&&!cart().length?`<div class="ostrip"><b>🪑 Walk-in · nothing ordered yet</b><button class="cx" data-end="walkout">🚶 Walked out</button></div>`:"");}
   document.querySelector('#ordOv .otabs [data-t="booking"]').style.display=ord.pickup?"none":"";
+  document.querySelector('#ordOv .otabs [data-t="sent"]').style.display=ord.pre?"none":"";
   document.querySelectorAll("#ordOv .otabs button").forEach(x=>x.classList.toggle("on",x.dataset.t===ord.tab));
   const act=ordTickets();document.querySelector('#ordOv .otabs [data-t="sent"]').textContent=act.length?`Orders & bill (${act.length})`:"Orders & bill";
   const c=cart(),count=c.reduce((a,x)=>a+x.q,0),sum=c.reduce((a,x)=>a+x.q*linePrice(x),0);
@@ -2930,7 +2951,7 @@ function renderOrder(){
   }else if(ord.tab==="menu"&&ord.review){
     cats.style.display="none";
     if(ord.covers==null)ord.covers=b?Math.max(1,partyOf(b)):2;
-    const firstOrder=!act.length&&!ord.pickup;
+    const firstOrder=!act.length&&!ord.pickup&&!ord.pre;
     body.innerHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(linePrice(x)*x.q)}</span>
       <div class="step">${x.g?`<span class="gtag">👤 ${esc(x.g)}</span>`:""}${x.ds!=null?`<span title="Part of the deal above — change it from the Deals tab">${x.q}</span>`:`<button data-a="dec">−</button><span>${x.q}</span><button class="add" data-a="inc">+</button>`}</div></div>
       ${!ord.pickup&&courseOf(x.n)==="s"?`<div class="wmrow"><button class="wmbtn${x.wm?" on":""}" data-wm>${x.wm?"🍝 With main course":"🥗 Starter"}</button><span>${x.wm?"Goes out with the mains · tap to make it a starter again":"Tap if they want it with their main"}</span></div>`:""}
@@ -2943,7 +2964,7 @@ function renderOrder(){
       ""+
       `<div class="cl"><b style="font-size:13px">Note for the whole table</b><input id="oNote" data-ac="note" placeholder="Allergies, timing…" maxlength="200" value="${esc(ord.note||"")}"></div>`
       :`<div class="empty">Nothing in this order yet.</div>`);
-    foot.innerHTML=`<button class="btn sec" data-f="back">‹ Menu</button><button class="btn pri${ord.pickup&&!ord.walk&&!ord.patOk?" needpat":""}" data-f="send"${c.length?"":" disabled"}>${c.every(x=>ITEMS[x.n].station==="bar")?"Send to bar":c.some(x=>ITEMS[x.n].station==="bar")?"Send to kitchen + bar":"Send to kitchen"} · ${money(sum)}</button>`;
+    foot.innerHTML=`<button class="btn sec" data-f="back">‹ Menu</button><button class="btn pri${ord.pickup&&!ord.walk&&!ord.patOk?" needpat":""}" data-f="send"${c.length?"":" disabled"}>${ord.pre?"📋 Save pre-order":c.every(x=>ITEMS[x.n].station==="bar")?"Send to bar":c.some(x=>ITEMS[x.n].station==="bar")?"Send to kitchen + bar":"Send to kitchen"} · ${money(sum)}</button>`;
   }else{
     cats.style.display="none";
     const all=act.slice().sort((a,b)=>a.createdAt-b.createdAt);let total=0;
@@ -3152,7 +3173,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
   if(f==="review"){ord.pop=null;ord.review=true;renderOrder();$("oBody").scrollTop=0}
   else if(f==="back"){ord.review=false;renderOrder()}
   else if(f==="tomenu"){ord.tab="menu";ord.review=false;renderOrder()}
-  else if(f==="clear"){carts[ord.lead]=[];renderOrder()}
+  else if(f==="clear"){if(ord.pre)ord.pre.cart.length=0;else carts[ord.lead]=[];renderOrder()}
   else if(f==="send"){
     if(readOnly){toast("View only — can't send orders");return}
     const c=cart();if(!c.length)return;
@@ -3161,6 +3182,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
       ord.pop={n:nd.n,plain:nd,cur:nd.q===1?Object.assign(nd,{pc:nd.pc||[],px:nd.px||""}):null};renderOrder();return}
     const nc=c.find(needsChoice);if(nc){toast(`${nc.n}: ${CHOICES[nc.n].join(" or ")}? Tap it to choose`);ord.review=false;ord.pop=null;
       ord.cat=ITEMS[nc.n].cat;ord.pop={n:nc.n,plain:nc,cur:nc.q===1?Object.assign(nc,{pc:nc.pc||[],px:nc.px||""}):null};renderOrder();return}
+    if(ord.pre){savePre();return}
     if(dateKey!==todayKey()){toast("You're looking at another day — tap “Back to today” to send orders",4000);return}
     if(ord.pickup&&!ord.walk&&!ord.patOk&&!ordTickets().length){toast("⏰ Tap “Now” (ASAP) or pick a collection time first",3500);const w=$("patW");if(w){w.classList.add("need");w.scrollIntoView({block:"center",behavior:"smooth"})}return}
     if(ord.pickup&&ord.pnoClaim){bt.disabled=true;try{await ord.pnoClaim}finally{bt.disabled=false}if(!ord)return}
@@ -3182,10 +3204,11 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
       if(ord.pickup&&!ord.walk&&tkPct()>0)t.tko=tkPct();   // automatic takeaway discount: the % is saved on the order, so changing the setting never changes old bills
       return t});
     bt.disabled=true;const unstick=setTimeout(()=>{if(bt.isConnected)bt.disabled=false},15000);
-    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk);
+    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk),fromPre=ord.fromPre||0;
     try{for(const t of made){await putTicket(t);if(!tickets.find(x=>x.id===t.id))tickets.push(t)}
       showUndo(made.map(t=>t.id),cartCopy,noteCopy,leadNow);alexaSay(made);
-      carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;if(ord&&ord.lead===leadNow){ord.note="";ord.review=false;ord.tab="sent"}
+      carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;
+      if(fromPre){const bb=state.bookings[leadOf(g)];if(bb&&bb.pre&&bb.pre.ver===fromPre){bb.pre.sent=Date.now();save()}if(ord)ord.fromPre=0}if(ord&&ord.lead===leadNow){ord.note="";ord.review=false;ord.tab="sent"}
       const offline=made.some(t=>outbox.some(q=>q.id===t.id));
       if(isTk&&!offline)pickupReceipt();
       if(offline)toast("⚠ NO INTERNET — order saved on this tablet. The kitchen/bar will get it when the Wi-Fi is back. Tell the kitchen if it's urgent.",7000);
@@ -5066,6 +5089,89 @@ async function printJob(to,kind,title,lines,logo,social,review,quiet){
     else toast(`⚠ The ${prName(to)} printer isn't working (${bad}) — this will print when it's back on`,6000)}catch(e){toast("Couldn't send to printer — try again")}
 }
 const PL={t:(t,a,b,s)=>({t:String(t),a:a||"l",b:b?1:0,s:s||1}),lr:(l,r,b,s)=>Object.assign({l:String(l),r:String(r),b:b?1:0},s>1?{s}:{}),rule:c=>({rule:c||"-"}),gap:()=>({t:""})};
+
+// ---- party pre-orders: the order screen, the PRE-ORDER kitchen ticket and printing it at the set time ----
+const preCount=p=>p&&Array.isArray(p.items)?p.items.filter(x=>!isDeal(x.n)).reduce((a,x)=>a+(x.q||1),0):0;   // a set menu / deal line is only its price: its dishes are counted
+const preDay=(key,p)=>p.when==="before"?addDays(key,-1):key;
+const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt()+":00").getTime();
+function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt()}
+function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
+  return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}</b>
+    <button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>
+    ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
+    <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenTxt(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+function preTodayStrip(b){const p=b.pre;
+  if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
+  const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
+  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
+    <small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small></div>`}
+async function savePre(){const P=ord.pre,b=state.bookings[P.L];
+  if(readOnly){toast("View only — you can't save bookings");return}
+  if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
+  const items=JSON.parse(JSON.stringify(P.cart)),old=b.pre;
+  if(!items.length){toast("Add some food first, or tap Remove pre-order");return}
+  b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||""});
+  save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenTxt(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
+$("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
+  const w=e.target.closest("[data-prew]");if(w&&ord.pre){ord.pre.when=w.dataset.prew;renderOrder();return}
+  if(e.target.closest("[data-predel]")&&ord.pre){const L=ord.pre.L;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=state.bookings[L];if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
+  if(e.target.closest("[data-preedit]")){startPre(ord.lead);renderOrder();return}
+  if(e.target.closest("[data-prego]")){const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
+    carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).concat(carts[ord.lead]||[]);keepCarts();
+    ord.note=["PRE-ORDER",b.pre.note].filter(Boolean).join(" · ");ord.fromPre=b.pre.ver;ord.tab="menu";ord.review=true;ord.covers=Math.max(1,partyOf(b));renderOrder();
+    toast("Check it, then tap Send to kitchen");return}
+});
+// the ticket: big and bold so it can't be mistaken for tonight's orders
+function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
+  const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.filter(i=>!i.v&&!isDeal(i.n));
+  const crs=i=>{const c=courseOf(i.n);return i.wm&&c==="s"?"m":i.ws&&c==="m"?"s":c};
+  L.push(PL.t("*** KITCHEN ***","c",1));
+  L.push(PL.t("PRE-ORDER","c",1,3));
+  if(upd)L.push(PL.t("UPDATED - BIN THE LAST ONE","c",1,2));
+  L.push(PL.rule("="));
+  L.push(PL.t(key===t?"TODAY":key===addDays(t,1)?"TOMORROW":"","c",1,3));
+  L.push(PL.t(new Date(key+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).toUpperCase(),"c",1,3));
+  L.push(PL.t(b.time||"--:--","c",1,4));
+  L.push(PL.rule("="));
+  L.push(PL.t(gnameLong(x.g).toUpperCase(),"l",1,2));
+  L.push(PL.t(`${nm} · ${partyOf(b)} guests`,"l",1,2));
+  L.push(PL.t(`${preCount(p)} dishes${p.by?" · taken by "+p.by:""}`));
+  L.push(PL.rule());
+  const sec=(title,list)=>{if(!list.length)return;L.push(PL.gap());L.push(PL.t(title,"c",1,2));L.push(PL.rule());
+    list.forEach(i=>{L.push(PL.t(`${i.q||1} x ${kitchenEn(i.n)}`,"l",1,2));if(i.g)L.push(PL.t("   for: "+i.g,"l",1));
+      if(Array.isArray(i.pc))i.pc.filter(v=>typeof v==="string"&&v).forEach(v=>L.push(PL.t("   - "+v)));
+      if(i.px)L.push(PL.t("   + "+i.px));if(i.dn&&!String(i.note||"").includes(i.dn))L.push(PL.t("   > "+i.dn,"l",1));if(i.note)L.push(PL.t((isAlg(i.note)?"   > !! ":"   > ")+i.note,"l",1,isAlg(i.note)?2:1))})};
+  const food=items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station!=="bar"||!ITEMS[i.n]);
+  sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
+  sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
+  L.push(PL.rule());
+  if(p.note)L.push(PL.t("NOTE: "+p.note,"l",1,2));
+  if(b.notes)L.push(PL.t("BOOKING: "+b.notes,"l",1,isAlg(b.notes)?2:1));
+  if(isAlg(p.note)||isAlg(b.notes)||items.some(i=>isAlg(i.note)))L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
+  L.push(PL.rule());
+  L.push(PL.t("Prep ticket. Nothing to cook until","c"));L.push(PL.t("the waiter sends it when the party arrives.","c"));
+  L.push(PL.t("Printed "+new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),"c"));
+  return L}
+function preList(st){const out=[];for(const g of unitsOf(st.groups))tableDay(st,g).forEach(x=>{if(x.b.pre)out.push({ref:x.ref,b:x.b,g})});return out}
+// every minute each tablet checks today's and tomorrow's pre-orders; the first one past its print time sends it to the kitchen printer.
+// The database lets only one tablet claim each version, so it prints once. Changed after printing → prints again, marked UPDATED.
+let preBusy=false,preTmrAt=0;
+async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;preBusy=true;
+  try{const t=todayKey(),keys=[t];
+    // tomorrow's "print the day before" ones: only after today's print time, and only every 10 minutes (each check downloads tomorrow's plan)
+    if(Date.now()>=new Date(t+"T"+preAt()+":00").getTime()&&(dateKey===addDays(t,1)||Date.now()-preTmrAt>=600000)){keys.push(addDays(t,1));if(dateKey!==addDays(t,1))preTmrAt=Date.now()}
+    for(const key of keys){const st0=await loadDay(key);
+    for(const x of preList(st0)){const p=x.b.pre;if(p.sent||!p.ver||p.pv===p.ver||Date.now()<preDue(key,p))continue;
+      const id="pre-"+key+"-"+x.ref.replace(":","")+"-"+p.ver;
+      let ok=true;if(db.claim){try{ok=await Promise.race([db.claim("claims",id,{kind:"pre",date:key,at:Date.now(),by:waiter?waiter.name:""}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))])}catch(e){continue}}
+      const target=TRAIN&&db.base?db.base:db,ref=target.collection("printjobs").doc(id);
+      if(!ok){try{const sn=await ref.get();if(sn.exists)continue}catch(e){continue}}   // claimed by another tablet that hasn't finished: it will
+      if(!trainNoPrint()){let lines=preLines(key,x,p.pv>0);if(TRAIN)lines=[PL.t("** TRAINING - NOT REAL **","c",1),PL.rule()].concat(lines);
+        try{await ref.set({to:"kitchen",kind:"preorder",title:(TRAIN?"TRAINING ":"")+"PRE-ORDER "+shortDate(key)+" "+(x.b.time||""),lines,logo:"small",social:[],review:"",reviews:[],date:key,createdAt:Date.now(),by:"Pre-order"})}catch(e){continue}}
+      const st=await loadDay(key),bb=bkRef(st,x.ref);if(bb&&bb.pre&&bb.pre.ver===p.ver){bb.pre.pv=p.ver;bb.pre.printedAt=Date.now();await saveDay(key,st)}
+      toast(`📋 Pre-order for ${(x.b.guests[0]&&x.b.guests[0].name)||"a party"} (${shortDate(key)} ${x.b.time||""}) sent to the kitchen printer`,5000)}}}
+  catch(e){}finally{preBusy=false}}
+setInterval(preTick,60000);setTimeout(preTick,8000);
 // every time a takeaway order is sent, one receipt (the whole takeaway so far) prints on the till printer
 function pickupReceipt(){if(!ord||!ord.pickup||ord.walk||!canThermal())return;
   const B=billOf(ordTickets());if(!B.lines.length)return;
@@ -5619,7 +5725,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261130111541";const APP_VER=69;   // both stamped by the publish script
+const APP_BUILD="20261201104010";const APP_VER=70;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
