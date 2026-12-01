@@ -5091,7 +5091,7 @@ async function printJob(to,kind,title,lines,logo,social,review,quiet){
 const PL={t:(t,a,b,s)=>({t:String(t),a:a||"l",b:b?1:0,s:s||1}),lr:(l,r,b,s)=>Object.assign({l:String(l),r:String(r),b:b?1:0},s>1?{s}:{}),rule:c=>({rule:c||"-"}),gap:()=>({t:""})};
 
 // ---- party pre-orders: the order screen, the PRE-ORDER kitchen ticket and printing it at the set time ----
-const preCount=p=>p&&Array.isArray(p.items)?p.items.reduce((a,x)=>a+(x.q||1),0):0;
+const preCount=p=>p&&Array.isArray(p.items)?p.items.filter(x=>!isDeal(x.n)).reduce((a,x)=>a+(x.q||1),0):0;   // a set menu / deal line is only its price: its dishes are counted
 const preDay=(key,p)=>p.when==="before"?addDays(key,-1):key;
 const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt()+":00").getTime();
 function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt()}
@@ -5123,7 +5123,7 @@ $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
 });
 // the ticket: big and bold so it can't be mistaken for tonight's orders
 function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
-  const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.filter(i=>!i.v);
+  const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.filter(i=>!i.v&&!isDeal(i.n));
   const crs=i=>{const c=courseOf(i.n);return i.wm&&c==="s"?"m":i.ws&&c==="m"?"s":c};
   L.push(PL.t("*** KITCHEN ***","c",1));
   L.push(PL.t("PRE-ORDER","c",1,3));
@@ -5140,7 +5140,7 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   const sec=(title,list)=>{if(!list.length)return;L.push(PL.gap());L.push(PL.t(title,"c",1,2));L.push(PL.rule());
     list.forEach(i=>{L.push(PL.t(`${i.q||1} x ${kitchenEn(i.n)}`,"l",1,2));if(i.g)L.push(PL.t("   for: "+i.g,"l",1));
       if(Array.isArray(i.pc))i.pc.filter(v=>typeof v==="string"&&v).forEach(v=>L.push(PL.t("   - "+v)));
-      if(i.px)L.push(PL.t("   + "+i.px));if(i.note)L.push(PL.t((isAlg(i.note)?"   > !! ":"   > ")+i.note,"l",1,isAlg(i.note)?2:1))})};
+      if(i.px)L.push(PL.t("   + "+i.px));if(i.dn&&!String(i.note||"").includes(i.dn))L.push(PL.t("   > "+i.dn,"l",1));if(i.note)L.push(PL.t((isAlg(i.note)?"   > !! ":"   > ")+i.note,"l",1,isAlg(i.note)?2:1))})};
   const food=items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station!=="bar"||!ITEMS[i.n]);
   sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
   sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
