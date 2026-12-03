@@ -2605,6 +2605,16 @@ function prnState(p){const age=Date.now()-(+p.at||0);
 function subscribePrinters(){const base=db&&db.base?db.base:db;if(!base)return;
   base.collection("printers").onSnapshot(sn=>{printers={};sn.docs.forEach(d=>{printers[d.id]=d.data()||{}});updPrinters()},()=>{})}
 setInterval(updPrinters,15000);
+// ---- tablet check-in: once a minute each tablet says "I'm on" (devices/<id>), so the dashboard can show it green / red.
+// Tiny write, nothing else depends on it, and a failed one is just skipped. Not on customers' phones (QR) or the till computer's own window.
+let devId="";try{devId=localStorage.getItem("t57-devid")||"";if(!devId){devId=Date.now().toString(36)+Math.random().toString(36).slice(2,8);localStorage.setItem("t57-devid",devId)}}catch(_){}
+let devModel="";try{navigator.userAgentData&&navigator.userAgentData.getHighEntropyValues(["model"]).then(v=>{devModel=String(v.model||"").slice(0,40)}).catch(()=>{})}catch(_){}
+function devName(){const ua=navigator.userAgent;const m=/Android [\d.]+; ([^;)]+)/.exec(ua);const mdl=devModel||(m&&m[1]!=="K"?m[1].trim():"");
+  return (mdl||(/iPad|Macintosh.*Mobile/.test(ua)?"iPad":/Android/.test(ua)?"Android tablet":/iPhone/.test(ua)?"iPhone":/Windows/.test(ua)?"Windows PC":/Mac/.test(ua)?"Mac":"Tablet")).slice(0,40)}
+async function checkIn(){const base=db&&db.base?db.base:db;if(!base||!devId||view==="guest"||/Electron/i.test(navigator.userAgent))return;
+  try{await base.collection("devices").doc(devId).set({at:Date.now(),name:devName(),mode:devMode||"manager",ver:String(APP_VER||""),off:false})}catch(_){}}
+setTimeout(()=>{checkIn();setInterval(checkIn,60000)},5000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkIn()});
 
 // ---- offline safety: if the Wi-Fi drops, orders and changes wait on this tablet and send themselves when it's back ----
 let outbox=[];try{outbox=JSON.parse(localStorage.getItem(LK+"outbox")||"[]")||[]}catch(e){outbox=[]}
@@ -5815,7 +5825,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261201112719";const APP_VER=71;   // both stamped by the publish script
+const APP_BUILD="20261203175401";const APP_VER=72;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
