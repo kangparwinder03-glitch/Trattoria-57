@@ -1357,6 +1357,29 @@ function fp(id,x,y){const t=T[id],c=t.ch,pad=36;
 const hit=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>0.5&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>0.5;
 const inside=(a,z)=>a.x>=z.x-1&&a.y>=z.y-1&&a.x+a.w<=z.x+z.w+1&&a.y+a.h<=z.y+z.h+1;
 const $=id=>document.getElementById(id);
+// ---- keep the on-screen keyboard open while redrawing ----
+// Redrawing a box with innerHTML throws away the text box someone is typing in, and the touch keyboard (Windows till,
+// tablets) closes after every key. el.typingHTML=html redraws the same, but keeps that one text box where it is.
+function typeKey(el){if(el.id)return "#"+CSS.escape(el.id);
+  const at=[...el.attributes].filter(x=>x.name==="name"||x.name.startsWith("data-"));
+  return at.length?el.tagName.toLowerCase()+at.map(x=>`[${x.name}="${CSS.escape(x.value)}"]`).join(""):""}
+function keepTyping(box,html){
+  const a=document.activeElement;
+  const typing=a&&a!==box&&box.contains(a)&&(a.tagName==="TEXTAREA"||(a.tagName==="INPUT"&&!/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(a.type||"")));
+  if(!typing){box.innerHTML=html;return}
+  const sel=typeKey(a),t=document.createElement("template");t.innerHTML=html;
+  let n=null;try{const m=sel?t.content.querySelectorAll(sel):[];if(m.length===1&&box.querySelectorAll(sel).length===1)n=m[0]}catch(_){}
+  const live=[],fresh=[];
+  if(n){for(let e=a;e&&e!==box;e=e.parentNode)live.unshift(e);for(let e=n;e&&e!==t.content;e=e.parentNode)fresh.unshift(e)}
+  if(!n||live.length!==fresh.length||live.some((e,i)=>e.tagName!==fresh[i].tagName)){box.innerHTML=html;return}
+  let lp=box,fp=t.content;
+  live.forEach((le,i)=>{const fe=fresh[i];
+    [...lp.childNodes].forEach(c=>{if(c!==le)c.remove()});
+    let before=true;[...fp.childNodes].forEach(c=>{if(c===fe){before=false;return}if(before)lp.insertBefore(c,le);else lp.appendChild(c)});
+    [...le.attributes].forEach(x=>{if(!fe.hasAttribute(x.name))le.removeAttribute(x.name)});
+    [...fe.attributes].forEach(x=>{if(le===a&&x.name==="value")return;if(le.getAttribute(x.name)!==x.value)le.setAttribute(x.name,x.value)});
+    lp=le;fp=fe})}
+Object.defineProperty(Element.prototype,"typingHTML",{set(h){keepTyping(this,h)},configurable:true});
 const stage=$("stage"), floor=$("floor"), tablesEl=$("tables"), labelsEl=$("labels"), ghost=$("ghost");
 
 // ---------- state ----------
@@ -2990,7 +3013,7 @@ function renderOrder(){
     cats.style.display="";
     const drinks=BAR_CATS.has(ord.cat),forTab=x=>ord.pickup||(x.g||"")===(((ITEMS[x.n]&&BAR_CATS.has(ITEMS[x.n].cat))?ord.gDrink:ord.gFood)||""),mineC=c.filter(forTab),
       cnt=d=>mineC.filter(x=>BAR_CATS.has(ITEMS[x.n].cat)===d).reduce((a,x)=>a+x.q,0);
-    cats.innerHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
+    cats.typingHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
       <div class="catrow">${CATS.filter(k=>BAR_CATS.has(k)===drinks&&showCat(k)).map(k=>{const n=mineC.filter(x=>ITEMS[x.n].cat===k&&!(x.of&&isSetSec(k))).reduce((a,x)=>a+x.q,0);
       return `<button data-c="${esc(k)}" class="${k===ord.cat?"on":""}${k==="Specials"||isOwnSec(k)?" spc":""}">${k==="Specials"?"⭐ ":/christmas|xmas/i.test(k)?"🎄 ":""}${esc(k)}${n?" · "+n:""}</button>`}).join("")}<button data-cujump class="cujump">✏️ Custom</button></div>`;
     const qq=(ord.q||"").trim().toLowerCase();
@@ -2998,10 +3021,10 @@ function renderOrder(){
     if(ord.half&&(qq||!HALF_CATS.has(ord.cat)))ord.half=null;
     const hq=mineC.filter(x=>ITEMS[x.n]&&ITEMS[x.n].half).reduce((a,x)=>a+x.q,0);
     if(ord.half){const h=ord.half;
-      body.innerHTML=`<div class="halfbar"><b>½ + ½</b> Tap the <b>${h.a?"second":"first"} half</b>${h.a?` · 1st: ${esc(halfShort(h.a))}`:""}<button data-halfx>Cancel</button></div>`+
+      body.typingHTML=`<div class="halfbar"><b>½ + ½</b> Tap the <b>${h.a?"second":"first"} half</b>${h.a?` · 1st: ${esc(halfShort(h.a))}`:""}<button data-halfx>Cancel</button></div>`+
         halfChoices(ord.cat).filter(n=>n!==h.a).map(n=>`<div class="mi${outSet.has(n)?" out":""}" data-half="${esc(n)}"><div class="nm"><b>${esc(halfShort(n))}${enTag(n)}</b></div><div class="pr">${money(priceOf(n))}</div><div class="step">${outSet.has(n)?`<span class="oos">OUT</span>`:`<button class="add">½</button>`}</div></div>`).join("");
     }else
-    body.innerHTML=(!qq&&HALF_CATS.has(ord.cat)&&halfChoices(ord.cat).length>1?`<div class="mi halfrow${hq?" has":""}" data-halfgo><div class="nm"><b>½ + ½ &nbsp;Half &amp; half pizza</b><small>${ord.cat==="Garlic Pizzas"?"Half garlic pizza, half any other":"Pick any two pizzas"} · charged at the dearer one${hq?` · ${hq} on this order`:""}</small></div><div class="step"><button class="add">+</button></div></div>`:"")+list.map(([n,p,d],i)=>{const q=mineC.filter(x=>x.n===n||(ITEMS[x.n]&&ITEMS[x.n].xl===n)).reduce((a,x)=>a+x.q,0);
+    body.typingHTML=(!qq&&HALF_CATS.has(ord.cat)&&halfChoices(ord.cat).length>1?`<div class="mi halfrow${hq?" has":""}" data-halfgo><div class="nm"><b>½ + ½ &nbsp;Half &amp; half pizza</b><small>${ord.cat==="Garlic Pizzas"?"Half garlic pizza, half any other":"Pick any two pizzas"} · charged at the dearer one${hq?` · ${hq} on this order`:""}</small></div><div class="step"><button class="add">+</button></div></div>`:"")+list.map(([n,p,d],i)=>{const q=mineC.filter(x=>x.n===n||(ITEMS[x.n]&&ITEMS[x.n].xl===n)).reduce((a,x)=>a+x.q,0);
       const out=outSet.has(n),sub=!qq&&pastaStarterOf(n)&&!(i&&pastaStarterOf(list[i-1][0]))?`<div class="misub">🍝 Starter pastas · £8.90 · smaller portion</div>`:"";
       return sub+`<div class="mi${q?" has":""}${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
       <div class="step">${q?`<button data-a="dec">−</button><span>${q}</span>`:""}${out?`<span class="oos">OUT</span>`:`<button class="add" data-a="inc">+</button>`}</div></div>${ord.pop&&ord.pop.n===n?popHtml(n):""}`}).join("")+
@@ -3011,13 +3034,13 @@ function renderOrder(){
         <div class="custrow"><label class="xla">£<input id="cuP" type="number" inputmode="decimal" min="0" max="999" step="0.10" placeholder="0.00" value="${esc((ord.cu&&ord.cu.p)||"")}"></label><button class="btn pri" data-cuadd>+ Add</button></div></div>`)+
       (qq&&!list.length?`<div class="qnone"><b>No dish called “${esc(ord.q.trim())}”</b>${c.length?`<button class="btn pri" data-qnote>➕ Add “${esc(ord.q.trim())}” to ${esc(c[c.length-1].n)}</button>`:""}<button class="btn sec" data-qcust>✏️ Custom request “${esc(ord.q.trim())}”</button></div>`:"")+
 `<div class="empty" style="padding:18px">Allergies? Add a note on the next screen. Halal &amp; gluten free options available.</div>`;
-    foot.innerHTML=count?`<button class="btn sec" data-f="clear">Clear</button><button class="btn pri" data-f="review">Review order · ${count} · ${money(sum)}</button>`
+    foot.typingHTML=count?`<button class="btn sec" data-f="clear">Clear</button><button class="btn pri" data-f="review">Review order · ${count} · ${money(sum)}</button>`
       :`<button class="btn pri" disabled style="opacity:.45">Tap dishes to add them</button>`;
   }else if(ord.tab==="menu"&&ord.review){
     cats.style.display="none";
     if(ord.covers==null)ord.covers=b?Math.max(1,partyOf(b)):2;
     const firstOrder=!act.length&&!ord.pickup&&!ord.pre;
-    body.innerHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(linePrice(x)*x.q)}</span>
+    body.typingHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(linePrice(x)*x.q)}</span>
       <div class="step">${x.g?`<span class="gtag">👤 ${esc(x.g)}</span>`:""}${x.ds!=null?`<span title="Part of the deal above — change it from the Deals tab">${x.q}</span>`:`<button data-a="dec">−</button><span>${x.q}</span><button class="add" data-a="inc">+</button>`}</div></div>
       ${!ord.pickup&&courseOf(x.n)==="s"?`<div class="wmrow"><button class="wmbtn${x.wm?" on":""}" data-wm>${x.wm?"🍝 With main course":"🥗 Starter"}</button><span>${x.wm?"Goes out with the mains · tap to make it a starter again":"Tap if they want it with their main"}</span></div>`:""}
       ${!ord.pickup&&courseOf(x.n)==="m"?`<div class="wmrow"><button class="wmbtn${x.ws?" on":""}" data-ws>${x.ws?"🥗 As a starter":"🍝 Main course"}</button><span>${x.ws?"Goes out with the starters · tap to make it a main again":"Tap if they want it as a starter"}</span></div>`:""}
@@ -3029,7 +3052,7 @@ function renderOrder(){
       ""+
       `<div class="cl"><b style="font-size:13px">Note for the whole table</b><input id="oNote" data-ac="note" placeholder="Allergies, timing…" maxlength="200" value="${esc(ord.note||"")}"></div>`
       :`<div class="empty">Nothing in this order yet.</div>`);
-    foot.innerHTML=`<button class="btn sec" data-f="back">‹ Menu</button><button class="btn pri${ord.pickup&&!ord.walk&&!ord.patOk?" needpat":""}" data-f="send"${c.length?"":" disabled"}>${ord.pre?"📋 Save pre-order":c.every(x=>ITEMS[x.n].station==="bar")?"Send to bar":c.some(x=>ITEMS[x.n].station==="bar")?"Send to kitchen + bar":"Send to kitchen"} · ${money(sum)}</button>`;
+    foot.typingHTML=`<button class="btn sec" data-f="back">‹ Menu</button><button class="btn pri${ord.pickup&&!ord.walk&&!ord.patOk?" needpat":""}" data-f="send"${c.length?"":" disabled"}>${ord.pre?"📋 Save pre-order":c.every(x=>ITEMS[x.n].station==="bar")?"Send to bar":c.some(x=>ITEMS[x.n].station==="bar")?"Send to kitchen + bar":"Send to kitchen"} · ${money(sum)}</button>`;
   }else{
     cats.style.display="none";
     const all=act.slice().sort((a,b)=>a.createdAt-b.createdAt);let total=0;
@@ -3037,7 +3060,7 @@ function renderOrder(){
     const hasTabs=!ord.pickup&&tabNames(all).length>0;   // only show the 👤 tab tags once guests have been added
     const lastBar=all.filter(t=>stOf(t)==="bar"&&!t.hold&&!t.rejected).pop();
     const tools=all.length?`<div class="otools">${lastBar?`<button data-f="repeat">🔁 Repeat drinks</button>`:""}${ord.pickup?"":`<button data-f="move">↔ Move table</button>`}${all.some(t=>t.wait&&!t.closed)?`<button data-fire="all" class="firebtn">🔥 Fire mains</button>`:""}${all.some(t=>!t.hold)?`<button data-f="split">➗ Split bill</button>`:""}${all.some(t=>!t.hold)?`<button data-f="delall" class="deltool">🗑 Delete order</button>`:""}</div>`:"";
-    body.innerHTML=`<div class="sent">${tools}${heldN>1?`<button class="btn ok2" data-f="qrall" style="width:100%;margin-bottom:10px;padding:13px">✓ Approve all ${heldN} QR orders</button>`:""}${all.length?all.map(t=>{
+    body.typingHTML=`<div class="sent">${tools}${heldN>1?`<button class="btn ok2" data-f="qrall" style="width:100%;margin-bottom:10px;padding:13px">✓ Approve all ${heldN} QR orders</button>`:""}${all.length?all.map(t=>{
       const sub=t.items.reduce((a,x)=>a+lv(x),0);if(!t.hold)total+=sub;
       return `<div class="st-card"${t.hold?' style="border-color:#3f5f86;background:#eef3f9"':""}><div class="h"><span>${t.qr?"📱 ":""}Order ${t.no||""} · ${timeOf(t.createdAt)}${t.byName?" · "+esc(t.byName):""}<span class="stpill ${stOf(t)==="bar"?"sp-bar":"sp-kit"}">${stOf(t)==="bar"?"Bar":"Kitchen"}</span>${t.wait?`<span class="stpill heldp">⏸ Held</span>`:""}${t.hold||t.items.every(x=>x.v)?"":`<button class="delt" data-delt="${t.id}" title="Delete this order">🗑</button>`}</span><span class="pill ${t.hold?"hold":t.status}">${t.hold?"QR · check":t.status}</span></div>
         ${t.items.map((x,xi)=>x.v?`<div class="ln void"><span><s>${x.q}× ${esc(x.n)}</s><i>VOID · ${esc(x.vr)}${x.vb?" · "+esc(x.vb):""}</i></span><span><s>${money(x.q*x.p)}</s></span></div>`
@@ -3046,7 +3069,7 @@ function renderOrder(){
         ${t.hold?`<div class="qrbtns"><button class="btn no2" data-f="qrno" data-id="${t.id}">✕ Reject</button><button class="btn ok2" data-f="qrok" data-id="${t.id}">✓ Approve &amp; send</button></div>`:""}</div>`}).join("")+tabsHtml(all)+receiptHtml(billOf(all))
       :`<div class="empty">No orders sent for this table yet.</div>`}</div>`;
     const BB=billOf(all),part=BB.paidSoFar>0||(!ord.pickup&&all.some(t=>t.items.some(x=>x.g||shOf(x))));
-    foot.innerHTML=all.length?`<button class="btn sec" data-f="tomenu">+ Add</button><div class="payrow"><button class="btn card" data-f="close" data-pay="card">💳 ${part?"Rest card · "+money(BB.left):"Paid card"}</button><button class="btn cash" data-f="close" data-pay="cash">💵 ${part?"Rest cash · "+money(BB.left):"Paid cash"}</button></div>`
+    foot.typingHTML=all.length?`<button class="btn sec" data-f="tomenu">+ Add</button><div class="payrow"><button class="btn card" data-f="close" data-pay="card">💳 ${part?"Rest card · "+money(BB.left):"Paid card"}</button><button class="btn cash" data-f="close" data-pay="cash">💵 ${part?"Rest cash · "+money(BB.left):"Paid cash"}</button></div>`
       :`<button class="btn pri" data-f="tomenu">Open menu</button>`;
   }
 }
@@ -4949,7 +4972,7 @@ function bdayMsg(P){const first=(P.name||"").split(" ")[0]||"there";return `Happ
 function renderGuests(){
   if(xKind!=="guests")return;const all=Object.entries(guestStore.docs);
   if(gEdit){const k=gEdit,P=k==="new"?{}:guestStore.docs[k]||{};
-    $("xBody").innerHTML=`<div class="gform"><div class="fld"><label>Name</label><input id="gfName" maxlength="60" value="${esc(P.name||"")}"></div>
+    $("xBody").typingHTML=`<div class="gform"><div class="fld"><label>Name</label><input id="gfName" maxlength="60" value="${esc(P.name||"")}"></div>
       <div class="fld"><label>Phone</label><input id="gfPhone" type="tel" maxlength="30" value="${esc(P.phone||"")}"${k==="new"?"":" readonly"}></div>
       <div class="fld"><label>Birthday (dd/mm)</label><input id="gfBday" maxlength="5" inputmode="numeric" value="${esc(bdayTxt(P.bday))}"></div>
       <div class="fld"><label>Allergies (warned every visit)</label><input id="gfAlg" maxlength="120" value="${esc(P.allergy||"")}" placeholder="e.g. Nut allergy"></div>
@@ -4960,7 +4983,7 @@ function renderGuests(){
   const bd=all.filter(([k,P])=>P.bday&&daysToBday(P.bday)<=14).sort((a,b)=>daysToBday(a[1].bday)-daysToBday(b[1].bday));
   const q=gq.toLowerCase().trim(),qd=q.replace(/\D/g,"");
   const list=all.filter(([k,P])=>!q||(P.name||"").toLowerCase().includes(q)||(qd.length>=3&&k.includes(qd))).sort((a,b)=>(b[1].visits||0)-(a[1].visits||0)||(a[1].name||"").localeCompare(b[1].name||"")).slice(0,80);
-  $("xBody").innerHTML=`<div class="gl-title"><span>🎂 Birthdays · next 2 weeks</span><em>${bd.length}</em></div>
+  $("xBody").typingHTML=`<div class="gl-title"><span>🎂 Birthdays · next 2 weeks</span><em>${bd.length}</em></div>
     ${bd.length?bd.map(([k,P])=>{const n=daysToBday(P.bday),sent=P.bdaySent===yr;
       return `<div class="gprow"><span><b>${esc(P.name||P.phone)}</b><small>${esc(bdayTxt(P.bday))} · ${bdayWhen(n)}${P.visits?" · "+P.visits+" visits":""}</small></span>${sent?`<em>Texted ✓</em>`:`<a class="btn sec smsb" data-gsent="${k}" href="sms:${encodeURIComponent(P.phone)}?body=${encodeURIComponent(bdayMsg(P))}">💬 Text</a>`}</div>`}).join(""):`<p class="trial">No birthdays in the next two weeks. Add them on bookings or here.</p>`}
     <div class="gl-title" style="margin-top:14px"><span>All guests</span><em>${all.length}</em></div>
@@ -4983,7 +5006,7 @@ function barTake(){
     const b=e.target.closest("[data-bt]");if(!b)return;closeX();
     if(b.dataset.bt==="walk"){if(dateKey!==todayKey())setDate(todayKey());openPickup(0,"menu");ord.walk=true}else openOrder(+b.dataset.bt,"menu");
     ord.barMode=true;ord.cat=CATS.find(k=>BAR_CATS.has(k));renderOrder()});
-  $("xBody").innerHTML=`<button class="btpick walk" data-bt="walk">🚶 Walk-up · pay now</button><div class="btgrid">${gs.map(g=>{const busy=activeFor(g).length;
+  $("xBody").typingHTML=`<button class="btpick walk" data-bt="walk">🚶 Walk-up · pay now</button><div class="btgrid">${gs.map(g=>{const busy=activeFor(g).length;
     return `<button class="btpick${busy?" busy":""}${isBar(Math.min(...g))?" isbar":""}" data-bt="${leadOf(g)}">${esc(gname(g))}${busy?"<small>open</small>":""}</button>`}).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`}
 $("barTake").onclick=()=>{if(!waiter&&staffList().length){toast("Who's on the bar? Pick your name");pickWaiter(barTake);return}barTake()};
@@ -5980,7 +6003,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261203205349";const APP_VER=72;   // both stamped by the publish script
+const APP_BUILD="20261204172619";const APP_VER=73;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
