@@ -1346,6 +1346,8 @@ const isBar=id=>T[id]&&T[id].zone==="bar";
 function tlabel(id){const n=tname(id);return isBar(id)?"Bar "+n.slice(1):"Table "+n}
 function gname(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?groupNames(ids).join("+"):tlabel(ids[0])}
 function gnameLong(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?"Tables "+groupNames(ids).join(" + "):tlabel(ids[0])}
+const MAXPARTY=60;   // biggest party the Guests boxes offer (bookings keep up to 60)
+const sizeOpts=n=>Array.from({length:Math.max(MAXPARTY,n||0)},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
 const seatsOf=g=>g.reduce((a,id)=>a+(T[id]?T[id].seats:0),0);
 const TOTAL_SEATS=PLAN.reduce((a,p)=>a+p.seats,0);
 // footprint of a table incl. chairs
@@ -1409,7 +1411,7 @@ function groupsFromOldTables(t){
   return Object.values(m).filter(g=>g.length>1).map(g=>g.sort((a,b)=>(t[a].x-t[b].x)));
 }
 function cleanBooking(b){
-  const guests=Array.isArray(b.guests)?b.guests.slice(0,40).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
+  const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
     status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
 }
@@ -1879,7 +1881,7 @@ function openSheet(id,slot){
     day.map(x=>{const n=(x.b.guests[0]&&x.b.guests[0].name)||"Guest";const tag=x.now?(seatedNow(state,g)?"seated now":"due first"):"later";
       return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span><i>${tag}</i></button>`}).join("")+
     (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>Add a later booking</span></button>`)+`</div></div>`:"";
-  $("fSize").innerHTML=Array.from({length:Math.max(cap+6,partyOf(b))},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
+  $("fSize").innerHTML=sizeOpts(partyOf(b));
   $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(cap,2));
   $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shOrder").textContent=dateKey>todayKey()?(b&&b.pre?`📋 Pre-order (${preCount(b.pre)} dishes)`:"📋 Pre-order food"):"🍽 Order";$("shSave").style.display=sheetSlot==="first"?"none":"";
   $("fEmail").value=b?b.email:"";setSeg(b?b.status:"pending");$("shMail").style.display=b?"":"none";
@@ -1889,20 +1891,28 @@ function openSheet(id,slot){
       <input class="gn" placeholder="${i===0?"Lead guest name":"Guest name"}" maxlength="60" value="${esc(gu.name)}">
       <input class="gp" type="tel" inputmode="tel" placeholder="Phone" maxlength="30" value="${esc(gu.phone)}"></div>`}
   $("guestList").innerHTML=h;
-  $("shNote").innerHTML=guests.filter(x=>x.name.trim()).length>cap?`<div class="note">More guests than seats — join another table or remove some names.</div>`:"";
+  sizeNote();
   $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
   showReg("shReg",(guests[0]||{}).phone,b&&b.email);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
+// warn when the party is bigger than the seats (big parties: join tables on the floor plan first)
+function sizeNote(){
+  if(!sheetGroup)return;const cap=seatsOf(sheetGroup),size=+$("fSize").value||0;
+  const named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
+  $("shNote").innerHTML=size>cap?`<div class="note">Party of ${size} but ${esc(gname(sheetGroup))} seats ${cap}. Tap 🔗 Join a table below to add more tables, or pick a bigger table.</div>`:
+    named>cap?`<div class="note">More guests than seats — join another table or remove some names.</div>`:"";
+}
+$("fSize").addEventListener("change",sizeNote);
 function setSeg(v){$("fStatus").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===v));$("fStatus").dataset.v=v}
 $("fStatus").addEventListener("click",e=>{const bt=e.target.closest("button");if(bt)setSeg(bt.dataset.v)});
 function updateCount(){
   if(!sheetGroup)return;const n=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
   $("shCount").textContent=`${n} / ${seatsOf(sheetGroup)}`;
 }
-$("guestList").addEventListener("input",e=>{updateCount();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
+$("guestList").addEventListener("input",e=>{updateCount();sizeNote();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
 function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;sheetSlot=null;render();applySnapshotLater()}
 $("fTime").addEventListener("change",()=>{const c=document.querySelector("#shDay .tdc.add.on b");if(c)c.textContent=$("fTime").value});
 $("shDay").addEventListener("click",e=>{const c=e.target.closest(".tdc[data-slot]");if(!c||!sheetGroup)return;const id=sheetGroup[0];openSheet(id,c.dataset.slot||null)});
@@ -3204,7 +3214,7 @@ $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.ope
   if(e.target.closest("[data-pdone]")){ord.pop=null;renderOrder();return}
   const wb=e.target.closest("[data-wm]");if(wb){const row=wb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.wm)delete x.wm;else x.wm=true;renderOrder();return}
   const sb=e.target.closest("[data-ws]");if(sb){const row=sb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.ws)delete x.ws;else x.ws=true;renderOrder();return}
-  const gb=e.target.closest("[data-g]");if(gb){ord.covers=Math.max(1,Math.min(40,(ord.covers||2)+(+gb.dataset.g)));renderOrder();return}
+  const gb=e.target.closest("[data-g]");if(gb){ord.covers=Math.max(1,Math.min(MAXPARTY,(ord.covers||2)+(+gb.dataset.g)));renderOrder();return}
   const q=e.target.closest("[data-q]");
   if(q){const row=q.closest(".cl"),inp=row.querySelector(".ln"),t=q.dataset.q;if((inp.value||"").includes(t))return;inp.value=(inp.value?inp.value+", "+t:t).slice(0,120);c[+row.dataset.i].note=inp.value;inp.classList.toggle("alg",isAlg(inp.value));return}
   if(e.target.closest("[data-qnote]")){const L=c[c.length-1],t=(ord.q||"").trim();if(!L||!t)return;L.pc=L.pc||[];if(!L.pc.length&&!L.px&&L.note)L.px=L.note;L.px=(L.px?L.px+", ":"")+t;L.note=popNote(L);learnNote(t);ord.q="";renderOrder();toast(`${L.n}: ${L.note}`);return}
@@ -4314,7 +4324,7 @@ async function nbRefresh(){
 function openNewBooking(){
   const t=todayKey();$("nbDate").value=dateKey>=t?dateKey:t;$("nbDate").min=t;
   $("nbTime").innerHTML=TIMES.map(x=>`<option>${x}</option>`).join("");$("nbTime").value="19:00";
-  $("nbSize").innerHTML=Array.from({length:30},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");$("nbSize").value="2";
+  $("nbSize").innerHTML=sizeOpts();$("nbSize").value="2";
   ["nbName","nbPhone","nbEmail","nbNotes"].forEach(id=>$(id).value="");nb.table=null;$("nbReg").innerHTML="";guestIndex();
   $("bkOv").classList.remove("show");$("nbOv").classList.add("show");nbRefresh();
 }
@@ -5100,7 +5110,7 @@ function openSplit(){
       const pt=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);
       ask(`Remove ${money(p.a)} ${p.m} payment?`,"Only if it was taken by mistake."+(pt?` Its ${money(pt)} tip comes off too.`:""),async()=>{await patchTicket(B.anchor,{pays:B.pays.filter((_,j)=>j!==i),tips:B.tips.filter(x=>x.at!==p.at)});ticketsChanged();renderSplit()});return}
     if(!sp)return;const k=sp.dataset.sp;
-    if(k==="n-"||k==="n+"){spl.n=Math.max(2,Math.min(20,spl.n+(k==="n+"?1:-1)));renderSplit();return}
+    if(k==="n-"||k==="n+"){spl.n=Math.max(2,Math.min(MAXPARTY,spl.n+(k==="n+"?1:-1)));renderSplit();return}
     const st=splitNums();
     const pm=/c$/.test(k)?"card":"cash",tipAsk=(amt,what,fn)=>{if(!(amt>0))return;askPay(`${money(amt)} by ${pm}?`,what,amt,pm,fn)};
     if(k==="ec"||k==="eh")tipAsk(st.each,`One of ${spl.n} even shares.`,tip=>recordPay(st.each,pm,{},"",tip));
@@ -6003,7 +6013,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261204172619";const APP_VER=73;   // both stamped by the publish script
+const APP_BUILD="20261204174528";const APP_VER=74;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
