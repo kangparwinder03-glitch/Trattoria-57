@@ -174,6 +174,7 @@ class Online {
       if (!this.store.meta.imported) await this.firstCopy();
       await this.pull();
       await this.push();
+      await this.gone();
       if (Date.now() - (this.lastBeat || 0) > BEAT_MS) await this.beat();
       this.ok = true; this.msg = "Online copy up to date";
       if (Math.abs(this.skew) > 90000) this.msg = `⚠ This computer's clock is ${Math.round(Math.abs(this.skew) / 60000)} min ${this.skew > 0 ? "fast" : "slow"}. Fix the time in Windows settings`;
@@ -232,6 +233,43 @@ class Online {
     if (cursor !== this.store.meta.cursor) this.store.setMeta({ cursor });
     this.lastPull = Date.now();
     if (got) this.hub.log(`⬇ ${got} change${got === 1 ? "" : "s"} picked up from online`);
+  }
+
+  /** Deletes made online (a tablet or phone not working through this computer) don't show up as changes, so after
+   *  each pull compare how many records there are online with how many there are here. Only when this computer has
+   *  more does it fetch the list of what's online and take away, here and on the tablets, whatever was deleted. */
+  async gone() {
+    if (this.store.dirty.size) return;           // changes of ours still going up: check next time round
+    const r = await this.raw(`/rest/v1/t57_docs?select=id&coll=neq.hub&limit=1`, "count=exact");
+    const m = /\/(\d+)\s*$/.exec((r.headers && r.headers["content-range"]) || "");
+    if (!m) return;
+    const online = +m[1];
+    let here = 0; for (const [c, rows] of this.store.colls) if (c !== "hub") here += rows.size;
+    if (here <= online) return;
+    const there = new Set();
+    for (let off = 0; ; off += 1000) {
+      const part = await this.call(`/rest/v1/t57_docs?select=coll,id&coll=neq.hub&order=coll.asc,id.asc&offset=${off}&limit=1000`);
+      for (const x of part || []) there.add(x.coll + "/" + x.id);
+      if (!part || part.length < 1000) break;
+    }
+    if (there.size < online) return;             // the list came back short (something changed while reading): next time
+    let n = 0;
+    for (const [c, rows] of this.store.colls) {
+      if (c === "hub") continue;
+      for (const i of [...rows.keys()]) {
+        const k = c + "/" + i;
+        if (there.has(k) || this.store.dirty.has(k)) continue;   // still online, or just saved here and on its way up
+        this.store.remove(c, i, { local: false }); n++;
+      }
+    }
+    if (n) this.hub.log(`🗑 ${n} record${n === 1 ? "" : "s"} deleted online taken off here too`);
+  }
+  async raw(p, count) {
+    const headers = { apikey: KEY, Authorization: "Bearer " + await this.bearer(), Accept: "application/json", Prefer: count };
+    const r = await request(BASE + p, { method: "GET", headers, timeout: 30000 });
+    if (r.status === 401) this.token = null;
+    if (r.status < 200 || r.status > 299) throw new Error(`HTTP ${r.status} ${r.text.slice(0, 120)}`);
+    return r;
   }
 
   /** send this computer's changes up */
