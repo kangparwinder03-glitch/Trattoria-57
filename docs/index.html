@@ -979,6 +979,7 @@ button.lnk{background:none;border:0;color:var(--olive-dk);font-weight:800;paddin
 .mipop .pq.psauce{border-bottom:1px dashed var(--parch2);margin-bottom:6px}.mipop .pq.psauce button i{font-style:normal;font-weight:600;opacity:.7;font-size:.85em}
 .mipop .pq.pex{border-bottom:0;margin-bottom:4px}.pexw{display:flex;align-items:center;gap:8px;margin:0 0 6px}.pexw label{font-size:13px;font-weight:800;color:#6d6448;white-space:nowrap;min-width:86px}
 .tabchips .tcn{font-style:normal;display:inline-block;min-width:18px;padding:0 5px;margin-left:3px;border-radius:9px;background:#c79a2b;color:#fff;font-size:12px;line-height:18px;text-align:center}
+.vtag{display:inline-block;font-style:normal;font-weight:700;font-size:.72em;line-height:1;color:#fff;background:#3d7a2a;border-radius:3px;padding:2px 4px;margin-left:5px;vertical-align:1px}
 .enn{display:inline;font-style:normal;font-weight:400;font-size:.85em;opacity:.6;margin-left:4px}
 .bigflash.passthru{pointer-events:none}
 /* ── app feel: every press reacts, nothing behaves like a web page ── */
@@ -2085,7 +2086,7 @@ function subscribeSettings(){
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
 const BAR_CATS=new Set(["Soft Drinks","Beer & Cider","Wine","Prosecco & Spritz","Spirits","Gin","Mixers","Shots","Hot Drinks"]);
 const MENU=[
-["Soft Drinks",[["Coke · Pint",4.80,""],["Coke · Regular",2.40,""],["Diet Coke · Pint",4.80,""],["Diet Coke · Regular",2.40,""],["Lemonade · Pint",4.80,""],["Lemonade · Regular",2.40,""],["Lime Cordial · Pint",3.00,""],["Lime Cordial · Regular",1.50,""],["Blackcurrant Cordial · Pint",3.00,""],["Blackcurrant Cordial · Regular",1.50,""],["Orange Cordial · Pint",3.00,""],["Orange Cordial · Regular",1.50,""],["Mineral Water",3.50,"Still or sparkling"],["Acqua del Rubinetto",0,"Free"],["Acqua Frizzante",3.50,""],["J2O Orange & Passion Fruit",3.00,""],["J2O Apple & Mango",3.00,""],["J2O Apple & Raspberry",3.00,""],["Fanta",3.00,""],["Appletiser",3.00,""],["Apple Juice",2.80,""],["Fresh Orange",2.80,""],["Ginger Ale",2.50,""]]],
+["Soft Drinks",[["Coke · Pint",4.80,""],["Coke · Regular",2.40,""],["Diet Coke · Pint",4.80,""],["Diet Coke · Regular",2.40,""],["Lemonade · Pint",4.80,""],["Lemonade · Regular",2.40,""],["Lime Cordial · Pint",3.00,""],["Lime Cordial · Regular",1.50,""],["Blackcurrant Cordial · Pint",3.00,""],["Blackcurrant Cordial · Regular",1.50,""],["Orange Cordial · Pint",3.00,""],["Orange Cordial · Regular",1.50,""],["Mineral Water",3.50,"Still or sparkling"],["Acqua del Rubinetto",0,"Free"],["Acqua Frizzante",3.50,""],["J2O Orange & Passion Fruit",3.00,""],["J2O Apple & Mango",3.00,""],["J2O Apple & Raspberry",3.00,""],["Fanta",3.00,""],["Appletiser",3.00,""],["Apple Juice",2.80,""],["Fresh Orange",2.80,""],["Pineapple Juice",2.80,""],["Ginger Ale",2.50,""],["Milk",2.00,"Glass"]]],
 ["Beer & Cider",[["Peroni · Pint",6.00,""],["Peroni · Half",3.00,""],["Peroni · Bottle",4.20,""],["Gluten Free Peroni · Bottle",4.20,""],["Peroni 0.0% · Bottle",3.90,"Alcohol free"],
  ["Moretti · Bottle",4.20,""],["Magners Cider · Bottle",5.90,""],["Fruity Cider · Bottle",5.50,""],["Black Sheep Bitter · Bottle",4.90,""]]],
 ["Wine",[["House Red · 1 Ltr",24.90,"Montepulciano d'Abruzzo"],["House Red · 1/2 Ltr",12.50,"Montepulciano d'Abruzzo"],
@@ -2094,11 +2095,11 @@ const MENU=[
  ["Trebbiano (white) · 250ml",7.80,""],["Trebbiano (white) · 125ml",3.90,""],["Rosata Veneto Blush (rosé) · 250ml",7.80,""],["Rosata Veneto Blush (rosé) · 125ml",3.90,""],
  ["Montepulciano d'Abruzzo (red) · 250ml",7.80,""],["Montepulciano d'Abruzzo (red) · 125ml",3.90,""],["Add lemonade to wine",0.80,"Spritzer"],["Add soda to wine",0.50,""]]],
 ["Prosecco & Spritz",[["Small White Prosecco",7.90,""],["Small Rosé Prosecco",7.90,""],["Aperol Spritz",8.90,""]]],
-["Spirits",[["Famous Grouse · Single",4.20,""],["Famous Grouse · Double",7.90,""],["Jameson · Single",4.00,""],["Jameson · Double",7.90,""],["Bells · Single",3.90,""],["Bells · Double",7.60,""],["Spiced Rum · Single",3.90,""],["Spiced Rum · Double",7.10,""],["Captain Morgan's · Single",3.90,""],["Captain Morgan's · Double",7.10,""],["Smirnoff · Single",3.80,""],["Smirnoff · Double",7.00,""],["Gordon's · Single",3.80,""],["Gordon's · Double",7.40,""],["Bacardi · Single",3.80,""],["Bacardi · Double",7.00,""],["Lamb's · Single",3.80,""],["Lamb's · Double",7.00,""],["Southern Comfort · Single",3.80,""],["Southern Comfort · Double",7.00,""],["Jack Daniel's · Single",3.80,""],["Jack Daniel's · Double",7.00,""],["Archers · Single",3.50,""],["Archers · Double",6.50,""],["Malibu · Single",3.50,""],["Malibu · Double",6.50,""],["Martini · Single",3.50,""],["Martini · Double",6.50,""],["Disaronno · Single",3.50,""],["Disaronno · Double",6.50,""]]],
+["Spirits",[["Famous Grouse · Single",4.20,""],["Famous Grouse · Double",7.90,""],["Jameson · Single",4.00,""],["Jameson · Double",7.90,""],["Bells · Single",3.90,""],["Bells · Double",7.60,""],["Spiced Rum · Single",3.90,""],["Spiced Rum · Double",7.10,""],["Captain Morgan's · Single",3.90,""],["Captain Morgan's · Double",7.10,""],["Smirnoff · Single",3.80,""],["Smirnoff · Double",7.00,""],["Gordon's · Single",3.80,""],["Gordon's · Double",7.40,""],["Bacardi · Single",3.80,""],["Bacardi · Double",7.00,""],["Lamb's · Single",3.80,""],["Lamb's · Double",7.00,""],["Southern Comfort · Single",3.80,""],["Southern Comfort · Double",7.00,""],["Jack Daniel's · Single",3.80,""],["Jack Daniel's · Double",7.00,""],["Archers · Single",3.50,""],["Archers · Double",6.50,""],["Malibu · Single",3.50,""],["Malibu · Double",6.50,""],["Martini · Single",3.50,""],["Martini · Double",6.50,""],["Disaronno · Single",3.50,""],["Disaronno · Double",7.00,""]]],
 ["Gin",[["Malfy Flavours · Single",4.50,""],["Malfy Flavours · Double",7.70,""],["Whitley Neill · Single",4.30,""],["Whitley Neill · Double",7.60,""],["Tanqueray Flavours · Single",4.30,""],["Tanqueray Flavours · Double",7.60,""],["Bombay Flavours · Single",4.20,""],["Bombay Flavours · Double",7.50,""],["Gordon's Flavours · Single",4.00,""],["Gordon's Flavours · Double",7.90,""],["Premium Gin · Single",3.80,"From £3.80 — see gin bar"],["Premium Gin · Double",7.00,"From £7.00 — see gin bar"]]],
 ["Mixers",[["Tonic",2.50,""],["Slimline Tonic",2.50,""],["Coke (mixer)",0.90,""],["Diet Coke (mixer)",0.90,""],["Lemonade (mixer)",0.90,""],["Diet Lemonade (mixer)",0.90,""],["Soda (mixer)",0.50,""]]],
 ["Shots",[["Baby Guinness",3.90,""],["Tequila",3.50,""],["Jäger",3.50,""],["Disaronno shot",3.50,""],["Tia Maria",3.50,""],["Limoncello",3.00,""],["Sambuca",3.00,""],["Baileys",3.00,""]]],
-["Hot Drinks",[["Liqueur Coffee",7.30,""],["Espresso",3.50,""],["Latte",3.50,""],["Flat White",3.50,""],["Cappuccino",3.50,""],["White Coffee",3.10,""],["Americano",3.00,""],["Black Coffee",2.50,""],["Tea",2.80,""],["Milk",2.00,"Glass"]]],
+["Hot Drinks",[["Liqueur Coffee",7.30,""],["Espresso",3.50,""],["Latte",3.50,""],["Flat White",3.50,""],["Cappuccino",3.50,""],["White Coffee",3.10,""],["Americano",3.00,""],["Black Coffee",2.50,""],["Tea",2.80,""]]],
 ["Specials",[]],
 ["Deals",[]],
 ["Starters",[
@@ -2155,6 +2156,8 @@ const MENU=[
 ["Desserts",[
 ["Tiramisù",7.50,""],["Sticky Toffee Pudding",7.50,""],["Lemon Sorbet",6.90,""],["Coppa",6.90,""],
 ["Chocolate Cake",6.90,""],["Cheesecake",6.90,""],["Profiteroles",6.90,""],
+["Biscoff Cheesecake",6.90,"Served with ice cream or cream"],["Chocolate Fudge Cake",6.90,"Served with ice cream or cream"],["Homemade Apple Crumble",6.50,"Served with ice cream or cream"],
+["Ice Cream",3.50,"Vanilla, chocolate, strawberry or lemon sorbet · add the flavour in a note"],
 ["Ice Cream · 2 scoops",3.00,"Add the flavours in a note"],["Ice Cream · 3 scoops",4.50,"Add the flavours in a note"],["Sorbet · 3 scoops",5.50,""],
 ["Affogato",4.50,"Vanilla ice cream served with a shot of espresso"],["Affogato with a spirit",6.90,"Add the spirit in a note"]]]
 ];
@@ -2181,6 +2184,14 @@ const CHEF_EN={"Alette di Pollo in Salsa": "WINGS BBQ", "Brie Fritto": "BRIE", "
 // no # where the English line underneath already says the same thing
 for(const n of ["Cocktail di Gamberetti","Melone Fresco","Melone & Prosciutto","Pasticcio de Fegato","Brie Fritto","Costolette di Maiale in Salsa","Alette di Pollo in Salsa","Funghi Andreas","Calamari Fritti","Gamberoni in Tempura","Sardine Fritte","Bruschetta Ezios","Pizza all'Aglio e Pomodoro","Pizza all'Aglio e Mozzarella","Pizza Garibaldi","Pizza Trastevere","Spaghetti Carbonara","Spaghetti Amatriciana","Penne Napoli","Penne Mascarpone","Lasagna Vegetariana","Lasagna","Cannelloni Contadina","Fracosta di Bue","Filetto di Bue Extra Mature","Scampi alla Provinciale","Scampi Fritti","Salmone Aurora","Salmone Navona","Maionese all'Aglio","Pomodoro dip","Affogato","Affogato with a spirit"])EN_SHOW[n]="";
 for(const k of Object.keys(EN_SHOW))if(EN_SHOW[k]&&pastaStarterOf(k+STARTER_SIZE))EN_SHOW[k+STARTER_SIZE]=EN_SHOW[k];
+// vegetarian dishes, as marked (V) on the printed menu (4 Dec 2026)
+const VEG=new Set(["Melone Fresco","Brie Fritto","Funghi all'Aglio","Funghi Andreas","Bruschetta Classica","Bruschetta Ezios",
+ "Pizza all'Aglio","Pizza all'Aglio e Pomodoro","Pizza all'Aglio e Mozzarella","Pizza Messicana",
+ "Pizza Funghi","Pizza Margherita","Pizza 4 Formaggi","Pizza Vegetariana",
+ "Penne Napoli","Tagliatelle Stilton","Lasagna Vegetariana",
+ "Sauce: Pizzaiola","Sauce: Panna","Maionese all'Aglio","Pomodoro dip",
+ "Italian style courgettes","2 Veg of the Day & Potatoes","Salad","Fries","Bowl of Olives"]);
+const vTag=n=>VEG.has(n)||VEG.has(pastaStarterOf(n))?` <i class="vtag" title="Vegetarian">V</i>`:"";
 const enTag=n=>{const e=EN_SHOW[n]||(ITEMS[n]&&ITEMS[n].en);return e?` <i class="enn"># ${esc(e)}</i>`:""};
 const IT_OF={};for(const k in EN_OF)IT_OF[EN_OF[k]]=k;          // English name → Italian (menu shows Italian, English underneath)
 const enName=n=>IT_OF[n]||n;                                  // English name saved by v15–v21 (prices, stock lists…) → today's Italian one
@@ -2999,11 +3010,11 @@ function renderOrder(){
     const hq=mineC.filter(x=>ITEMS[x.n]&&ITEMS[x.n].half).reduce((a,x)=>a+x.q,0);
     if(ord.half){const h=ord.half;
       body.innerHTML=`<div class="halfbar"><b>½ + ½</b> Tap the <b>${h.a?"second":"first"} half</b>${h.a?` · 1st: ${esc(halfShort(h.a))}`:""}<button data-halfx>Cancel</button></div>`+
-        halfChoices(ord.cat).filter(n=>n!==h.a).map(n=>`<div class="mi${outSet.has(n)?" out":""}" data-half="${esc(n)}"><div class="nm"><b>${esc(halfShort(n))}${enTag(n)}</b></div><div class="pr">${money(priceOf(n))}</div><div class="step">${outSet.has(n)?`<span class="oos">OUT</span>`:`<button class="add">½</button>`}</div></div>`).join("");
+        halfChoices(ord.cat).filter(n=>n!==h.a).map(n=>`<div class="mi${outSet.has(n)?" out":""}" data-half="${esc(n)}"><div class="nm"><b>${esc(halfShort(n))}${vTag(n)}${enTag(n)}</b></div><div class="pr">${money(priceOf(n))}</div><div class="step">${outSet.has(n)?`<span class="oos">OUT</span>`:`<button class="add">½</button>`}</div></div>`).join("");
     }else
     body.innerHTML=(!qq&&HALF_CATS.has(ord.cat)&&halfChoices(ord.cat).length>1?`<div class="mi halfrow${hq?" has":""}" data-halfgo><div class="nm"><b>½ + ½ &nbsp;Half &amp; half pizza</b><small>${ord.cat==="Garlic Pizzas"?"Half garlic pizza, half any other":"Pick any two pizzas"} · charged at the dearer one${hq?` · ${hq} on this order`:""}</small></div><div class="step"><button class="add">+</button></div></div>`:"")+list.map(([n,p,d],i)=>{const q=mineC.filter(x=>x.n===n||(ITEMS[x.n]&&ITEMS[x.n].xl===n)).reduce((a,x)=>a+x.q,0);
       const out=outSet.has(n),sub=!qq&&pastaStarterOf(n)&&!(i&&pastaStarterOf(list[i-1][0]))?`<div class="misub">🍝 Starter pastas · £8.90 · smaller portion</div>`:"";
-      return sub+`<div class="mi${q?" has":""}${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
+      return sub+`<div class="mi${q?" has":""}${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${vTag(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
       <div class="step">${q?`<button data-a="dec">−</button><span>${q}</span>`:""}${out?`<span class="oos">OUT</span>`:`<button class="add" data-a="inc">+</button>`}</div></div>${ord.pop&&ord.pop.n===n?popHtml(n):""}`}).join("")+
       (qq?"":`<div class="custbox"><b>✏️ Custom request</b><small>Anything not on the menu — goes to the ${drinks?"bar":"kitchen"}</small>
         <input id="cuN" data-ac="custom" placeholder="Start typing, e.g. pizza…" maxlength="60" autocomplete="off" autocapitalize="sentences" value="${esc((ord.cu&&ord.cu.n)||"")}">
@@ -4101,7 +4112,7 @@ function renderGuest(){
     const list=secList(gCat).filter(([n])=>!WINE_ONLY(n)&&!isDeal(n));
     h+=`<div class="gsec"><h4>${esc(gCat.toUpperCase())}</h4>${list.map(([n,p,d])=>{const q=c.filter(x=>x.n===n).reduce((a,x)=>a+x.q,0);
       const out=outSet.has(n);
-      return `<div class="gitem${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
+      return `<div class="gitem${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${vTag(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
         <div class="step">${q?`<button data-a="dec">−</button><span>${q}</span>`:""}${out?`<span class="oos">Sold out</span>`:`<button class="add" data-a="inc">+</button>`}</div></div>`}).join("")}</div>`;
     if(BAR_CATS.has(gCat)&&["Beer & Cider","Wine","Prosecco & Spritz","Spirits","Gin","Shots"].includes(gCat))h+=`<p class="trial">We operate Challenge 25 — we may ask for ID when we bring alcoholic drinks.</p>`;
     h+=`<p class="trial">Allergies? Add a note before sending, or ask a member of staff. Halal &amp; gluten-free options available.</p></div>`;
@@ -5980,7 +5991,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261203205349";const APP_VER=72;   // both stamped by the publish script
+const APP_BUILD="20261204090048";const APP_VER=73;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
