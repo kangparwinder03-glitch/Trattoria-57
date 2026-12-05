@@ -72,11 +72,14 @@ const server = http.createServer((req, res) => {
         if (m && g) rows = rows.filter(r => typeof r.data[m[1]] === "number" && r.data[m[1]] >= +g[1]); }
       const gt = /^gt\.(.*)$/.exec(u.searchParams.get("updated_at") || "");
       if (gt) rows = rows.filter(r => r.updated_at > gt[1]);
+      for (const [k, v] of u.searchParams) { const n = /^neq\.(.*)$/.exec(v); if (n && !k.startsWith("data")) rows = rows.filter(r => String(r[k]) !== n[1]); }
+      const total = rows.length;
       if ((u.searchParams.get("order") || "").startsWith("updated_at")) rows.sort((a, b) => a.updated_at.localeCompare(b.updated_at));
       else rows.sort((a, b) => (a.coll + a.id).localeCompare(b.coll + b.id));
       const off = +(u.searchParams.get("offset") || 0), lim = +(u.searchParams.get("limit") || 1e9);
       rows = rows.slice(off, off + lim);
       const sel = (u.searchParams.get("select") || "").split(",");
+      if (/count=exact/.test(req.headers.prefer || "")) { res.setHeader("Content-Range", `${off}-${off + rows.length - 1}/${total}`); res.setHeader("Access-Control-Expose-Headers", "Content-Range"); }
       return send(200, rows.map(r => Object.fromEntries(sel.map(f => [f, r[f]]))));
     }
     if (u.pathname === "/rest/v1/rpc/t57_merge") {
@@ -101,6 +104,7 @@ const server = http.createServer((req, res) => {
     }
     // test helper: what's in the online database right now / add something as if a customer's phone saved it
     if (u.pathname === "/__all") return send(200, docs);
+    if (u.pathname === "/__del" && req.method === "POST") { delete docs[JSON.parse(body).key]; return send(200, {}); }
     if (u.pathname === "/__put" && req.method === "POST") { const r = JSON.parse(body); put(r.coll, r.id, r.data); return send(200, docs[r.coll + "/" + r.id]); }
     send(404, { message: "no such call" });
   });

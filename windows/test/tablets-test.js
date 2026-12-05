@@ -65,6 +65,14 @@ function crash(h) { for (const c of h.online.timer ? [h.online.timer] : []) clea
   const t0 = Date.now();
   check("order from iPad 1 appears on iPad 2", await until(async () => (await ids(b)).includes("x1"), 5000), (Date.now() - t0) + " ms");
   check("and is copied online within seconds", await until(async () => !!(await mockAll())["tickets/x1"], 10000));
+  // a tablet NOT working through the till (on mobile data, or opened from the website) sends an order, then takes it back:
+  // the till has to hear about the delete too, or the iPads on the till keep showing an order that no longer exists
+  const mockPost = (p, o) => new Promise(ok => { const r = http.request({ host: IP, port: 54341, path: p, method: "POST", headers: { "Content-Type": "application/json" } }, res => { res.resume(); res.on("end", ok); }); r.end(JSON.stringify(o)); });
+  await mockPost("/__put", { coll: "tickets", id: "ghost1", data: { station: "bar", date: await dayOf(a), createdAt: Date.now(), label: "Table 5", no: 30, items: [{ n: "Coke · Pint", q: 2, p: 3.2 }] } });
+  check("order from a tablet working online reaches the iPads on the till", await until(async () => (await ids(b)).includes("ghost1"), 25000));
+  await mockPost("/__del", { key: "tickets/ghost1" });
+  check("…and when it's deleted online it goes from the iPads on the till too", await until(async () => !(await ids(a)).includes("ghost1") && !(await ids(b)).includes("ghost1"), 25000));
+  check("…and nothing else went", (await ids(b)).includes("x1") && (await ids(b)).includes("t1"));
   const before = (await mockAll());
   const ns = Object.values(before).filter(r => r.coll === "tickets").length;
   check("takeaway number claims work through the till", await a.evaluate(() => window.__ev(`db.claim("claims","pno-test",{})`)) === true &&

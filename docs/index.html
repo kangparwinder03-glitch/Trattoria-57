@@ -1361,6 +1361,8 @@ function tlabel(id){const n=tname(id);return isBar(id)?"Bar "+n.slice(1):"Table 
 function gname(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?groupNames(ids).join("+"):tlabel(ids[0])}
 function gnameLong(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?"Tables "+groupNames(ids).join(" + "):tlabel(ids[0])}
 const MAXPARTY=60;   // biggest party the Guests boxes offer (bookings keep up to 60)
+// most lines one order / pre-order keeps, and most payments one bill keeps: room for a party of 60 (a set menu is 4 lines a head; 60 people can each pay)
+const MAXLINES=400,MAXPAYS=150;
 const sizeOpts=n=>Array.from({length:Math.max(MAXPARTY,n||0)},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
 const seatsOf=g=>g.reduce((a,id)=>a+(T[id]?T[id].seats:0),0)+COMBOS.reduce((a,c)=>a+(c.ids.every(i=>g.includes(i))?c.seats-c.ids.reduce((x,i)=>x+T[i].seats,0):0),0);
 // extra chairs pulled up for the party on a table (any number; they go when the party leaves)
@@ -1437,7 +1439,7 @@ function cleanBooking(b){
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
 function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
-  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
+  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,MAXLINES).map(x=>{const y={};
     for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
       else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
     y.q=Math.max(1,Math.min(99,Math.floor(+y.q)||1));return y});
@@ -2520,13 +2522,13 @@ let mgrUntil=0;const MGR_GRACE=5*60000;   // after the manager PIN, other manage
 const money=n=>"£"+n.toFixed(2);
 function cleanTicket(id,d){
   if(!d||typeof d!=="object")return null;
-  const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
+  const items=Array.isArray(d.items)?d.items.slice(0,MAXLINES).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.v&&+x.vt>0?{vt:+x.vt}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
   const tables=Array.isArray(d.tables)?d.tables.map(Number).filter(i=>i>=1&&i<=N):[];
   return {id,date:str(d.date,10),tables,label:str(d.label,30),items,note:str(d.note,200),
-    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web};
+    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),dev:str(d.dev,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web};
 }
-function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
-function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,80).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
+function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,MAXPAYS).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
+function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,MAXPAYS).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,MAXLINES).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
   return {a:Math.max(0,Math.round((+x.a||0)*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,it,who:str(x.who,40),tab:str(x.tab,20)}})}
 const lv=x=>x.v?0:x.q*x.p;   // line value (voided lines are free)
 const ALG=/allerg|gluten|coeliac|celiac|dairy|lactose|\bnuts?\b|peanut|shellfish|prawn|\begg|sesame|vegan|soya|\bfish\b|mustard|celery|anaphyl/i;
@@ -3339,7 +3341,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     if(pace)parts=[["kitchen",pace.st],["kitchen",pace.mn,true]].concat(parts.filter(p=>p[0]==="bar"));
     const made=parts.map(([st,list,hold])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
       label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:(x.note||"").trim(),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},x.lid?{lid:x.lid}:{},x.of?{of:x.of}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
-      note:[st==="kitchen"?bkAlg:"",(ord.note||"").trim()].filter(Boolean).join(" · ").slice(0,200),status:"new",createdAt:Date.now(),updatedAt:Date.now(),closed:false,no,covers:coversLeft,by:waiter?waiter.id:"",byName:waiter?waiter.name:"",
+      note:[st==="kitchen"?bkAlg:"",(ord.note||"").trim()].filter(Boolean).join(" · ").slice(0,200),status:"new",createdAt:Date.now(),updatedAt:Date.now(),closed:false,no,covers:coversLeft,by:waiter?waiter.id:"",byName:waiter?waiter.name:"",dev:devLabel(),
       pickup:!!ord.pickup,walk:!!(ord.pickup&&ord.walk),pno:ord.pickup?ord.pno:0,pname:ord.pickup?(ord.pname||"").trim():"",pphone:ord.pickup?(ord.pphone||"").trim():""};coversLeft=0;
       if(ord.pickup&&!ord.walk&&ord.pat)t.pat=ord.pat;   // pickups go to the kitchen straight away, collection time printed big on top
       if(ord.pickup&&!ord.walk&&tkPct()>0)t.tko=tkPct();   // automatic takeaway discount: the % is saved on the order, so changing the setting never changes old bills
@@ -4502,7 +4504,7 @@ function startVoid(tid,xi){
       // worked out on the newest copy of the order, so a change made on another tablet in the same second isn't undone
       const vd=items=>items.filter(y=>y.v&&y.n===it.n&&y.p===it.p&&y.vr===vr).reduce((a,y)=>a+y.q,0),want=vd(t.items)+1;
       await itemsOp(t,items=>{const i=items.findIndex(y=>unitLike(y,it)&&ownKey(y)===ownKey(it)&&(y.lid||"")===(it.lid||""));if(i<0)return null;
-        const vv={...items[i],q:1,v:true,vr,vb};if(items[i].q>1){items[i].q--;items.splice(i+1,0,vv)}else items[i]=vv;return items},items=>vd(items)>=want);
+        const vv={...items[i],q:1,v:true,vr,vb,vt:Date.now()};if(items[i].q>1){items[i].q--;items.splice(i+1,0,vv)}else items[i]=vv;return items},items=>vd(items)>=want);
       toast(`Voided 1× ${it.n} · ${vr}`);ticketsChanged()});
     $("xBody").innerHTML=`<div class="gl-title"><span>Why?</span></div><div class="dchips">${VOID_REASONS.map(r=>`<button data-vr="${r}">${r}</button>`).join("")}</div>
       <p class="trial">It comes off the bill, the ${stOf(t)==="bar"?"bar":"kitchen"} sees it crossed out, and it's listed under Voids on the day report.</p>`;
@@ -4511,7 +4513,7 @@ function startVoid(tid,xi){
 
 async function delCore(list,why,closeAll){const by=waiter?waiter.name:"Manager";
   for(const t of list){const wasLive=t.status!=="served"&&!t.closed;
-    const items=t.items.map(x=>x.v?x:Object.assign({},x,{v:true,vr:"Deleted · "+why,vb:by}));
+    const items=t.items.map(x=>x.v?x:Object.assign({},x,{v:true,vr:"Deleted · "+why,vb:by,vt:Date.now()}));
     await patchTicket(t,Object.assign({items,status:"served"},closeAll?{closed:true}:{}));
     if(wasLive&&canThermal())printJob(stOf(t),"cancel","CANCELLED "+t.label,[{t:"*** CANCELLED ***",a:"c",b:1,s:2},{t:t.label+" · order "+(t.no||""),a:"c"},{rule:"-"},
       ...t.items.filter(x=>!x.v).map(x=>({t:x.q+" x "+(stOf(t)==="bar"?x.n:x.en||kitchenEn(x.n)),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}],"small")}}
@@ -4662,11 +4664,11 @@ function renderClosedRows(){const el=$("coRows");if(!el)return;
 // what happened, in time order (voids and discounts have no time of their own: they sit between the orders and the payment)
 function coEvents(C){const ev=[],B=C.B,payAt=C.R?Math.min(...C.R.pays.map(p=>p.at||C.at)):C.at,mid=payAt-1;
   C.list.forEach(t=>{const st=stOf(t)==="bar"?"bar":"kitchen",n=t.items.reduce((a,i)=>a+i.q,0);
-    ev.push({at:t.createdAt,ic:t.qr?"📱":st==="bar"?"🍷":"🍳",tx:`${t.qr?"QR order":"Order"}${t.no?" #"+t.no:""} sent to the ${st}`,sub:`${n} item${n===1?"":"s"}${t.byName?" · "+t.byName:""}`});
+    ev.push({at:t.createdAt,ic:t.qr?"📱":st==="bar"?"🍷":"🍳",tx:`${t.qr?"QR order":"Order"}${t.no?" #"+t.no:""} sent to the ${st}`,sub:`${n} item${n===1?"":"s"}${t.byName?" · "+t.byName:""}${t.dev?" · "+t.dev:""}`});
     if(t.rejected)ev.push({at:t.updatedAt||t.createdAt,ic:"🚫",tx:`QR order${t.no?" #"+t.no:""} rejected`,cls:"ev-x"});
     if(t.tSrv&&!t.rejected)ev.push({at:t.tSrv,ic:"✅",tx:`Order${t.no?" #"+t.no:""} marked ready by the ${st}`});
     t.items.filter(i=>i.v).forEach(i=>{const del=/^Deleted · /.test(i.vr||"");
-      ev.push({at:mid,nt:1,ic:del?"🗑":"✕",tx:`${del?"Deleted":"Voided"} ${i.q}× ${i.n} · ${money(i.q*i.p)}`,sub:(del?i.vr.slice(10):i.vr||"No reason")+(i.vb?" · by "+i.vb:""),cls:"ev-x"})})});
+      ev.push({at:i.vt||mid,nt:i.vt?0:1,ic:del?"🗑":"✕",tx:`${del?"Deleted":"Voided"} ${i.q}× ${i.n} · ${money(i.q*i.p)}`,sub:(del?i.vr.slice(10):i.vr||"No reason")+(i.vb?" · by "+i.vb:""),cls:"ev-x"})})});
   if(C.R){B.lines.filter(l=>l.d).forEach(l=>ev.push({at:mid,nt:1,ic:"🏷",tx:`Item discount: ${l.n} · ${idiscLabel(l.d)} · −${money(l.dAmt)}`,sub:l.d.by?"by "+l.d.by:"",cls:"ev-d"}));
     if(B.autoDisc)ev.push({at:mid,nt:1,ic:"🏷",tx:`${tkLabel(B)} · −${money(B.autoDisc)}`,sub:"Automatic · food only",cls:"ev-d"});
     if(B.disc)ev.push({at:mid,nt:1,ic:"🏷",tx:`Whole-bill discount: ${discLabel(B.disc)} · −${money(B.orderDiscAmt)}`,sub:[B.disc.note,B.disc.by?"by "+B.disc.by:""].filter(Boolean).join(" · "),cls:"ev-d"});
@@ -5667,6 +5669,11 @@ function openItemDisc(k){
 let view="floor";
 // ---- tablet modes: what this device is for (set once, manager PIN to change) ----
 let devMode="";try{devMode=localStorage.getItem("t57-devmode")||""}catch(e){}
+// which device sent an order (kept on the order, shown in the order history): job, kind of device, its own short code, and whether it was working through the till
+let devId="";try{devId=localStorage.getItem("t57-devid")||"";if(!devId){devId=Math.random().toString(36).slice(2,6).toUpperCase();localStorage.setItem("t57-devid",devId)}}catch(e){}
+function devLabel(){const ua=navigator.userAgent||"";
+  const kind=/iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?"iPad":/iPhone/.test(ua)?"iPhone":/Android/.test(ua)?"Android":/Electron/.test(ua)?"Till PC":/Windows/.test(ua)?"Windows":/Macintosh/.test(ua)?"Mac":"Device";
+  const m=MODES[devMode];return `${m?m.name:"Manager"} ${kind}${devId?" "+devId:""} · ${window.T57_HUB&&hubMode==="till"?"via till":"online"}`.slice(0,40)}
 const MODES={kitchen:{name:"Kitchen",icon:"🍝",views:["kitchen"],desc:"Kitchen orders screen only"},
   bar:{name:"Bar",icon:"🍸",views:["bar"],desc:"Bar orders, drinks orders & walk-up payments"},
   waiter:{name:"Waiter",icon:"🧑‍🍳",views:["floor","staff"],desc:"Floor, Takeaway, Bookings, Staff"},
@@ -6116,7 +6123,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261205214842";const APP_VER=77;   // both stamped by the publish script
+const APP_BUILD="20261205215147";const APP_VER=78;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
