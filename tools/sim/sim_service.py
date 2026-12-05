@@ -118,7 +118,7 @@ async def pay_guest(w, g, how):
 async def split_even(w, n, hows):
     await bill_tab(w); await w.locator('[data-f="split"]').tap(); await w.wait_for_timeout(400)
     for _ in range(n - 2): await w.locator('#xBody [data-sp="n+"]').tap(); await w.wait_for_timeout(100)
-    for h in hows: await w.locator(f'#xBody [data-sp="{"ec" if h=="card" else "eh"}"]').tap(); await w.wait_for_timeout(900)
+    for h in hows: await w.locator(f'#xBody [data-sp="{"ec" if h=="card" else "eh"}"]').tap(); await confirm(w)   # each share asks "£x by card?" (with tips) since v67
     await E(w, "typeof closeX==='function'&&closeX()")
 
 DRINKS = ["Peroni · Pint", "Peroni · Half", "Moretti · Bottle", "Coke · Pint", "Coke · Regular", "Diet Coke · Regular", "Lemonade · Pint", "House Red · 1/2 Ltr",

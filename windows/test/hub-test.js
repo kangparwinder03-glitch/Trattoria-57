@@ -94,6 +94,14 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   online = await mockCall("GET", "/__all");
   check("deletes go online too", !online["tickets/new1"]);
 
+  // an order deleted online (by a tablet not working through this computer) goes from here and the tablets too
+  await mockCall("POST", "/__del", { key: "tickets/qr1" });
+  for (let i = 0; i < 100 && hub.store.get("tickets", "qr1"); i++) await wait(250);
+  check("an order deleted online is taken off this computer", !hub.store.get("tickets", "qr1"));
+  await wait(300);
+  check("and the tablets hear it's gone", evs.join("").includes('"id":"qr1","data":null'));
+  check("nothing else was taken off", !!hub.store.get("tickets", "t1") && !!hub.store.get("tickets", "t3"));
+
   // the printers on this computer
   const pl = hub.printList("tickets", [["station", "kitchen"]], { unprinted: true, since: 1 });
   check("printers see what still needs printing", pl.some(([i]) => i === "t1") && !pl.some(([i]) => i === "t5"), pl.map(x => x[0]).join(","));
@@ -109,7 +117,7 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   await hub.stop();
   hub = new Hub({ dir, site: "http://127.0.0.1:9/", onLog: t => console.log("   hub: " + t) });
   check("hub starts again", await hub.start());
-  check("everything kept after a restart", !!hub.store.get("tickets", "qr1") && !hub.store.get("tickets", "new1") && hub.store.dirty.has("tickets/off1"));
+  check("everything kept after a restart", !!hub.store.get("tickets", "t1") && !hub.store.get("tickets", "qr1") && !hub.store.get("tickets", "new1") && hub.store.dirty.has("tickets/off1"));
   r = await call("POST", "/hub/api", { op: "get", coll: "tickets", id: "off1" }, tok);
   check("linked tablets stay linked", r.status === 200 && r.j && r.j.data.label === "while offline");
   hub.online.setCreds({ email: "test@t57.local", pass: "pw" });
