@@ -1,0 +1,297 @@
+</style>
+</head>
+<body>
+<div id="rotateMsg"><span>📱</span>Please turn the tablet upright<small>Trattoria 57 works in portrait only. Tip: switch on rotation lock in the tablet&#39;s quick settings.</small></div>
+<div id="bigFlash" class="bigflash" role="alert"><div class="bfl"><b>🍝 NEW ORDER</b><span>Tap anywhere to stop</span></div></div>
+<div id="trainBar" class="trainbar" hidden>🎓 TRAINING MODE<span class="trwhy"> — practice only, nothing here is real</span> · <button id="trainPrn"></button><button id="trainOff">Back to live</button></div>
+<div id="app">
+  <header>
+    <div class="brand"><h1>Trattoria <em>57</em></h1><span>Floor · Kitchen · Staff</span></div>
+    <nav class="vsw"><a href="#floor" id="vFloor" class="on">Floor</a><a href="#kitchen" id="vKitchen">Kitchen<span class="bdg" id="kBadge">0</span></a><a href="#bar" id="vBar">Bar<span class="bdg" id="bBadge">0</span></a><a id="pickBtn" class="vact" style="--ac:#3f5f86" role="button" tabindex="0">Takeaway</a><a id="bkBtn" class="vact" style="--ac:var(--wine)" role="button" tabindex="0">Bookings</a><a href="#staff" id="vStaff">Staff</a><a href="#report" id="vReport">Report</a></nav>
+    <div class="datenav">
+      <button id="prevDay" aria-label="Previous day">‹</button>
+      <label><span id="dateLabel">Today</span><input type="date" id="dateInput"></label>
+      <button id="nextDay" aria-label="Next day">›</button>
+    </div>
+    <div class="status local" id="status">This device</div>
+  </header>
+
+  <div id="stage">
+    <div id="floor">
+      <div class="zone bar" style="left:160px;top:18px;width:1808px;height:582px"></div>
+      <div class="zone din" style="left:160px;top:600px;width:1808px;height:648px"></div>
+      <div class="zone din" style="left:16px;top:1060px;width:304px;height:380px"></div>
+      <div class="zlabel" style="left:880px;top:380px">BAR</div>
+      <div class="zlabel" style="left:700px;top:880px">RISTORANTE</div>
+      <div id="walls" class="p3" style="position:absolute;inset:0;pointer-events:none"></div>
+      <div class="counter" id="counter" style="left:1560px;top:18px;width:408px;height:290px"></div>
+      <div class="counter" id="bar2" style="left:960px;top:40px;width:260px;height:250px"></div>
+      <div class="counter" id="till" style="left:1336px;top:18px;width:180px;height:280px"></div>
+      <div class="zlabel" style="left:1000px;top:178px;font-size:20px;letter-spacing:6px;color:#fff3dc;transform:translateZ(52px)">BAR 2</div>
+      <div class="zlabel" style="left:1366px;top:200px;font-size:20px;letter-spacing:6px;color:#fff3dc;transform:translateZ(52px)">TILL</div>
+      <div class="zlabel" id="bar1lbl" style="left:1780px;top:150px;font-size:20px;letter-spacing:6px;color:#fff3dc;transform:translateZ(52px)">BAR 1</div>
+      <div class="barrel" style="left:1880px;top:330px"><i style="transform:translateZ(46px)"></i></div>
+      <div class="mat" style="left:1880px;top:400px;width:80px;height:150px;font-size:0"></div>
+      <div class="door">FRONT DOOR</div>
+      <div class="ghost" id="ghost"></div>
+      <div id="tables" class="p3" style="position:absolute;inset:0"></div>
+      <div id="labels" class="p3" style="position:absolute;inset:0;pointer-events:none"></div>
+    </div>
+
+    <div class="alertbar" id="alertBar"></div><div class="stage-snd"><button class="sndbtn" data-snd>🔔 Sound on</button><button class="sndbtn vib" data-vib>📳 Buzz on</button> <button class="sndbtn ld" id="loudFloor"></button> <button class="sndbtn" id="listBtn" style="color:var(--ink)">📋 Open tables · <span id="listN">0</span></button> <button class="sndbtn" id="waiterBtn" style="color:var(--ink)">👤 Log in</button></div>
+    <div class="datebanner" id="dateBanner"></div>
+    <div class="areabar" id="areaBar"><div class="aseg"><button data-area="auto" title="Bar shows itself when someone sits there">Auto</button><button data-area="all">All</button><button data-area="bar">Bar</button><button data-area="din">Restaurant</button></div><button class="mbtn" id="modeBtn">▦ Tiles</button></div>
+    <div id="tilesView"></div>
+    <div class="hint" id="hint"><button id="hideHint" aria-label="Hide tips">×</button>
+      <b>Drag</b> a table onto another to join them.<br>
+      <b>Tap</b> a table to order, see the bill or book.<br>
+      Drag it away and it clicks back into its place.
+    </div>
+    <div class="ctrls">
+      <button id="viewBtn" class="on" title="3D / top view">3D</button>
+      <button id="zoomIn" title="Zoom in">+</button>
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="fitBtn" title="Fit to screen">⤢</button>
+      <button id="turnBtn" title="Turn the plan">⟲</button>
+      <button id="resetBtn" title="Reset layout" hidden>↺</button>
+      <button id="setBtn" title="Manager">⭐</button>
+    </div>
+  </div>
+
+  <section id="kitchen" class="station" data-st="kitchen">
+    <div class="kwrap">
+      <div class="khead">
+        <span class="sttitle">KITCHEN</span><button class="sndbtn" data-snd>🔔 Sound on</button><button class="sndbtn vib" data-vib>📳 Buzz on</button><button class="sndbtn ld" data-loud="kitchen"></button><button class="sndbtn" data-big="kitchen">🔠 Large text</button><button class="sndbtn ot" data-onetap="kitchen"></button><button class="sndbtn" data-stock="kitchen">⛔ Out of stock<span class="n-out"></span></button><div class="kseg"><button data-kf="todo" class="on">To do <span class="n-todo">0</span></button><button data-kf="served">Served <span class="n-served">0</span></button></div>
+      </div>
+      <div class="ksum"></div><div class="ksw">👉 Swipe an order sideways to clear it. Orders clear themselves after 10 minutes.</div>
+      <div class="klist"></div>
+    </div>
+  </section>
+
+  <section id="bar" class="station" data-st="bar">
+    <div class="kwrap">
+      <div class="khead">
+        <span class="sttitle">BAR</span><button class="sndbtn takeord" id="barTake">➕ Take drinks order</button><button class="sndbtn" id="barWho" style="color:var(--ink)">👤 Who's on the bar?</button><button class="sndbtn" data-snd>🔔 Sound on</button><button class="sndbtn vib" data-vib>📳 Buzz on</button><button class="sndbtn ld" data-loud="bar"></button><button class="sndbtn" data-big="bar">🔠 Large text</button><button class="sndbtn ot" data-onetap="bar"></button><button class="sndbtn" data-stock="bar">⛔ Out of stock<span class="n-out"></span></button><div class="kseg"><button data-kf="todo" class="on">To do <span class="n-todo">0</span></button><button data-kf="served">Served <span class="n-served">0</span></button></div>
+      </div>
+      <div class="ksum"></div><div class="ksw">👉 Swipe an order sideways to clear it. Orders clear themselves after 10 minutes.</div>
+      <div class="klist"></div>
+    </div>
+  </section>
+
+  <section id="guest">
+    <div class="gtop"><i>TRATTORIA</i><b>57</b><small>ITALIAN KITCHEN &amp; BAR</small><span class="gtab" id="gTab">Table</span></div>
+    <div id="gBody"></div>
+  </section>
+  <div class="gbar" id="gBar"></div>
+
+  <section id="report"><div class="rwrap" id="repBody"></div></section>
+
+  <section id="staff">
+    <div class="sbar"><h2>STAFF</h2><span class="clock" id="sClock"></span><button id="sHubBtn" class="hubbtn">⭐ Manager</button><span hidden><button id="sHours"></button><button id="sGuestsBtn"></button><button id="sMenuBtn"></button><button id="sManage"></button></span></div>
+    <div id="sGrid"></div>
+  </section>
+
+  <footer>
+    <div class="stat w"><b id="sBooked">0</b><span>Bookings</span></div>
+    <div class="stat"><b id="sGuests">0</b><span>Guests</span></div>
+    <div class="stat"><b id="sPending">0</b><span>To confirm</span></div>
+    <div class="stat g"><b id="sFree">80</b><span>Seats free</span></div>
+    <div class="stat st-t"><b id="sTables">20</b><span>Tables free</span></div>
+  </footer>
+</div>
+
+<div class="overlay" id="sheetOv">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sh-head">
+      <div><h2 id="shTitle">Table 1</h2><div class="sub" id="shSub"></div></div>
+      <button class="x" id="shClose" aria-label="Close">×</button>
+    </div>
+    <div class="sh-body">
+      <div id="shDay"></div><div id="shNote"></div><div id="shReg"></div>
+      <div class="row2">
+        <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
+        <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
+      </div>
+      <div class="row2">
+        <div class="fld"><label for="fNotes">Notes</label><input id="fNotes" placeholder="Birthday, allergies…" maxlength="200"></div>
+      </div>
+      <div class="row2">
+        <div class="fld" style="flex:1.4"><label for="fEmail">Customer email</label><input id="fEmail" type="email" inputmode="email" autocomplete="off" placeholder="For the booking email" maxlength="80"></div>
+        <div class="fld"><label>Status</label><div class="seg" id="fStatus"><button type="button" data-v="pending">Pending</button><button type="button" data-v="confirmed">Confirmed</button></div></div>
+      </div>
+      <div class="gl-title"><span>Guests</span><em id="shCount">0 / 4</em></div>
+      <p class="trial" id="shHint" style="margin:-4px 0 10px">Lead name is enough — add other names and phones if you have them.</p>
+      <div id="guestList"></div>
+    </div>
+    <div class="sh-foot">
+      <button class="btn dng" id="shClear">Cancel booking</button>
+      <button class="btn dng" id="shNoShow">🚫 No-show</button>
+      <button class="btn dng" id="shWalkOut">🚶 Walked out</button>
+      <button class="btn sec" id="shSplit">Split tables</button>
+      <button class="btn sec" id="shJoin">🔗 Join a table</button>
+      <button class="btn sec" id="shMail">✉ Emails</button>
+      <button class="btn sec" id="shOrder">🍽 Order</button>
+      <button class="btn sec" id="shWalk">🚶 Walk-in · seat now</button>
+      <button class="btn pri" id="shSave">Save booking</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="ordOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2 id="oTitle">Table 1</h2><div class="sub" id="oSub"></div></div><button class="x" id="oClose" aria-label="Close">×</button></div>
+    <div id="oStrip"></div>
+    <div class="otabs"><button data-t="menu" class="on">Menu</button><button data-t="sent">Orders &amp; bill</button><button data-t="booking">Booking details</button></div>
+    <div class="cats" id="oCats"></div>
+    <div class="obody" id="oBody"></div>
+    <div class="ofoot" id="oFoot"></div>
+  </div>
+</div>
+
+<div class="overlay" id="xOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2 id="xTitle"></h2><div class="sub" id="xSub"></div></div><button class="x" id="xClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="xBody"></div>
+    <div class="sh-foot" id="xFoot"></div>
+  </div>
+</div>
+
+<div class="overlay" id="padOv">
+  <div class="sheet" role="dialog" aria-modal="true" style="max-width:420px">
+    <div class="sh-head"><div><h2 id="padTitle">Enter PIN</h2><div class="sub" id="padSub"></div></div><button class="x" id="padClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="padBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="hrsOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Hours</h2><div class="sub">Tap a time to fix it</div></div><button class="x" id="hrsClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="hrsBody"></div>
+    <div class="sh-foot"><button class="btn sec" id="hrsCopy">Copy for payroll</button><button class="btn pri" id="hrsPdf">🖨 Print / PDF</button><button class="btn pri" id="hrsThermal">🧾 Thermal print</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="mgOv">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Manage staff</h2><div class="sub">Names, roles and PINs</div></div><button class="x" id="mgClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="mgBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="discOv">
+  <div class="sheet" role="dialog" aria-modal="true" style="max-width:460px">
+    <div class="sh-head"><div><h2>Discount</h2><div class="sub" id="discSub"></div></div><button class="x" id="discClose" aria-label="Close">×</button></div>
+    <div class="sh-body">
+      <div class="gl-title"><span>Quick</span></div>
+      <div class="dchips" id="discQuick"></div>
+      <div class="row2"><div class="fld"><label for="dType">Custom</label><select id="dType"><option value="pct">% off</option><option value="amt">£ off</option></select></div>
+        <div class="fld"><label for="dVal">Amount</label><input id="dVal" type="number" inputmode="decimal" min="0" step="0.5" placeholder="e.g. 10"></div></div>
+      <div class="row2"><div class="fld"><label for="dReason">Reason</label><select id="dReason"></select></div>
+        <div class="fld"><label for="dNote">Note (optional)</label><input id="dNote" maxlength="80" placeholder="e.g. Mario's cousin"></div></div>
+      <p class="trial" id="discPrev"></p>
+    </div>
+    <div class="sh-foot"><button class="btn dng" id="discNone">Remove discount</button><button class="btn pri" id="discApply">Apply</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="bkOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Bookings</h2><div class="sub" id="bkSub">Today and upcoming</div></div><button class="x" id="bkClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="bkBody"></div>
+    <div class="sh-foot"><button class="btn sec" id="bkRemind">🔔 Reminders</button><button class="btn pri" id="bkNew" style="max-width:none">+ New booking</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="nbOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>New booking</h2><div class="sub">Any day — today, next week or next month</div></div><button class="x" id="nbClose" aria-label="Close">×</button></div>
+    <div class="sh-body">
+      <div class="row2"><div class="fld"><label for="nbDate">Date</label><input id="nbDate" type="date"></div>
+        <div class="fld"><label for="nbTime">Time</label><select id="nbTime"></select></div>
+        <div class="fld"><label for="nbSize">Guests</label><select id="nbSize"></select></div></div>
+      <div class="row2"><div class="fld"><label for="nbName">Name</label><input id="nbName" maxlength="60" placeholder="Lead guest"></div>
+        <div class="fld"><label for="nbPhone">Phone</label><input id="nbPhone" type="tel" inputmode="tel" maxlength="30"></div></div>
+      <div id="nbReg"></div><div id="nbProf"></div>
+      <div class="row2"><div class="fld"><label for="nbEmail">Email (optional)</label><input id="nbEmail" type="email" inputmode="email" maxlength="80"></div>
+        <div class="fld"><label for="nbNotes">Notes</label><input id="nbNotes" maxlength="200" placeholder="Allergies, high chair…"></div></div>
+      <div class="row2"><div class="fld"><label for="nbBday">Birthday (optional)</label><input id="nbBday" maxlength="5" inputmode="numeric" placeholder="dd/mm"></div><div class="fld"></div></div>
+      <div class="gl-title"><span>Tables at that time</span><em id="nbFreeN"></em></div>
+      <div class="tpick" id="nbTables"></div>
+      <p class="trial" id="nbHint" style="margin-top:8px"></p>
+    </div>
+    <div class="sh-foot"><button class="btn sec" id="nbBack">‹ Bookings</button><button class="btn pri" id="nbSave">Save booking</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="listOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Open tables</h2><div class="sub" id="listSub"></div></div><button class="x" id="listClose" aria-label="Close">×</button></div>
+    <div class="sh-body olist" id="listBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="qrOv">
+  <div class="sheet tall" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Table QR codes</h2><div class="sub">Each code opens ordering for that table</div></div><button class="x" id="qrClose" aria-label="Close">×</button></div>
+    <div class="sh-body"><p class="note" style="font-size:13px">Test codes for now: they only open for people signed in to this app. Print the real ones after the app moves to its own website — the address changes then.</p><div class="lblbox"><b>🏷 Print table labels</b><span class="sub">On a label roll (e.g. the Katasymbol T50M Pro): QR + table name on each sticker</span>
+      <div class="lblrow"><label>Label size<select id="lblSize"><option value="50x30">50 × 30 mm</option><option value="40x30">40 × 30 mm</option><option value="50x40">50 × 40 mm</option><option value="50x50">50 × 50 mm</option><option value="40x40">40 × 40 mm</option><option value="30x20">30 × 20 mm</option></select></label>
+      <label>Gap<select id="lblGap"><option value="2">2 mm</option><option value="3">3 mm</option><option value="1.5">1.5 mm</option><option value="1">1 mm</option><option value="0">none</option></select></label>
+</div>
+      <div class="lblrow"><button class="btn sec" id="lblTest">Print 1 test label</button><button class="btn pri" id="lblAll">Print all tables</button></div></div><div class="qrgrid" id="qrGrid"></div></div>
+  </div>
+</div>
+
+<div class="overlay" id="gCartOv">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Your order</h2><div class="sub" id="gCartSub"></div></div><button class="x" id="gCartClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="gCartBody"></div>
+    <div class="sh-foot" id="gCartFoot"></div>
+  </div>
+</div>
+
+<div class="overlay" id="mailOv">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Booking emails</h2><div class="sub" id="mailSub"></div></div><button class="x" id="mailClose" aria-label="Close">×</button></div>
+    <div class="sh-body" id="mailBody"></div>
+    <div class="sh-foot"><button class="btn pri" id="mailDone">Done</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="setOv">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sh-head"><div><h2>Settings</h2><div class="sub">Booking emails · trial</div></div><button class="x" id="setClose" aria-label="Close">×</button></div>
+    <div class="sh-body">
+      <div class="fld" style="margin-bottom:12px"><label for="sOwner">Owner's email</label><input id="sOwner" type="email" inputmode="email" placeholder="owner@example.com" maxlength="80"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sReview">Google review link (QR printed on receipts)</label><input id="sReview" maxlength="300" placeholder="https://g.page/r/…/review" autocomplete="off"></div>
+      <button type="button" class="btn sec" id="sDevMode" style="max-width:none;width:100%;margin-bottom:12px">📱 This tablet is for: <b id="sDevModeLbl"></b> — change</button>
+      <div class="hhbox"><label class="hhon"><input type="checkbox" id="hhOn"> 🍹 <b>Happy hour</b> — drink prices drop automatically</label>
+        <div class="row3"><div class="fld"><label for="hhFrom">From</label><input id="hhFrom" type="time"></div><div class="fld"><label for="hhTo">To</label><input id="hhTo" type="time"></div><div class="fld"><label for="hhPct">% off</label><input id="hhPct" type="number" min="1" max="90" inputmode="numeric"></div></div>
+        <div class="hhchips" id="hhDays"></div><div class="hhchips" id="hhCats"></div></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sTa">TripAdvisor link (QR printed on receipts)</label><input id="sTa" maxlength="300" placeholder="https://www.tripadvisor.co.uk/…" autocomplete="off"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sRcp">Receipts &amp; bills from THIS device print on</label><select id="sRcp"><option value="till">🧾 Till printer</option><option value="bar">🍸 Bar printer</option><option value="kitchen">🍝 Kitchen printer</option></select></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sTk">Automatic takeaway discount % (food only, not sides, sauces or deals · 0 = off)</label><input id="sTk" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
+      <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sTurn">How long each booking keeps its table (for 2 bookings on one table, e.g. 17:00 then 19:00)</label><select id="sTurn"><option value="60">1 hour</option><option value="90">1h30</option><option value="120">2 hours</option><option value="150">2h30</option><option value="180">3 hours</option></select></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sPreAt">Party pre-orders print in the kitchen at (on the day, or the day before if the booking says so)</label><select id="sPreAt"></select></div>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="sAuto" style="width:20px;height:20px"> Show the emails after every booking is saved</label>
+      <p class="trial">Nothing is connected yet, so emails are written for you and you send them from your own mail app. Customers confirm by replying YES; then set the booking to Confirmed.</p>
+    </div>
+    <div class="sh-foot"><button class="btn sec" id="setQr" hidden>📱 Table QR codes</button><button class="btn pri" id="setSave">Save settings</button></div>
+  </div>
+</div>
+
+<div class="overlay confirm" id="confOv">
+  <div class="sheet">
+    <div class="sh-head"><div><h2 id="confTitle">Are you sure?</h2><div class="sub" id="confText"></div></div></div>
+    <div id="confTip"></div>
+    <div class="sh-foot"><button class="btn sec" id="confNo">Cancel</button><button class="btn pri" id="confYes">Yes</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";

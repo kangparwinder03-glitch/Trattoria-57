@@ -1,0 +1,59 @@
+# The order the app is put back together in. One part per line: file | the line that part starts with.
+# Don't reorder or rename here without also renaming the file. build.py reads this.
+
+page/1-top.html | <!DOCTYPE html>
+styles/01-base-header-floor-tables.css | :root{
+styles/02-pop-ups-and-order-screen.css | /* Sheet */
+styles/03-guest-qr-page.css | /* ---- guest (QR) page ---- */
+styles/04-service-extras-and-alerts.css | /* ---- service-flow extras ---- */
+styles/05-tablet-and-phone-layouts.css | /* ===== Galaxy Tab A11 (1340x800, ~1000x600 in the browser): compact 
+styles/06-deals-and-app-feel.css | /* deals & offers */
+page/2-screens-and-pop-ups.html | </style>
+code/01-start-and-floor-plan-layout.js | // ---------- constants ----------
+code/02-saved-data-cleanup.js | // ---------- state ----------
+code/03-floor-plan-screen.js | // ---------- geometry ----------
+code/04-table-sheet-and-table-turns.js | // ---------- sheet ----------
+code/05-emails-happy-hour-settings.js | // ---------- emails (trial: compose only, sent from the user's own ma
+code/06-menu-items-and-prices.js | // Drinks — from the Trattoria 57 drinks list. These categories go to 
+code/07-menu-english-names-half-pizzas.js | // ---------- orders & kitchen ----------
+code/08-menu-edits-and-typing-help.js | // ---- menu edits (manager): price changes, new items, removed items 
+code/09-christmas-deals-menu-loading.js | // ---- Christmas Day 2026 (Fri 25 Dec, sittings 12:30 & 15:30, £20 de
+code/10-order-records-allergies-drink-chips.js | let waiter=null;try{const w=JSON.parse(localStorage.getItem("t57-waite
+code/11-pizza-extras-item-options.js | // ---- pizza extras: priced Extra meat / veg / fish on every pizza, e
+code/12-bill-totals-and-order-tickets.js | const PREP_CHIPS=["No onion","No chilli","Extra hot","Well done","Medi
+code/13-printer-lights-offline-sync-safety.js | // ---- printer lights: each printer tablet reports in every ~15s; gre
+code/14-alerts-sounds-big-text.js | // ---- floor alerts: flash + chime when kitchen moves an order ----
+code/15-screen-refresh.js | // ---- background redraws never happen under a finger ----
+code/16-order-screen.js | // ---- order sheet ----
+code/17-discounts.js | // ---- discounts ----
+code/18-order-screen-taps-and-pay-buttons.js | $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now
+code/19-kitchen-and-bar-screens.js | // ---- kitchen board ----
+code/20-staff-clock-in-and-hours.js | // ---------- staff clocking ----------
+code/21-pdf-writer.js | // ---------- tiny PDF writer (A4, standard fonts, no libraries) -----
+code/22-reports-day-week-month.js | // ---------- end-of-day report ----------
+code/23-qr-guest-ordering.js | // ---------- QR table ordering (guest page) ----------
+code/24-open-tables-list.js | // ---- open tables list ----
+code/25-bookings-list-and-new-booking.js | // ---- pre-booking: bookings list + new booking for any date ----
+code/26-qr-codes-and-table-labels.js | // ---- QR code sheet ----
+code/27-waiter-login-out-of-stock-voids.js | // ---- waiter login ----
+code/28-all-orders.js | // ---- Report → All orders: every order that day, open any, delete (m
+code/29-closed-orders.js | // ---- ⭐ Manager → 🔒 Closed orders: every finished bill, any day, rea
+code/30-menu-editor-and-deals-editor.js | // ---- menu editor (Staff → 🍽 Menu, manager PIN) ----
+code/31-service-tools-undo-courses-pickup-times-move.js | // ---- undo a just-sent order for 10 seconds (wrong table, wrong item
+code/32-guest-profiles-and-bar-orders.js | // ---- guest profiles: one per phone number (visits, spend, favourite
+code/33-name-tabs.js | // ---- name tabs: one table, separate bills (e.g. shared food, everyo
+code/34-split-bill-and-payments.js | // ---- split bill & part payments ----
+code/35-regulars-and-booking-reminders.js | // ---- regulars (recognised by phone or email across all saved days) 
+code/36-printing-jobs.js | // ---------- thermal printing (website version): jobs picked up by th
+code/37-pre-orders.js | // ---- party pre-orders: the order screen, the PRE-ORDER kitchen tick
+code/38-ticket-bill-and-report-printouts.js | // every time a takeaway order is sent, one receipt (the whole takeawa
+code/39-per-item-discounts.js | // ---- per-item discounts (tap an item on the bill) ----
+code/40-tablet-modes-and-manager-hub.js | // ---- views (#floor / #kitchen / #staff / #report) ----
+code/41-kitchen-alexa-and-screen-switching.js | // ---- Kitchen Alexa (Voice Monkey): the tablet/phone that sends the 
+code/42-tips.js | // ---- tips: every payment (whole bill, split, each person, part cash
+code/43-controls-dates-saving-syncing.js | // ---------- controls ----------
+code/44-start-up-and-online-database.js | // ---------- boot ----------
+code/45-till-computer-hub-and-training-mode.js | // ---------- the till computer (Windows app) as the restaurant hub --
+code/46-auto-update-and-pop-ups.js | // ---------- auto-update (website only): checks for a newer published
+code/47-sign-in-and-till-finder.js | // ---------- lockdown: tablets sign in once; customers' phones (QR me
+page/3-end.html | </script>
