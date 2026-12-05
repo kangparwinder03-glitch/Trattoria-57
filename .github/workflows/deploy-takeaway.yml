@@ -4,7 +4,7 @@ name: Deploy website takeaway service
 on:
   push:
     branches: [main]
-    paths: ["supabase/functions/t57-takeway/**"]
+    paths: ["supabase/functions/t57-takeway/**", ".github/workflows/deploy-takeaway.yml"]
   workflow_dispatch:
 jobs:
   deploy:
@@ -14,7 +14,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.20.5
-      - name: Deploy (JWT check off: customers and Stripe don't sign in)
+      - name: "Deploy (JWT check off, because customers and Stripe do not sign in)"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy t57-takeway --project-ref uzrkewizkqdnqpovwune --no-verify-jwt
