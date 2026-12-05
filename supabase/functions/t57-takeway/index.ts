@@ -24,7 +24,21 @@
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const env = (k: string) => Deno.env.get(k) ?? "";
+// Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
+// and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
+const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/ };
+const env = (k: string): string => {
+  const exact = Deno.env.get(k);
+  if (exact) return exact.trim();
+  let all: Record<string, string> = {};
+  try { all = Deno.env.toObject(); } catch { return ""; }
+  const n = norm(k), loose = Object.keys(all).find((x) => norm(x) === n && all[x]);
+  if (loose) return all[loose].trim();
+  const re = PREFIX[k];
+  if (re) { const v = Object.values(all).find((x) => re.test(String(x).trim())); if (v) return v.trim(); }
+  return "";
+};
 const sb = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 const SITE = (env("SITE_URL") || "https://kangparwinder03-glitch.github.io/T57wedsite/").replace(/\/?$/, "/");
 const TZ = "Europe/London";
