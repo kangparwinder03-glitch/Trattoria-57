@@ -1,0 +1,27 @@
+name: Deploy website table bookings
+# Puts supabase/web-bookings.sql live on Supabase whenever it changes on main, so nobody has to paste SQL by hand.
+# Uses the same repository secret as the takeaway service: SUPABASE_ACCESS_TOKEN.
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/web-bookings.sql", ".github/workflows/deploy-web-bookings.yml"]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run web-bookings.sql on Supabase
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          jq -Rs '{query: .}' supabase/web-bookings.sql > body.json
+          code=$(curl -s -o out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/uzrkewizkqdnqpovwune/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @body.json)
+          echo "HTTP $code"; cat out.json; echo
+          test "$code" -ge 200 -a "$code" -lt 300
+      - name: Check the website can reach it (an empty booking must be refused, nothing is saved)
+        run: |
+          K=sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM
+          r=$(curl -s -X POST https://uzrkewizkqdnqpovwune.supabase.co/rest/v1/rpc/t57_web_book -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"r":null}')
+          echo "answer: $r"; test "$r" = "false"
