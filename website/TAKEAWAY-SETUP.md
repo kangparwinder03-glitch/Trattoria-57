@@ -24,7 +24,7 @@ each of these exactly like the till, including the takeaway discount.
 
 - Card orders are paid before anything is cooked. Card orders are capped (£100 by default).
 - Cash orders need the code texted to a UK mobile, so the number is real.
-- Collection times only during opening hours, today only, at least 30 minutes ahead, and at most 4 orders per 15-minute time.
+- Online orders open at 12 noon each day we're open. Collection times only during opening hours, today only, at least 30 minutes ahead, and at most 4 orders per 15-minute time.
 - A hidden form field and a minimum filling time catch simple bots. Optional: a Cloudflare Turnstile tick box.
 - At most 10 order attempts an hour from one device, 8 a day per phone number, 120 an hour in total.
 - All of these (except the limits per device and phone) can be changed in ⭐ Manager → 🌐 Website takeaway orders,

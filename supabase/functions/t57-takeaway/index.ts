@@ -100,6 +100,7 @@ async function loadCfg() {
     cash: c.cash !== false,                                                // cash on collection allowed (needs the text-code service)
     card: c.card !== false,
     tko: tk,
+    from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "12:00",    // online orders open at this time of day (owner, 5 Dec: from 12 noon)
   };
 }
 async function loadMenu() {
@@ -187,6 +188,8 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
 }
 
 // ---------- today's collection times ----------
+const t12 = (t: string) => { if (t === "12:00") return "12 noon"; let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + pad(m) : "") + ap; };
+const sl0 = (cfg: { first: number }, now = Date.now()) => { const h = HOURS[ukParts(now).dow]; if (!h) return "16:00"; const t = tMin(h[0]) + cfg.first; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
 async function slotsFor(cfg: Awaited<ReturnType<typeof loadCfg>>, now = Date.now()) {
   const q = ukParts(now), h = HOURS[q.dow];
   if (!h) return { slots: [] as { t: string; full: boolean }[], why: "closed" };
@@ -196,6 +199,7 @@ async function slotsFor(cfg: Awaited<ReturnType<typeof loadCfg>>, now = Date.now
   const times: string[] = [];
   for (; t <= close; t += STEP) times.push(pad(Math.floor(t / 60)) + ":" + pad(t % 60));
   if (!times.length) return { slots: [], why: q.h * 60 + q.mi > close ? "late" : "closed" };
+  if (q.h * 60 + q.mi < tMin(cfg.from)) return { slots: [], why: "early" };
   // how many orders already want each time
   const { data } = await sb.from("t57_docs").select("data").eq("coll", "weborders").filter("data->>date", "eq", ymd(ukParts(now))).filter("data->>status", "eq", "placed");
   const used: Record<string, number> = {};
@@ -357,6 +361,7 @@ async function menu() {
   else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now. Please call us to order.";
   else if (!card && !cash) why = "Online ordering opens soon. Please call us to order.";
   else if (sl.why === "closed") why = "We're closed today. You can see the menu and order on a day we're open.";
+  else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
   return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
@@ -382,6 +387,7 @@ async function order(b: Doc, ip: string) {
   const sl = await slotsFor(cfg);
   const pat = s(b.pat, 5);
   const slot = sl.slots.find((x) => x.t === pat);
+  if (sl.why === "early") return fail(`Online orders open at ${t12(cfg.from)}. Please come back then.`);
   if (!slot) return fail("Please pick a collection time.");
   if (slot.full) return fail(`${pat} is now full. Please pick another time.`);
 
