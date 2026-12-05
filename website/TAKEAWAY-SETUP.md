@@ -10,7 +10,7 @@ kitchen and bar tickets, the collection time, the automatic takeaway discount, a
 | Piece | Where | What it does |
 |---|---|---|
 | Order page | `website/takeaway.html` (copy it into the T57wedsite repository) | Menu, basket, collection time, payment |
-| Order service | `supabase/functions/t57-takeaway/index.ts` | Prices the order itself, talks to Stripe and Twilio, puts paid orders on the till |
+| Order service | `supabase/functions/t57-takeway/index.ts` | Prices the order itself, talks to Stripe and Twilio, puts paid orders on the till |
 | Restaurant app (v75) | `docs/index.html` | Publishes the menu for the website, shows website orders, ⭐ Manager → 🌐 Website takeaway orders, guest history |
 
 The website's menu comes from the app: price changes, new dishes and hidden dishes show online as soon as a tablet opens
@@ -24,7 +24,7 @@ each of these exactly like the till, including the takeaway discount.
 
 - Card orders are paid before anything is cooked. Card orders are capped (£100 by default).
 - Cash orders need the code texted to a UK mobile, so the number is real.
-- Collection times only during opening hours, today only, at least 30 minutes ahead, and at most 4 orders per 15-minute time.
+- Online orders open at 12 noon each day we're open. Collection times only during opening hours, today only, at least 30 minutes ahead, and at most 4 orders per 15-minute time.
 - A hidden form field and a minimum filling time catch simple bots. Optional: a Cloudflare Turnstile tick box.
 - At most 10 order attempts an hour from one device, 8 a day per phone number, 120 an hour in total.
 - All of these (except the limits per device and phone) can be changed in ⭐ Manager → 🌐 Website takeaway orders,
@@ -37,8 +37,8 @@ each of these exactly like the till, including the takeaway discount.
 2. **Twilio** (twilio.com) for the cash text codes: make an account, then Verify → Services → Create, and copy the
    **Service SID** (`VA…`), plus the **Account SID** and **Auth token** from the console home page.
 3. **Supabase** → your project → Edge Functions → Deploy a new function → via Editor. Name it `t57-takeway` (the live one is spelled like this; the website calls this name), paste
-   `supabase/functions/t57-takeaway/index.ts`, and **turn off "Verify JWT"**. Deploy.
-   (With the Supabase CLI: `supabase functions deploy t57-takeaway --no-verify-jwt`.)
+   `supabase/functions/t57-takeway/index.ts`, and **turn off "Verify JWT"**. Deploy.
+   (With the Supabase CLI: `supabase functions deploy t57-takeway --no-verify-jwt`.)
 4. Supabase → Edge Functions → Secrets: add `STRIPE_SECRET_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SID`.
 5. **Stripe webhook**: Developers → Webhooks → Add endpoint →
    `https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway`, events `checkout.session.completed`,
