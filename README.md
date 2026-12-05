@@ -2,7 +2,8 @@
 
 | Folder | What it is |
 |---|---|
-| `docs/index.html` | The whole restaurant app (floor plan, bookings, ordering, kitchen, bar, staff, reports). One file — edit it and re-publish. |
+| `docs/index.html` | The whole restaurant app (floor plan, bookings, ordering, kitchen, bar, staff, reports). It runs as this one file, built from the sections in `app/`. |
+| `app/` | The restaurant app cut into named sections (ordering, kitchen, printing, bookings, payments…). Edit a section, then run `python3 app/build.py`. **`app/MAP.md` says which section holds what.** |
 | `print-test/` | Android test app for the Bluetooth thermal printer. GitHub builds it automatically (Actions tab). |
 | `windows/` | **Trattoria 57 for Windows**: one installable app with the restaurant app, printing (network, USB, Bluetooth) and nightly backups. See `windows/README.md`. |
 | `.github/workflows/` | The automatic builds for the Android and Windows apps. |
