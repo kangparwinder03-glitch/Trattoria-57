@@ -108,6 +108,7 @@ begin
     if ids is null or not (ids <@ dining) then continue; end if;      -- a group with a bar table in it stays for staff
     lead := ids[1];
     s := (select sum(seats[x]) from unnest(ids) as x);
+    if 16 = any(ids) and 17 = any(ids) then s := s + 2; end if;   -- tables 6 + 7 pushed together seat 10, not 8
     if s < n or s > best_seats or (s = best_seats and lead > best_lead and best_lead > 0) then continue; end if;
     -- open order on it today: taken for one sitting from now
     if ids && busy and tm < now_m + turn then continue; end if;
