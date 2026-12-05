@@ -1,0 +1,165 @@
+-- Trattoria 57: TABLE BOOKINGS FROM THE PUBLIC WEBSITE (trattoria57.co.uk).   Safe to run more than once.
+-- GitHub runs this on Supabase by itself whenever it changes on main (.github/workflows/deploy-web-bookings.yml),
+-- so nobody has to paste it. It can still be pasted into Supabase → SQL Editor → New query → Run by hand.
+--
+-- When a customer books on the website, this looks at the till's floor plan for that day and puts the booking
+-- on the smallest free DINING ROOM table (or joined table) that fits, as "Pending", with "Website" in the notes.
+-- A table can hold several bookings in a day, like on the tablets (v68): it counts as free at the asked time when
+-- every other booking on it is at least one sitting away (Settings → sitting length, 2 hours unless changed).
+-- On a table that already has a booking, the website one goes in as a later booking ("Next 19:00" on the floor plan)
+-- and moves up by itself when the table frees, exactly as when staff add a later booking.
+-- Today, a table with an open order counts as taken for one sitting from now. Bar tables are kept for walk-ins.
+-- If nothing fits, the website asks the customer to pick another time or call. It can never overbook.
+--
+-- The website can't read anything or change anything else. It only gets back true (booked), null (full) or false (refused).
+
+drop function if exists public.t57_web_book(jsonb);
+
+create or replace function public.t57_web_book(r jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  d date; t text; tm int; n int; nm text; ph text; em text; nt text; digits text;
+  today date := (now() at time zone 'Europe/London')::date;
+  now_m int := extract(hour from now() at time zone 'Europe/London')::int * 60 + extract(minute from now() at time zone 'Europe/London')::int;
+  turn int; plan jsonb; bk jsonb; lt jsonb; grp jsonb; k text; v jsonb;
+  dining int[] := array[10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25];   -- 1A,1B,2,3..9,10A,10B,11A,11B,12,13
+  seats int[]  := array[2,2,2,4,2,2,2,4,4, 2,2,2,4,4,4,4,4,4,4, 4,2,4,2,4,4];  -- seats of tables 1..25 (as on the tablets)
+  names text[] := array['B1','B2','B3','B4','B5','B6','B7','B8','B9','1A','1B','2','3','4','5','6','7','8','9','10A','10B','11A','11B','12','13'];
+  ulist jsonb; u jsonb; ids int[]; used int[] := '{}'; i int; s int; lead int;
+  busy int[] := '{}';                       -- tables with an open order today
+  best_lead int := 0; best_seats int := 999; best_name text; best_ids int[];
+  booking jsonb; qid text; key text;
+begin
+  if r is null or jsonb_typeof(r) <> 'object' or length(r::text) > 2000 then return false; end if;
+  begin d := (r ->> 'date')::date; exception when others then return false; end;
+  t  := coalesce(r ->> 'time', '');
+  n  := case when (r ->> 'size') ~ '^\d{1,2}$' then (r ->> 'size')::int else 0 end;
+  nm := left(btrim(coalesce(r ->> 'name', '')), 60);
+  ph := left(btrim(coalesce(r ->> 'phone', '')), 30);
+  em := left(btrim(coalesce(r ->> 'email', '')), 80);
+  nt := left(btrim(coalesce(r ->> 'notes', '')), 180);
+  digits := regexp_replace(ph, '\D', '', 'g');
+
+  -- sensible bookings only
+  if d is null or d < today or d > today + 120 then return false; end if;
+  if t !~ '^([01]\d|2[0-3]):[0-5]\d$' then return false; end if;
+  tm := substr(t, 1, 2)::int * 60 + substr(t, 4, 2)::int;
+  if d = today and tm < now_m then return false; end if;
+  if n < 1 or n > 20 or nm = '' or length(digits) < 10 then return false; end if;
+  if em <> '' and em !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then return false; end if;
+
+  -- the same booking sent twice (double tap, or the page re-sent it): it's already on a table
+  if exists (select 1 from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and data ->> 'date' = d::text
+             and data ->> 'time' = t and data ->> 'status' = 'placed' and updated_at > now() - interval '1 day') then return true; end if;
+
+  -- stop floods: at most 3 bookings a day from one phone number, and 30 an hour in total
+  if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return false; end if;
+  if (select count(*) from t57_docs where coll = 'webbook' and updated_at > now() - interval '1 hour') >= 30 then return false; end if;
+
+  -- one sitting, as set on the tablets (Settings), 2 hours unless changed
+  select case when (data ->> 'turn') in ('60','90','120','150','180') then (data ->> 'turn')::int else 120 end
+    into turn from t57_docs where coll = 'settings' and id = 'main';
+  turn := coalesce(turn, 120);
+
+  -- that day's floor plan, locked so two website bookings can't take the same table at once
+  insert into t57_docs (coll, id, data, updated_at) values ('plan23', d::text, '{}'::jsonb, now()) on conflict do nothing;
+  select data into plan from t57_docs where coll = 'plan23' and id = d::text for update;
+
+  -- the bookings as the tablets see them: "bookings" plus later "b:<table>" changes (null = removed),
+  -- and the later bookings "q:<id>" (each knows its table)
+  bk := case when jsonb_typeof(plan -> 'bookings') = 'object' then plan -> 'bookings' else '{}'::jsonb end;
+  lt := '{}'::jsonb;
+  for k, v in select * from jsonb_each(plan) loop
+    if k like 'b:%' then
+      if jsonb_typeof(v) = 'object' then bk := bk || jsonb_build_object(substr(k, 3), v); else bk := bk - substr(k, 3); end if;
+    elsif k like 'q:%' then
+      if jsonb_typeof(v) = 'object' then lt := lt || jsonb_build_object(substr(k, 3), v); else lt := lt - substr(k, 3); end if;
+    end if;
+  end loop;
+
+  -- today: tables with an open order count as taken for one sitting from now
+  if d = today then
+    select coalesce(array_agg(distinct x::int), '{}') into busy
+      from t57_docs, jsonb_array_elements_text(case when jsonb_typeof(data -> 'tables') = 'array' then data -> 'tables' else '[]'::jsonb end) as x
+     where coll = 'tickets' and data ->> 'date' = d::text and coalesce(data ->> 'closed', 'false') not in ('true')
+       and x ~ '^\d{1,2}$';
+  end if;
+
+  -- joined tables that day (1A+1B, 10A+10B and 11A+11B are joined unless staff split them)
+  grp := case when jsonb_typeof(plan -> 'groups') = 'array' then plan -> 'groups' else '[[10,11],[20,21],[22,23]]'::jsonb end;
+
+  -- every unit: each joined group, then every dining table not in a group
+  ulist := '[]'::jsonb;
+  for u in select * from jsonb_array_elements(grp) loop
+    if jsonb_typeof(u) <> 'array' then continue; end if;
+    select array_agg(distinct x::int order by x::int) into ids from jsonb_array_elements_text(u) as x
+     where x ~ '^\d{1,2}$' and x::int between 1 and 25 and not (x::int = any(used));
+    if ids is null or array_length(ids, 1) < 2 then continue; end if;
+    used := used || ids;
+    ulist := ulist || jsonb_build_array(to_jsonb(ids));
+  end loop;
+  foreach i in array dining loop
+    if not (i = any(used)) then ulist := ulist || jsonb_build_array(jsonb_build_array(i)); end if;
+  end loop;
+
+  -- the smallest free unit that fits (ties: the lowest table number)
+  for u in select * from jsonb_array_elements(ulist) loop
+    select array_agg(x::int order by x::int) into ids from jsonb_array_elements_text(u) as x;
+    if ids is null or not (ids <@ dining) then continue; end if;      -- a group with a bar table in it stays for staff
+    lead := ids[1];
+    s := (select sum(seats[x]) from unnest(ids) as x);
+    if s < n or s > best_seats or (s = best_seats and lead > best_lead and best_lead > 0) then continue; end if;
+    -- open order on it today: taken for one sitting from now
+    if ids && busy and tm < now_m + turn then continue; end if;
+    -- any booking on it (on the table now, or later on) less than one sitting away
+    if exists (
+      select 1 from (
+        select b from jsonb_each(bk) as e(kk, b) where kk ~ '^\d{1,2}$' and kk::int = any(ids) and jsonb_typeof(b) = 'object'
+        union all
+        select b from jsonb_each(lt) as e(kk, b) where jsonb_typeof(b) = 'object' and (b ->> 'table') ~ '^\d{1,2}$' and (b ->> 'table')::int = any(ids)
+      ) z
+      where coalesce(b ->> 'status', '') not in ('cancelled', 'noshow')
+        and (coalesce(b ->> 'walkin', 'false') = 'true'                 -- a walk-in sat there today (no reliable time): treat as one sitting from now
+               and (d <> today or tm < now_m + turn)
+             or (b ->> 'time') !~ '^\d\d:\d\d$'                          -- a booking with no time blocks the whole day
+             or abs(substr(b ->> 'time', 1, 2)::int * 60 + substr(b ->> 'time', 4, 2)::int - tm) < turn)
+    ) then continue; end if;
+    best_seats := s; best_lead := lead; best_ids := ids;
+  end loop;
+
+  if best_lead > 0 then
+    best_name := 'Table ' || replace(replace(replace(
+      (select string_agg(names[x], '+' order by x) from unnest(best_ids) as x), '1A+1B', '1'), '10A+10B', '10'), '11A+11B', '11');
+  end if;
+
+  -- keep a record (also used for the flood limits and the double-tap check above)
+  insert into t57_docs (coll, id, data, updated_at) values ('webbook',
+    to_char(now() at time zone 'Europe/London', 'YYYYMMDD-HH24MISS') || '-' || substr(md5(random()::text), 1, 6),
+    jsonb_build_object('date', d::text, 'time', t, 'size', n, 'name', nm, 'phone', ph, 'digits', digits,
+                       'email', em, 'notes', nt, 'status', case when best_lead > 0 then 'placed' else 'full' end, 'auto', true,
+                       'table', coalesce(best_name, ''), 'at', (extract(epoch from now()) * 1000)::bigint),
+    now());
+
+  if best_lead = 0 then return null; end if;
+
+  -- put it on the table, the same way a tablet saves a booking
+  booking := jsonb_build_object('time', t, 'notes', left('Website' || case when nt <> '' then ': ' || nt else '' end, 200),
+    'guests', jsonb_build_array(jsonb_build_object('name', nm, 'phone', ph)), 'email', em, 'size', n, 'walkin', false,
+    'status', 'pending', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0);
+  if bk ? best_lead::text and jsonb_typeof(bk -> best_lead::text) = 'object' then
+    -- the table already has a booking today: this one goes in line after it ("Next 19:00"); the tablets move it up when the table frees
+    qid := 'w' || to_hex((extract(epoch from now()) * 1000)::bigint) || substr(md5(random()::text), 1, 4);
+    key := 'q:' || qid;
+    booking := booking || jsonb_build_object('table', best_lead, 'id', qid);
+  else
+    key := 'b:' || best_lead;
+  end if;
+  update t57_docs set data = data || jsonb_build_object(key, booking, 'updatedAt', (extract(epoch from now()) * 1000)::bigint),
+    updated_at = now() where coll = 'plan23' and id = d::text;
+  return true;
+end $$;
+
+revoke all on function public.t57_web_book(jsonb) from public;
+grant execute on function public.t57_web_book(jsonb) to anon, authenticated;
+
+select 'Website bookings ready ✓' as result;
