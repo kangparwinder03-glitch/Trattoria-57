@@ -11,7 +11,7 @@ kitchen and bar tickets, the collection time, the automatic takeaway discount, a
 |---|---|---|
 | Order page | `website/takeaway.html` (copy it into the T57wedsite repository) | Menu, basket, collection time, payment |
 | Order service | `supabase/functions/t57-takeaway/index.ts` | Prices the order itself, talks to Stripe and Twilio, puts paid orders on the till |
-| Restaurant app (v70) | `docs/index.html` | Publishes the menu for the website, shows website orders, ⭐ Manager → 🌐 Website takeaway orders, guest history |
+| Restaurant app (v75) | `docs/index.html` | Publishes the menu for the website, shows website orders, ⭐ Manager → 🌐 Website takeaway orders, guest history |
 
 The website's menu comes from the app: price changes, new dishes and hidden dishes show online as soon as a tablet opens
 the app. Dishes marked out of stock show "Sold out". No drinks are sold online.
@@ -44,7 +44,7 @@ each of these exactly like the till, including the takeaway discount.
    `https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeaway`, events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.expired`. Copy its signing secret (`whsec_…`) into
    Supabase secrets as `STRIPE_WEBHOOK_SECRET`.
-6. Open the restaurant app once on any tablet (version 70 or later) so the menu is published.
+6. Open the restaurant app once on any tablet (version 75 or later) so the menu is published.
 7. Test with Stripe's test card 4242 4242 4242 4242, any future date, any CVC. When happy, swap the Stripe keys for the
    live ones (`sk_live_…` and the live webhook's secret).
 

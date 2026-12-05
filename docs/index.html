@@ -581,7 +581,9 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 @keyframes tReady{50%{box-shadow:0 0 0 4px rgba(122,150,63,.35)}}@keyframes tQr{50%{box-shadow:0 0 0 4px rgba(63,95,134,.35)}}@keyframes tCall{50%{box-shadow:0 0 0 4px rgba(122,79,138,.35)}}
 .ostrip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 18px 0;padding:10px 12px;border-radius:12px;background:#fdf3d6;border:1px solid #f0dca0;font-size:14px}
 .ostrip b{flex:1;min-width:150px}
-.ostrip.nxt{background:#f6e9ec;border-color:#e3c3cb}.ostrip button.wf{background:#fff;color:var(--wine);border:1px solid #e3c3cb}
+.ostrip.nxt{background:#f6e9ec;border-color:#e3c3cb}
+.ostrip.pre{background:#e7efe0;border-color:#b9cfa8}.ostrip.pre button{background:#fff;color:#3d5a2a;border:1px solid #b9cfa8}.ostrip.pre button.on{background:#3d5a2a;color:#fff}.ostrip.pre button.go{background:var(--wine);color:#fff;border-color:var(--wine)}.ostrip.pre small{flex-basis:100%;color:#4c5b40}
+.tile .nxt.pre{background:#e7efe0;color:#3d5a2a}.ostrip button.wf{background:#fff;color:var(--wine);border:1px solid #e3c3cb}
 .tday{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f6e9ec;border:1px solid #e3c3cb}
 .tday .tdh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.tday .tdh b{font-size:14px;color:var(--wine)}.tday .tdh small{font-size:12px;color:#8a6a70}
 .tday .tdl{display:flex;gap:8px;flex-wrap:wrap}
@@ -784,6 +786,25 @@ body.training{padding-top:30px}
 .aost.open{background:#fdf3d6;color:#8a6a10}.aost.paid{background:#e6efd8;color:var(--olive-dk)}.aost.del,.aost.rej{background:#f6e1dc;color:var(--wine)}
 .aoitems{padding:0 4px 12px 10px;font-size:14px}.aoitems>div{display:flex;justify-content:space-between;gap:8px;padding:3px 0}.aoitems i{color:#6d6448;font-size:12px}
 .aoitems .void span{text-decoration:line-through;color:#9a917a}.aodel{margin-top:8px;width:100%;max-width:none}
+.aoitems>.rcpt{display:block}
+.conav{display:flex;align-items:center;gap:8px;margin-bottom:10px}.conav>button{border:1px solid var(--parch2);background:#fffaf0;border-radius:12px;min-width:44px;height:44px;font-size:22px;font-weight:700;color:var(--ink)}.conav>button:disabled{opacity:.35}
+.conav b{flex:1;text-align:center;font-size:17px}.conav b small{display:block;font-weight:500;font-size:12px;color:#8a7d62}.conav .cotoday{font-size:14px;padding:0 14px}
+.cosearch{width:100%;margin-bottom:10px;padding:11px 14px;border:1px solid var(--parch2);border-radius:12px;font-size:15px;background:#fff}
+.corow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1.5px solid var(--parch2);background:#fffaf0;border-radius:14px;padding:10px 12px;margin-bottom:8px;color:var(--ink)}
+.corow.del{background:#fbf1ee;border-color:#ecd0c8}.coic{font-size:22px;flex:none}.comain{flex:1;min-width:0}.comain b{display:block;font-size:15px}.comain small{display:block;font-size:12px;color:#6d6448;margin:1px 0 4px}
+.coflags{display:flex;gap:5px;flex-wrap:wrap}.cofl{font-style:normal;font-size:11px;font-weight:800;border-radius:8px;padding:2px 7px}.cofl.v{background:#f6e1dc;color:var(--wine)}.cofl.d{background:#e6efd8;color:var(--olive-dk)}.cofl.t{background:#eef3f9;color:#2f4a6a}
+.coamt{font-weight:800;font-size:16px;white-space:nowrap;display:flex;align-items:center;gap:8px}.coamt s{color:#9a917a;font-weight:600}.coamt i{font-style:normal;color:#b3a782;font-size:22px}
+.cosum{text-align:center;color:#6d6448;font-size:13px;margin:6px 0 0}
+.chip.colock{background:#5d5640}.ostrip.coro{margin:0 0 10px;background:#efe9dc;border-color:#d9cfb8;color:#4d4634}
+.cotabs{display:flex;gap:4px;margin-bottom:10px}.cotabs button{flex:1;border:0;background:#efe6d6;border-radius:10px;padding:10px 6px;font-weight:700;font-size:13px;color:#6d6448}.cotabs button.on{background:#fff;color:var(--ink);box-shadow:0 -2px 0 var(--wine) inset}
+.st-card .coslip{border:0;background:#efe6d6;border-radius:8px;padding:3px 8px;margin-left:auto;margin-right:8px;font-size:13px}
+.rcpt.coread{margin-top:10px}
+.cotl{border-left:2px solid var(--parch2);margin-left:58px;padding-left:0}.cotl .ev{display:flex;gap:8px;align-items:flex-start;position:relative;padding:6px 0 8px}
+.cotl .t{position:absolute;left:-62px;width:40px;text-align:right;font-size:12px;font-weight:700;color:#6d6448;top:9px}
+.cotl .i{flex:none;width:26px;height:26px;border-radius:50%;background:#fffaf0;border:1.5px solid var(--parch2);display:flex;align-items:center;justify-content:center;font-size:13px;margin-left:-14px}
+.cotl .d{flex:1}.cotl .d b{display:block;font-size:14px;font-weight:600}.cotl .d small{display:block;font-size:12px;color:#6d6448}
+.cotl .ev-x b{color:var(--wine)}.cotl .ev-d b{color:var(--olive-dk)}.cotl .ev-p b{color:#2f4a6a}.cotl .ev-c b{font-weight:800}
+#xBody .sent.co{padding:0}
 .hhbox input[type=checkbox]{width:18px!important;height:18px;flex:none;margin:0;padding:0}.hhchips label{white-space:nowrap}.hhon{justify-content:flex-start}.hhon b{margin-right:2px}
 .hhbox{border:1px solid var(--parch2);border-radius:12px;padding:10px 12px;margin:4px 0 12px;background:#fffaf0}.hhon{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.hhchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.hhchips label{display:flex;gap:4px;align-items:center;font-size:13px;border:1px solid var(--parch2);border-radius:14px;padding:4px 10px;background:#fff}
@@ -837,6 +858,10 @@ body.training{padding-top:30px}
 .mexl{display:flex;align-items:center;gap:2px;font-size:12px;color:#8a8170;white-space:nowrap}.mexl input{width:58px!important;text-align:right;font-size:14px}.mexl.on{color:#3f5a1e;font-weight:800}.mexl.on input{border-color:#7a9a3a!important;background:#f3f8e8}.mexl.bad input{border-color:#c0392b!important}
 .mep{display:flex;align-items:center;gap:2px;font-weight:800}.mep input{width:84px!important;text-align:right}.mep.chg input{border-color:#d9b04a!important;background:#fff6e6}
 .meh{max-width:none!important;width:auto!important;padding:8px 10px!important;font-size:13px!important;flex:none}
+.mesec{margin:0 0 10px;padding:10px 12px;border:1.5px solid #c79a2b;border-radius:12px;background:#fff8e6;display:flex;flex-direction:column;gap:8px}.mesec .mesrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mesec input[data-mesecname]{flex:1;min-width:160px;font-size:16px;font-weight:800}
+.mesec label{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:700;flex:none;white-space:nowrap;width:auto;margin:0}.mesec input[type=checkbox]{width:22px!important;height:22px;margin:0;flex:none}.mesec small,.meset small{color:#7a6f55;font-size:12px}.meset{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid var(--parch2)}
+.mecats button.mesnew{border-style:dashed;color:var(--olive-dk)}.mecats button.own{border-color:#c79a2b;background:#fff6dc}.mecats button.own.on{background:#c79a2b;border-color:#c79a2b;color:#fff}
+.mecrs{font-size:13px!important;padding:5px 6px!important;flex:none;width:auto!important}.meen{display:block;width:100%;margin-top:4px;font-size:12px!important;padding:5px 8px!important}
 .meadd{margin-top:12px;padding:10px 12px;border:1px dashed var(--olive);border-radius:12px;background:#f7f9f0}.meaddrow{display:flex;gap:8px;margin:6px 0}.meaddrow>input{flex:1}.meadd>input{width:100%}
 .mipop{margin:-2px 10px 8px;padding:10px 12px;background:#fffaf0;border:1px solid var(--parch2);border-top:3px solid var(--olive);border-radius:0 0 12px 12px;animation:popin .15s ease-out}
 @keyframes popin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -1246,6 +1271,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sTurn">How long each booking keeps its table (for 2 bookings on one table, e.g. 17:00 then 19:00)</label><select id="sTurn"><option value="60">1 hour</option><option value="90">1h30</option><option value="120">2 hours</option><option value="150">2h30</option><option value="180">3 hours</option></select></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sPreAt">Party pre-orders print in the kitchen at (on the day, or the day before if the booking says so)</label><select id="sPreAt"></select></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="sAuto" style="width:20px;height:20px"> Show the emails after every booking is saved</label>
       <p class="trial">Nothing is connected yet, so emails are written for you and you send them from your own mail app. Customers confirm by replying YES; then set the booking to Confirmed.</p>
     </div>
@@ -1320,6 +1346,8 @@ const isBar=id=>T[id]&&T[id].zone==="bar";
 function tlabel(id){const n=tname(id);return isBar(id)?"Bar "+n.slice(1):"Table "+n}
 function gname(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?groupNames(ids).join("+"):tlabel(ids[0])}
 function gnameLong(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?"Tables "+groupNames(ids).join(" + "):tlabel(ids[0])}
+const MAXPARTY=60;   // biggest party the Guests boxes offer (bookings keep up to 60)
+const sizeOpts=n=>Array.from({length:Math.max(MAXPARTY,n||0)},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
 const seatsOf=g=>g.reduce((a,id)=>a+(T[id]?T[id].seats:0),0);
 const TOTAL_SEATS=PLAN.reduce((a,p)=>a+p.seats,0);
 // footprint of a table incl. chairs
@@ -1331,6 +1359,29 @@ function fp(id,x,y){const t=T[id],c=t.ch,pad=36;
 const hit=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>0.5&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>0.5;
 const inside=(a,z)=>a.x>=z.x-1&&a.y>=z.y-1&&a.x+a.w<=z.x+z.w+1&&a.y+a.h<=z.y+z.h+1;
 const $=id=>document.getElementById(id);
+// ---- keep the on-screen keyboard open while redrawing ----
+// Redrawing a box with innerHTML throws away the text box someone is typing in, and the touch keyboard (Windows till,
+// tablets) closes after every key. el.typingHTML=html redraws the same, but keeps that one text box where it is.
+function typeKey(el){if(el.id)return "#"+CSS.escape(el.id);
+  const at=[...el.attributes].filter(x=>x.name==="name"||x.name.startsWith("data-"));
+  return at.length?el.tagName.toLowerCase()+at.map(x=>`[${x.name}="${CSS.escape(x.value)}"]`).join(""):""}
+function keepTyping(box,html){
+  const a=document.activeElement;
+  const typing=a&&a!==box&&box.contains(a)&&(a.tagName==="TEXTAREA"||(a.tagName==="INPUT"&&!/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(a.type||"")));
+  if(!typing){box.innerHTML=html;return}
+  const sel=typeKey(a),t=document.createElement("template");t.innerHTML=html;
+  let n=null;try{const m=sel?t.content.querySelectorAll(sel):[];if(m.length===1&&box.querySelectorAll(sel).length===1)n=m[0]}catch(_){}
+  const live=[],fresh=[];
+  if(n){for(let e=a;e&&e!==box;e=e.parentNode)live.unshift(e);for(let e=n;e&&e!==t.content;e=e.parentNode)fresh.unshift(e)}
+  if(!n||live.length!==fresh.length||live.some((e,i)=>e.tagName!==fresh[i].tagName)){box.innerHTML=html;return}
+  let lp=box,fp=t.content;
+  live.forEach((le,i)=>{const fe=fresh[i];
+    [...lp.childNodes].forEach(c=>{if(c!==le)c.remove()});
+    let before=true;[...fp.childNodes].forEach(c=>{if(c===fe){before=false;return}if(before)lp.insertBefore(c,le);else lp.appendChild(c)});
+    [...le.attributes].forEach(x=>{if(!fe.hasAttribute(x.name))le.removeAttribute(x.name)});
+    [...fe.attributes].forEach(x=>{if(le===a&&x.name==="value")return;if(le.getAttribute(x.name)!==x.value)le.setAttribute(x.name,x.value)});
+    lp=le;fp=fe})}
+Object.defineProperty(Element.prototype,"typingHTML",{set(h){keepTyping(this,h)},configurable:true});
 const stage=$("stage"), floor=$("floor"), tablesEl=$("tables"), labelsEl=$("labels"), ghost=$("ghost");
 
 // ---------- state ----------
@@ -1360,10 +1411,19 @@ function groupsFromOldTables(t){
   return Object.values(m).filter(g=>g.length>1).map(g=>g.sort((a,b)=>(t[a].x-t[b].x)));
 }
 function cleanBooking(b){
-  const guests=Array.isArray(b.guests)?b.guests.slice(0,40).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
+  const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0};
+    status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
 }
+// ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
+// kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
+function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
+  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
+    for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
+      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
+    y.q=Math.max(1,Math.min(99,Math.floor(+y.q)||1));return y});
+  if(!items.length)return null;
+  return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
 function cleanLater(b,id){const t=Math.floor(+b.table);if(!(t>=1&&t<=N))return null;return Object.assign(cleanBooking(b),{table:t,id:str(id,24)})}
 function sanitize(d){
@@ -1583,7 +1643,8 @@ function renderTiles(){
     if(fk==="qr"){cls="qr";tag="📱 QR order"}
     if(fk==="call"){cls="call";const f=Object.values(flashes).find(x=>x.kind==="call"&&x.tables.some(i=>g.includes(i)));tag=f&&f.what==="bill"?"💷 Bill":f&&f.what==="ready"?"🔔 Food ready":"🙋 Waiter"}
     const bill=act.length?money(billOf(act).total):"";
-    const nq=laterFor(state,g),nxl=nq.length?`<div class="nxt">⏭ Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"";
+    const pre=b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
+    const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭ Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
     sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b><span>${cap} seats</span></div>
       <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
   }
@@ -1620,7 +1681,7 @@ function render(){
     const lead=b&&b.guests[0]&&b.guests[0].name.trim();
     const short=groupNames(g).join("+");
     const main=b?(lead||"Booked"):(os?"Seated":short);
-    const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>`:cap+" seats";
+    const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
     const top=b||os?short:"";
     let bw=x1-x0,bh=a.h,lx=x0,ly=p0.y;
     if(rot){lx=x0+bw/2-bh/2;ly=p0.y+bh/2-bw/2;[bw,bh]=[bh,bw]}
@@ -1820,9 +1881,9 @@ function openSheet(id,slot){
     day.map(x=>{const n=(x.b.guests[0]&&x.b.guests[0].name)||"Guest";const tag=x.now?(seatedNow(state,g)?"seated now":"due first"):"later";
       return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span><i>${tag}</i></button>`}).join("")+
     (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>Add a later booking</span></button>`)+`</div></div>`:"";
-  $("fSize").innerHTML=Array.from({length:Math.max(cap+6,partyOf(b))},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");
+  $("fSize").innerHTML=sizeOpts(partyOf(b));
   $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(cap,2));
-  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shSave").style.display=sheetSlot==="first"?"none":"";
+  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shOrder").textContent=dateKey>todayKey()?(b&&b.pre?`📋 Pre-order (${preCount(b.pre)} dishes)`:"📋 Pre-order food"):"🍽 Order";$("shSave").style.display=sheetSlot==="first"?"none":"";
   $("fEmail").value=b?b.email:"";setSeg(b?b.status:"pending");$("shMail").style.display=b?"":"none";
   const guests=b?b.guests:[];const rows=Math.max(cap,guests.length);
   let h="";for(let i=0;i<rows;i++){const gu=guests[i]||{name:"",phone:""};
@@ -1830,20 +1891,28 @@ function openSheet(id,slot){
       <input class="gn" placeholder="${i===0?"Lead guest name":"Guest name"}" maxlength="60" value="${esc(gu.name)}">
       <input class="gp" type="tel" inputmode="tel" placeholder="Phone" maxlength="30" value="${esc(gu.phone)}"></div>`}
   $("guestList").innerHTML=h;
-  $("shNote").innerHTML=guests.filter(x=>x.name.trim()).length>cap?`<div class="note">More guests than seats — join another table or remove some names.</div>`:"";
+  sizeNote();
   $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
   showReg("shReg",(guests[0]||{}).phone,b&&b.email);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
+// warn when the party is bigger than the seats (big parties: join tables on the floor plan first)
+function sizeNote(){
+  if(!sheetGroup)return;const cap=seatsOf(sheetGroup),size=+$("fSize").value||0;
+  const named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
+  $("shNote").innerHTML=size>cap?`<div class="note">Party of ${size} but ${esc(gname(sheetGroup))} seats ${cap}. Tap 🔗 Join a table below to add more tables, or pick a bigger table.</div>`:
+    named>cap?`<div class="note">More guests than seats — join another table or remove some names.</div>`:"";
+}
+$("fSize").addEventListener("change",sizeNote);
 function setSeg(v){$("fStatus").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.v===v));$("fStatus").dataset.v=v}
 $("fStatus").addEventListener("click",e=>{const bt=e.target.closest("button");if(bt)setSeg(bt.dataset.v)});
 function updateCount(){
   if(!sheetGroup)return;const n=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
   $("shCount").textContent=`${n} / ${seatsOf(sheetGroup)}`;
 }
-$("guestList").addEventListener("input",e=>{updateCount();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
+$("guestList").addEventListener("input",e=>{updateCount();sizeNote();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
 function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;sheetSlot=null;render();applySnapshotLater()}
 $("fTime").addEventListener("change",()=>{const c=document.querySelector("#shDay .tdc.add.on b");if(c)c.textContent=$("fTime").value});
 $("shDay").addEventListener("click",e=>{const c=e.target.closest(".tdc[data-slot]");if(!c||!sheetGroup)return;const id=sheetGroup[0];openSheet(id,c.dataset.slot||null)});
@@ -1952,6 +2021,9 @@ function cleanHH(h){if(!h||typeof h!=="object")return null;const tm=v=>/^\d{2}:\
 function hhActive(){const h=settings&&settings.hh;if(!h||!h.on)return false;const d=new Date(),m=d.getHours()*60+d.getMinutes(),
   mm=v=>+v.slice(0,2)*60+ +v.slice(3),a=mm(h.from),b=mm(h.to);if(!h.days.includes(d.getDay()))return false;return a<=b?(m>=a&&m<b):(m>=a||m<b)}
 function priceOf(n){const it=ITEMS[n];if(!it)return 0;if(hhActive()&&settings.hh.cats.includes(it.cat))return Math.round(it.p*(100-settings.hh.pct))/100;return it.p}
+const PRE_TIMES=["10:00","11:00","12:00","13:00","14:00","14:30","15:00","15:30","16:00","17:00"];
+function cleanPreAt(v){return PRE_TIMES.includes(v)?v:"15:00"}
+const preAt=()=>cleanPreAt(settings.preAt);
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:120}
 let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
@@ -1964,7 +2036,7 @@ const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discou
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
@@ -2021,7 +2093,7 @@ function fillHH(){const h=settings.hh||cleanHH({});$("hhOn").checked=!!(settings
 function readHH(){return cleanHH({on:$("hhOn").checked,from:$("hhFrom").value,to:$("hhTo").value,pct:$("hhPct").value,
   days:[...$("hhDays").querySelectorAll("input:checked")].map(i=>+i.value),cats:[...$("hhCats").querySelectorAll("input:checked")].map(i=>i.value)})}
 document.addEventListener("click",e=>{if(e.target.closest("#sDevMode")){const ov=document.querySelector(".overlay.show");if(ov)ov.classList.remove("show");openModePicker()}});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
@@ -2029,10 +2101,10 @@ $("setSave").onclick=async()=>{
   const em=$("sOwner").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -2041,7 +2113,7 @@ function subscribeSettings(){
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
     try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -2143,7 +2215,7 @@ const CHEF_EN={"Alette di Pollo in Salsa": "WINGS BBQ", "Brie Fritto": "BRIE", "
 // no # where the English line underneath already says the same thing
 for(const n of ["Cocktail di Gamberetti","Melone Fresco","Melone & Prosciutto","Pasticcio de Fegato","Brie Fritto","Costolette di Maiale in Salsa","Alette di Pollo in Salsa","Funghi Andreas","Calamari Fritti","Gamberoni in Tempura","Sardine Fritte","Bruschetta Ezios","Pizza all'Aglio e Pomodoro","Pizza all'Aglio e Mozzarella","Pizza Garibaldi","Pizza Trastevere","Spaghetti Carbonara","Spaghetti Amatriciana","Penne Napoli","Penne Mascarpone","Lasagna Vegetariana","Lasagna","Cannelloni Contadina","Fracosta di Bue","Filetto di Bue Extra Mature","Scampi alla Provinciale","Scampi Fritti","Salmone Aurora","Salmone Navona","Maionese all'Aglio","Pomodoro dip","Affogato","Affogato with a spirit"])EN_SHOW[n]="";
 for(const k of Object.keys(EN_SHOW))if(EN_SHOW[k]&&pastaStarterOf(k+STARTER_SIZE))EN_SHOW[k+STARTER_SIZE]=EN_SHOW[k];
-const enTag=n=>EN_SHOW[n]?` <i class="enn"># ${esc(EN_SHOW[n])}</i>`:"";
+const enTag=n=>{const e=EN_SHOW[n]||(ITEMS[n]&&ITEMS[n].en);return e?` <i class="enn"># ${esc(e)}</i>`:""};
 const IT_OF={};for(const k in EN_OF)IT_OF[EN_OF[k]]=k;          // English name → Italian (menu shows Italian, English underneath)
 const enName=n=>IT_OF[n]||n;                                  // English name saved by v15–v21 (prices, stock lists…) → today's Italian one
 function itName(n){const it=ITEMS[n];if(it&&it.half)return halfName(IT_OF[it.half[0]]||it.half[0],IT_OF[it.half[1]]||it.half[1]);
@@ -2154,15 +2226,21 @@ function kitchenEn(n){n=String(n||"");const it=ITEMS[n];
   if(it&&it.half)return halfName(kitchenEn(it.half[0]),kitchenEn(it.half[1]));
   if(it&&it.alias)return n;
   const m=n.match(/^(.+)( \((?:Starter|XL)\))$/);if(m)return kitchenEn(m[1])+m[2];
-  return CHEF_EN[n]||KIT_EN[n]||EN_OF[n]||n}
+  return CHEF_EN[n]||KIT_EN[n]||EN_OF[n]||(it&&it.en)||n}
 // kitchen lines carry that English name as "en" (the T57 Printer app prints it); "n" stays Italian for the bill, receipts and reports
 const withEn=(st,items)=>st==="bar"||!Array.isArray(items)?items:items.map(x=>{if(!x||!x.n)return x;const y=Object.assign({},x),e=kitchenEn(x.n);if(e&&e!==x.n)y.en=e;else delete y.en;return y});
 function addAliases(){for(const it in EN_OF){const e=EN_OF[it];if(ITEMS[it]&&(!ITEMS[e]||ITEMS[e].alias))ITEMS[e]=Object.assign({},ITEMS[it],{n:e,hidden:true,alias:it})}}
 const CATS=MENU.map(c=>c[0]);
 // "Specials" only shows when there's something on it (add them in ⭐ Manager → Edit menu & prices → Specials)
 const catHas=k=>{const c=MENU.find(x=>x[0]===k);return !!(c&&c[1].length)};
-const showCat=k=>(k!=="Specials"&&k!=="Deals")||catHas(k);
-const firstFood=()=>CATS.find(k=>!BAR_CATS.has(k)&&catHas(k))||CATS.find(k=>!BAR_CATS.has(k));
+// the manager's own food sections (⭐ Manager → Edit menu → ＋ New section), e.g. Christmas
+const ownSec=k=>(menuOv.secs||[]).find(x=>x.n===k);
+const isOwnSec=k=>!!ownSec(k);
+const isSetSec=k=>!!(ownSec(k)||{}).set;                       // dishes only sold inside a set menu (picked in its pop-up)
+const setDish=n=>{const it=ITEMS[n];return !!(it&&!it.deal&&isSetSec(it.cat))};
+const secList=k=>((MENU.find(x=>x[0]===k)||[0,[]])[1]).filter(([n])=>!setDish(n));   // what the tab shows
+const showCat=k=>isOwnSec(k)?!ownSec(k).off&&secList(k).length>0:(k!=="Specials"&&k!=="Deals")||catHas(k);
+const firstFood=()=>CATS.find(k=>!BAR_CATS.has(k)&&!isOwnSec(k)&&catHas(k))||CATS.find(k=>!BAR_CATS.has(k));
 const ITEMS={};MENU.forEach(([cat,list])=>list.forEach(([n,p,d])=>{ITEMS[n]={n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen"}}));
 // ---- half & half pizzas: "½ Margherita / ½ Diavola", charged at the dearer of the two ----
 function halfShort(n){return String(n).replace(/^Pizza all'/i,"").replace(/^(?:Pizza |PZ\. ?)/i,"").replace(/ Pizza$/i,"")}
@@ -2229,7 +2307,7 @@ function acFix(inp){const v=inp.value,m=v.match(/^(.*?)([A-Za-zÀ-ÿ']{3,})([\s,
   const w=acNorm(m[2]),d=acDict();if(d.has(w))return;const max=w.length>=6?2:1;let best=null,bd=max+1;
   for(const [k,orig] of d){if(k.length<3)continue;const x=lev(w,k,max);if(x<bd||(x===bd&&best&&k.length===w.length&&best.length!==w.length)){bd=x;best=k}}
   if(best&&bd<=max){const fixed=/^[A-Z]/.test(m[2])?best[0].toUpperCase()+best.slice(1):best;inp.value=m[1]+fixed+m[3];try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}inp._fixed=m[2]+"→"+fixed}}
-function menuMatch(q){q=acNorm(q.trim());if(!q)return [];const rows=MENU.flatMap(([k,l])=>l.map(x=>[x[0],x[1],k+(x[2]?" · "+x[2]:"")]));
+function menuMatch(q){q=acNorm(q.trim());if(!q)return [];const rows=MENU.flatMap(([k,l])=>l.filter(x=>!setDish(x[0])).map(x=>[x[0],x[1],k+(x[2]?" · "+x[2]:"")]));
   const txt=r=>acNorm(r[0]+" "+r[2]+" "+(EN_OF[r[0]]||""));let hit=rows.filter(r=>txt(r).includes(q));if(hit.length)return hit;
   // nothing exact: forgive typos word by word ("margarita" → Margherita, "lasagne" → Lasagna)
   const qw=q.split(/\s+/).filter(Boolean);return rows.filter(r=>{const ws=txt(r).split(/[\s,·&()\/']+/).filter(Boolean);
@@ -2273,7 +2351,15 @@ function cleanMenuOv(d){d=d&&typeof d==="object"?d:{};const o={price:{},desc:{},
   if(d.desc&&typeof d.desc==="object")for(const k in d.desc)o.desc[enName(str(k,60))]=str(d.desc[k],80);
   if(Array.isArray(d.hide))o.hide=d.hide.map(x=>enName(str(x,60))).filter(Boolean).slice(0,500);
   if(Array.isArray(d.deals))o.deals=d.deals.slice(0,30).map(cleanDeal).filter(Boolean);
-  if(Array.isArray(d.add))o.add=d.add.filter(a=>a&&a.n&&a.cat!=="Deals"&&BASE_MENU.some(c=>c[0]===a.cat)).map(a=>({n:str(a.n,60).trim(),cat:a.cat,p:Math.max(0,Math.min(999,Math.round(+a.p*100)/100||0)),d:str(a.d||"",80)})).slice(0,300);
+  // the manager's own food sections (e.g. Christmas): {n, set: only sold inside a set menu, off: hidden from the tablets}
+  const seed=!Array.isArray(d.secs);   // never had sections: the Christmas Day 2026 menu goes in once (owner's request, 1 Dec 2026)
+  o.secs=[];(seed?XMAS_SECS:d.secs).forEach(x=>{const n=str(x&&x.n,24).replace(/\s+/g," ").trim();if(n&&!BASE_MENU.some(c=>c[0].toLowerCase()===n.toLowerCase())&&!o.secs.some(y=>y.n.toLowerCase()===n.toLowerCase())&&o.secs.length<12)o.secs.push({n,set:!!x.set,off:!!x.off})});
+  const isSec=k=>BASE_MENU.some(c=>c[0]===k)||o.secs.some(y=>y.n===k),own=k=>o.secs.some(y=>y.n===k);
+  const add=Array.isArray(d.add)?d.add.slice():[];if(seed)XMAS_DISHES.forEach(a=>{if(!add.some(x=>x&&x.n===a.n))add.push(a)});
+  o.add=add.filter(a=>a&&a.n&&a.cat!=="Deals"&&isSec(a.cat)).map(a=>Object.assign({n:str(a.n,60).trim(),cat:a.cat,p:Math.max(0,Math.min(999,Math.round(+a.p*100)/100||0)),d:str(a.d||"",80)},
+    own(a.cat)&&["s","m","d"].includes(a.c)?{c:a.c}:{},str(a.en,40).trim()?{en:str(a.en,40).trim()}:{})).slice(0,300);
+  if(seed){const ds=o.deals||DEFAULT_DEALS.map(cleanDeal);XMAS_DEALS.forEach(D=>{if(!ds.some(x=>x.n===D.n))ds.push(cleanDeal(D))});o.deals=ds}
+  if(o.deals)o.deals.forEach(D=>{if(D.sec&&!own(D.sec))delete D.sec});
   return o}
 // ================= deals & offers (⭐ Manager → 🏷 Deals & offers) =================
 // a deal is one priced line (e.g. Monday Special £19.90) with 1–5 choices underneath (starter, pizza or pasta, coffee…).
@@ -2288,11 +2374,29 @@ const DEFAULT_DEALS=[
    addons:[{n:"Gluten free pizza or pasta",p:2}]},
   {id:"mondaykids",n:"Kids Monday Special",p:8.90,d:"Any small meal and ice cream",on:true,days:[1],from:"16:30",to:"21:00",
    slots:[{l:"Meal",from:["cat:Children"],later:false}],addons:[]}];
+// ---- Christmas Day 2026 (Fri 25 Dec, sittings 12:30 & 15:30, £20 deposit pp): put in once as the first manager section ----
+const XMAS_SECS=[{n:"Christmas",set:true}];
+const XMAS_DISHES=[
+  ["Paté di Fegatini di Pollo","s","Chicken Liver Pâté","Homemade chicken liver pâté, cranberry sauce and warm crostini"],
+  ["Brodo Natalizio della Nonna","s","Christmas Broth","Grandma's Christmas broth, winter vegetables, herbs and pearl barley"],
+  ["Baccalà Fritto","s","Salt Cod in Beer Batter","Salt cod in crisp beer batter, mixed leaves, balsamic glaze, chilli jam"],
+  ["Crostini al Caprino","s","Goat's Cheese Crostini","Warm goat's cheese crostini, roast cherry tomatoes, onion marmalade"],
+  ["Tacchino Arrosto di Natale","m","Roast Turkey","Traditional roast turkey with all the festive trimmings"],
+  ["Salmone in Crosta alle Erbe","m","Herb Crust Salmon","Citrus baked salmon, garlic & herb crust, asparagus, red pepper coulis"],
+  ["Pollo alla Toscana","m","Tuscan Chicken","Chicken breast, creamy tomato sauce, sun-dried tomatoes, spinach, Parmesan"],
+  ["Medaglioni di Filetto al Montepulciano","m","Beef Fillet Medallions","Beef fillet medallions, rich red wine, mushroom and tomato sauce"],
+  ["Ravioli ai Funghi Porcini","m","Porcini Ravioli","Porcini ravioli, wild mushrooms, spring onion, truffle oil, watercress"],
+  ["Profiteroles al Cioccolato Bianco","d","White Choc Profiteroles","Profiteroles with white chocolate sauce"],
+  ["Tiramisù della Casa","d","Christmas Tiramisu","Our homemade Italian tiramisù"],
+  ["Budino al Toffee","d","Sticky Toffee Pudding","Sticky toffee pudding"]].map(([n,c,en,d])=>({n,cat:"Christmas",p:0,d,c,en}));
+const XMAS_DEALS=[["xmas-adult","Christmas Menu Adult",74.95,"3 courses · mince pie & coffee to finish"],
+  ["xmas-child","Christmas Menu Child",34.95,"Children 11 and under · same choices, smaller portions"]].map(([id,n,p,d])=>({id,n,p,d,on:true,days:[],from:"",to:"",sec:"Christmas",
+  slots:[{l:"Starter",from:["cat:Christmas#s"],later:false},{l:"Main",from:["cat:Christmas#m"],later:false},{l:"Dessert",from:["cat:Christmas#d"],later:false}],addons:[]}));
 const hhmmOk=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v||""))?String(v):"";
 function cleanDeal(x){if(!x||typeof x!=="object")return null;const n=str(x.n,40).replace(/\s+/g," ").trim();if(!n)return null;
   const slots=(Array.isArray(x.slots)?x.slots:[]).slice(0,5).map(s=>({l:str(s&&s.l,30).trim(),from:[...new Set((Array.isArray(s&&s.from)?s.from:[]).map(f=>str(f,70)).filter(f=>/^(cat|item):./.test(f)))].slice(0,80),later:!!(s&&s.later)}));
   return {id:str(x.id,24)||("d"+Date.now().toString(36)),n,p:Math.max(0,Math.min(999,Math.round(+x.p*100)/100||0)),d:str(x.d||"",80),on:x.on!==false,
-    days:[...new Set((Array.isArray(x.days)?x.days:[]).map(Number).filter(v=>v>=0&&v<7))],from:hhmmOk(x.from),to:hhmmOk(x.to),slots,
+    days:[...new Set((Array.isArray(x.days)?x.days:[]).map(Number).filter(v=>v>=0&&v<7))],from:hhmmOk(x.from),to:hhmmOk(x.to),slots,sec:str(x.sec,24),
     addons:(Array.isArray(x.addons)?x.addons:[]).slice(0,6).map(a=>({n:str(a&&a.n,40).replace(/\s+/g," ").trim(),p:Math.max(0,Math.min(99,Math.round(+(a&&a.p)*100)/100||0))})).filter(a=>a.n)}}
 const dealsNow=()=>menuOv.deals||DEFAULT_DEALS;
 const isDeal=n=>!!(ITEMS[n]&&ITEMS[n].deal);
@@ -2304,16 +2408,22 @@ function dealWhen(D){const ds=(D.days||[]).slice().sort((a,b)=>((a+6)%7)-((b+6)%
 function dealOn(D,t){t=t||new Date();if(D.days&&D.days.length&&!D.days.includes(t.getDay()))return false;
   if(D.from&&D.to){const m=t.getHours()*60+t.getMinutes(),mn=v=>{const [h,x]=v.split(":").map(Number);return h*60+x};if(m<mn(D.from)||m>mn(D.to))return false}return true}
 // the dishes a choice offers: whole menu sections follow menu edits (new dishes appear, removed ones go)
-function dealChoices(s){const out=[];(s.from||[]).forEach(f=>{if(f.startsWith("cat:")){const k=f.slice(4);((MENU.find(m=>m[0]===k)||[0,[]])[1]).forEach(([n])=>{if(!isPizzaAddon(n)&&!isDeal(n))out.push(n)})}
+// "cat:Christmas#s" = only the starters of a manager section (its dishes each have a course)
+function dealChoices(s){const out=[];(s.from||[]).forEach(f=>{if(f.startsWith("cat:")){const [k,cr]=f.slice(4).split("#");((MENU.find(m=>m[0]===k)||[0,[]])[1]).forEach(([n])=>{if(!isPizzaAddon(n)&&!isDeal(n)&&(!cr||courseOf(n)===cr))out.push(n)})}
   else{const n=f.slice(5);if(ITEMS[n]&&!ITEMS[n].hidden&&!ITEMS[n].deal)out.push(n)}});return [...new Set(out)]}
-const srcCat=f=>f.startsWith("cat:")?f.slice(4):(ITEMS[f.slice(5)]||{}).cat;
-function applyDeals(){for(const k in ITEMS)if(ITEMS[k].deal||ITEMS[k].dealAddon)delete ITEMS[k];
-  const sec=MENU.find(m=>m[0]==="Deals");if(sec)sec[1].length=0;
+const srcCat=f=>f.startsWith("cat:")?f.slice(4).split("#")[0]:(ITEMS[f.slice(5)]||{}).cat;
+function applyDeals(){const old=new Set();for(const k in ITEMS)if(ITEMS[k].deal||ITEMS[k].dealAddon){old.add(k);delete ITEMS[k]}
+  MENU.forEach(m=>{if(m[0]==="Deals")m[1].length=0;else if(isOwnSec(m[0]))m[1]=m[1].filter(x=>!old.has(x[0]))});
+  const tops={};
   dealsNow().forEach(D=>{if(!D.on||!D.n||!D.slots.length||ITEMS[D.n])return;
     const bar=D.slots.every(s=>s.from.every(f=>BAR_CATS.has(srcCat(f))));   // a drinks-only deal goes to the bar
-    ITEMS[D.n]={n:D.n,p:D.p,d:D.d,cat:"Deals",station:bar?"bar":"kitchen",deal:D};
+    // a deal can show in one of the manager's own sections (Christmas set menus) instead of the Deals tab
+    const k=D.sec&&isOwnSec(D.sec)&&MENU.some(m=>m[0]===D.sec)?D.sec:"Deals",sec=MENU.find(m=>m[0]===k);
+    ITEMS[D.n]={n:D.n,p:D.p,d:D.d,cat:k,station:bar?"bar":"kitchen",deal:D};
+    if(k!=="Deals"){(tops[k]=tops[k]||[]).push([D.n,D.p,D.d||""]);return}
     (D.addons||[]).forEach(a=>{const an=dealAddonName(a,D);if(!ITEMS[an])ITEMS[an]={n:an,p:a.p,d:"",cat:"Deals",station:bar?"bar":"kitchen",hidden:true,dealAddon:true}});
-    if(sec)sec[1].push([D.n,D.p,(D.d?D.d+" · ":"")+dealWhen(D)])})}
+    if(sec)sec[1].push([D.n,D.p,(D.d?D.d+" · ":"")+dealWhen(D)])});
+  for(const k in tops){const m=MENU.find(x=>x[0]===k);m[1]=tops[k].concat(m[1])}}
 // a deal still missing a choice that has to be picked before sending (-1 = nothing missing)
 const dealMissing=x=>{const D=ITEMS[x.n]&&ITEMS[x.n].deal;if(!D)return -1;return D.slots.findIndex((s,i)=>!(x.dl&&x.dl[i]))};
 // a dish picked in a deal can be customised like any other: priced pizza extras, quick options, allergies, a note
@@ -2339,10 +2449,13 @@ function dealLaterRows(){const out=[];dealsNow().forEach(D=>{if(!ITEMS[D.n]||ITE
 function applyMenu(){
   const hide=new Set(menuOv.hide);
   const out=BASE_MENU.map(([cat,list])=>[cat,list.map(([n,p,d])=>[n,menuOv.price[n]!=null?menuOv.price[n]:p,menuOv.desc[n]!=null?menuOv.desc[n]:d])]);
+  // the manager's own sections go in after Deals (before Starters), in the order they were made
+  const at=out.findIndex(x=>x[0]==="Deals")+1;out.splice(at,0,...(menuOv.secs||[]).map(x=>[x.n,[]]));
   menuOv.add.forEach(a=>{const c=out.find(x=>x[0]===a.cat);if(c&&!c[1].some(x=>x[0]===a.n))c[1].push([a.n,menuOv.price[a.n]!=null?menuOv.price[a.n]:a.p,menuOv.desc[a.n]!=null?menuOv.desc[a.n]:a.d])});
-  out.forEach(([cat,list])=>list.forEach(([n,p,d])=>{ITEMS[n]={n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen",hidden:hide.has(n)}}));
-  MENU.length=0;out.forEach(([cat,list])=>MENU.push([cat,list.filter(x=>!hide.has(x[0]))]));addHalves();addAliases();applyDeals();addXL();publishWebMenu()}
-try{const v=JSON.parse(localStorage.getItem("t57-menu")||"null");if(v){menuOv=cleanMenuOv(v);applyMenu()}}catch(e){}
+  const ex={};menuOv.add.forEach(a=>{ex[a.n]=a});
+  out.forEach(([cat,list])=>list.forEach(([n,p,d])=>{ITEMS[n]=Object.assign({n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen",hidden:hide.has(n)},ex[n]&&ex[n].c?{c:ex[n].c}:{},ex[n]&&ex[n].en?{en:ex[n].en}:{})}));
+  MENU.length=0;out.forEach(([cat,list])=>MENU.push([cat,list.filter(x=>!hide.has(x[0]))]));CATS.length=0;MENU.forEach(m=>CATS.push(m[0]));addHalves();addAliases();applyDeals();addXL();publishWebMenu()}
+try{const v=JSON.parse(localStorage.getItem("t57-menu")||"null");menuOv=cleanMenuOv(v||{});applyMenu()}catch(e){}
 applyDeals();addXL();
 const FLOW=["new","received","preparing","served"];
 const ST_LABEL={new:"Sent",received:"Received",preparing:"Preparing",served:"✓ Served"};
@@ -2445,12 +2558,12 @@ const DONENESS=["Blue","Rare","Medium rare","Medium","Medium well","Well done"];
 // every food dish (not desserts) gets Extra cheese + Extra chilli flakes, first in the list
 function optsFor(n){const o=optsBase(n),it=ITEMS[n];
   if(pizzaExtras(n).some(k=>/gluten/i.test(k)))o.opts=o.opts.filter(t=>t!=="Gluten free base");   // charged button under Extras instead
-  if(it&&!BAR_CATS.has(it.cat)&&it.cat!=="Desserts")o.opts=["Extra cheese","Extra chilli flakes",...o.opts.filter(t=>t!=="Extra cheese"&&t!=="Extra chilli")];
+  if(it&&!BAR_CATS.has(it.cat)&&courseOf(n)!=="d")o.opts=["Extra cheese","Extra chilli flakes",...o.opts.filter(t=>t!=="Extra cheese"&&t!=="Extra chilli")];
   return o}
 function optsBase(n){const it=ITEMS[n];if(!it)return {opts:[],cook:false,alg:false};const c=it.cat;
   if(c==="Hot Drinks")return {opts:["Oat milk","Soya milk","Decaf","Extra shot","Sugar on side","Extra hot"],alg:false};
   if(BAR_CATS.has(c))return {opts:drinkChips(c,n),mix:mixFor(n),alg:false};
-  if(/steak|fracosta|filetto di bue|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
+  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
   if((c==="Pizza"||c==="Garlic Pizzas")&&!isPizzaAddon(n))return {opts:["No onion","No chilli","No mushrooms","No olives","Extra cheese","Extra chilli","Well done","Halal","Gluten free base"],alg:true};
   if((c==="Pasta"&&!isPizzaAddon(n))||c==="Risotto")return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta","Starter size"],alg:true};
   if(pastaStarterOf(n))return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta"],alg:true};
@@ -2820,6 +2933,7 @@ function ticketsChanged(){
   if(!dragging)whenFree(render);
   whenFree(renderKitchen);
   whenFree(refreshOrderIfChanged);
+  if(xKind==="closed"&&!coOpen&&coDay===dateKey)renderClosedRows();
   if(view==="guest")renderGuest();
   const newOnes=tickets.filter(t=>t.status==="new"&&!t.closed);
   updStationBadges();
@@ -2838,6 +2952,7 @@ function openOrder(id,tab){
   {const b=state.bookings[L],seen=new Set(),gs=[];(b&&b.guests||[]).forEach(x=>{const n=str(x&&x.name||"",20).trim();const k=n.toLowerCase();
      if(n&&!/^(walk-?in|guest|table)\b/i.test(n)&&!seen.has(k)){seen.add(k);gs.push(n)}});
    if(gs.length>=2)ord.guests=gs}   // 2+ names on the booking: each gets a tab ("Food for: 👤 Anna") so they can pay separately
+  {const b=state.bookings[L];if(b&&!b.walkin&&dateKey>todayKey())startPre(L)}   // a booking on a later day: the order is a pre-order
   sheetGroup=g;render();
   $("ordOv").classList.add("show");renderOrder();
 }
@@ -2863,7 +2978,8 @@ function openPickup(pno,tab){
     const c=carts["P"+p];delete carts["P"+p];delete cartOwner["P"+p];carts["P"+n]=c||[];cartOwner["P"+n]="pickup";o.pno=n;o.lead="P"+n;
     if(ord===o){renderOrder();toast(`Takeaway number is #${n} (another tablet took #${p})`,4000)}})}
 }
-function cart(){return carts[ord.lead]||(carts[ord.lead]=[])}
+function cart(){if(ord.pre)return ord.pre.cart;return carts[ord.lead]||(carts[ord.lead]=[])}
+function startPre(L){const b=state.bookings[L],p=b&&b.pre;ord.pre={L,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu"}
 function closeOrder(){$("ordOv").classList.remove("show");ord=null;sheetGroup=null;render();applySnapshotLater()}
 $("oClose").onclick=closeOrder;
 $("ordOv").addEventListener("pointerdown",e=>{if(e.target===$("ordOv"))closeOrder()});
@@ -2888,7 +3004,8 @@ function renderOrder(){
     $("oSub").textContent=ord.walk?(ord.pname?ord.pname+" · ":"")+"Served and paid at the bar":(ord.pname?ord.pname+(ord.pphone?" · "+ord.pphone:""):"Collection order")+(ord.pat?" · ⏰ ready for "+ord.pat:ord.patOk?" · ASAP":" · ⏰ pick Now or a time")+" · tell the customer their number";}
   else{$("oTitle").innerHTML=esc(gnameLong(g))+`<span class="chip">${seatsOf(g)} seats</span>`;
   const lead=b&&b.guests[0]&&b.guests[0].name;
-  $("oSub").textContent=(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
+  $("oSub").textContent=(ord.pre?"📋 PRE-ORDER · "+shortDate(ord.pre.key)+" · ":"")+(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
+  if(ord.pre)$("oStrip").innerHTML=preStrip(b);else
   {const waiting=!ord.pickup&&b&&!b.walkin&&!ordTickets().length;const lead=b&&b.guests[0]&&b.guests[0].name;
    const bal=(!ord.pickup&&b&&isAlg(b.notes)?`<div class="ostrip alg"><b>⚠ Booking note: ${esc(b.notes)}</b></div>`:"")+(!ord.pickup&&b?profStrip(b):"");
    $("oStrip").innerHTML=bal+(waiting?`<div class="ostrip"><b>⏳ Waiting for ${esc(lead||"guests")}${b.time?" · "+esc(b.time):""}</b><button class="ns" data-end="noshow">🚫 No-show</button><button class="cx" data-end="cancelled">Cancel booking</button><button class="wf" data-wf="1">🚶 Walk-in first</button></div>`:"")+
@@ -2896,8 +3013,10 @@ function renderOrder(){
        return `<div class="ostrip nxt"><b>⏭ Next booking on this table: ${esc(n.time||"later")} · ${esc(nm)} · ${partyOf(n)}${q.length>1?` (+${q.length-1} more)`:""}</b></div>`})()+
      (()=>{if(!ord.pickup||ord.walk)return "";const live=ordTickets().filter(t=>!t.closed&&t.pat);if(!live.length)return "";const held=live.filter(t=>t.wait&&t.fireAt);
        return `<div class="ostrip pat"><b>⏰ Collection ${esc(live[0].pat)}${held.length?" · goes to the kitchen at "+timeOf(Math.min(...held.map(t=>t.fireAt))):" · in the kitchen"}</b><button data-pat="change">Change time</button>${held.length?`<button class="cx" data-pat="now">🔥 Send now</button>`:""}</div>`})()+
+     (!ord.pickup&&b&&b.pre&&dateKey===todayKey()?preTodayStrip(b):"")+
      (!ord.pickup&&b&&b.walkin&&!ordTickets().length&&!cart().length?`<div class="ostrip"><b>🪑 Walk-in · nothing ordered yet</b><button class="cx" data-end="walkout">🚶 Walked out</button></div>`:"");}
   document.querySelector('#ordOv .otabs [data-t="booking"]').style.display=ord.pickup?"none":"";
+  document.querySelector('#ordOv .otabs [data-t="sent"]').style.display=ord.pre?"none":"";
   document.querySelectorAll("#ordOv .otabs button").forEach(x=>x.classList.toggle("on",x.dataset.t===ord.tab));
   const act=ordTickets();document.querySelector('#ordOv .otabs [data-t="sent"]').textContent=act.length?`Orders & bill (${act.length})`:"Orders & bill";
   const c=cart(),count=c.reduce((a,x)=>a+x.q,0),sum=c.reduce((a,x)=>a+x.q*linePrice(x),0);
@@ -2906,18 +3025,18 @@ function renderOrder(){
     cats.style.display="";
     const drinks=BAR_CATS.has(ord.cat),forTab=x=>ord.pickup||(x.g||"")===(((ITEMS[x.n]&&BAR_CATS.has(ITEMS[x.n].cat))?ord.gDrink:ord.gFood)||""),mineC=c.filter(forTab),
       cnt=d=>mineC.filter(x=>BAR_CATS.has(ITEMS[x.n].cat)===d).reduce((a,x)=>a+x.q,0);
-    cats.innerHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
-      <div class="catrow">${CATS.filter(k=>BAR_CATS.has(k)===drinks&&showCat(k)).map(k=>{const n=mineC.filter(x=>ITEMS[x.n].cat===k).reduce((a,x)=>a+x.q,0);
-      return `<button data-c="${esc(k)}" class="${k===ord.cat?"on":""}${k==="Specials"?" spc":""}">${k==="Specials"?"⭐ ":""}${esc(k)}${n?" · "+n:""}</button>`}).join("")}<button data-cujump class="cujump">✏️ Custom</button></div>`;
+    cats.typingHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
+      <div class="catrow">${CATS.filter(k=>BAR_CATS.has(k)===drinks&&showCat(k)).map(k=>{const n=mineC.filter(x=>ITEMS[x.n].cat===k&&!(x.of&&isSetSec(k))).reduce((a,x)=>a+x.q,0);
+      return `<button data-c="${esc(k)}" class="${k===ord.cat?"on":""}${k==="Specials"||isOwnSec(k)?" spc":""}">${k==="Specials"?"⭐ ":/christmas|xmas/i.test(k)?"🎄 ":""}${esc(k)}${n?" · "+n:""}</button>`}).join("")}<button data-cujump class="cujump">✏️ Custom</button></div>`;
     const qq=(ord.q||"").trim().toLowerCase();
-    const list=(qq?menuMatch(qq).slice(0,60):MENU.find(m=>m[0]===ord.cat)[1]).filter(([n])=>!WINE_ONLY(n));
+    const list=(qq?menuMatch(qq).slice(0,60):secList(ord.cat)).filter(([n])=>!WINE_ONLY(n));
     if(ord.half&&(qq||!HALF_CATS.has(ord.cat)))ord.half=null;
     const hq=mineC.filter(x=>ITEMS[x.n]&&ITEMS[x.n].half).reduce((a,x)=>a+x.q,0);
     if(ord.half){const h=ord.half;
-      body.innerHTML=`<div class="halfbar"><b>½ + ½</b> Tap the <b>${h.a?"second":"first"} half</b>${h.a?` · 1st: ${esc(halfShort(h.a))}`:""}<button data-halfx>Cancel</button></div>`+
+      body.typingHTML=`<div class="halfbar"><b>½ + ½</b> Tap the <b>${h.a?"second":"first"} half</b>${h.a?` · 1st: ${esc(halfShort(h.a))}`:""}<button data-halfx>Cancel</button></div>`+
         halfChoices(ord.cat).filter(n=>n!==h.a).map(n=>`<div class="mi${outSet.has(n)?" out":""}" data-half="${esc(n)}"><div class="nm"><b>${esc(halfShort(n))}${enTag(n)}</b></div><div class="pr">${money(priceOf(n))}</div><div class="step">${outSet.has(n)?`<span class="oos">OUT</span>`:`<button class="add">½</button>`}</div></div>`).join("");
     }else
-    body.innerHTML=(!qq&&HALF_CATS.has(ord.cat)&&halfChoices(ord.cat).length>1?`<div class="mi halfrow${hq?" has":""}" data-halfgo><div class="nm"><b>½ + ½ &nbsp;Half &amp; half pizza</b><small>${ord.cat==="Garlic Pizzas"?"Half garlic pizza, half any other":"Pick any two pizzas"} · charged at the dearer one${hq?` · ${hq} on this order`:""}</small></div><div class="step"><button class="add">+</button></div></div>`:"")+list.map(([n,p,d],i)=>{const q=mineC.filter(x=>x.n===n||(ITEMS[x.n]&&ITEMS[x.n].xl===n)).reduce((a,x)=>a+x.q,0);
+    body.typingHTML=(!qq&&HALF_CATS.has(ord.cat)&&halfChoices(ord.cat).length>1?`<div class="mi halfrow${hq?" has":""}" data-halfgo><div class="nm"><b>½ + ½ &nbsp;Half &amp; half pizza</b><small>${ord.cat==="Garlic Pizzas"?"Half garlic pizza, half any other":"Pick any two pizzas"} · charged at the dearer one${hq?` · ${hq} on this order`:""}</small></div><div class="step"><button class="add">+</button></div></div>`:"")+list.map(([n,p,d],i)=>{const q=mineC.filter(x=>x.n===n||(ITEMS[x.n]&&ITEMS[x.n].xl===n)).reduce((a,x)=>a+x.q,0);
       const out=outSet.has(n),sub=!qq&&pastaStarterOf(n)&&!(i&&pastaStarterOf(list[i-1][0]))?`<div class="misub">🍝 Starter pastas · £8.90 · smaller portion</div>`:"";
       return sub+`<div class="mi${q?" has":""}${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
       <div class="step">${q?`<button data-a="dec">−</button><span>${q}</span>`:""}${out?`<span class="oos">OUT</span>`:`<button class="add" data-a="inc">+</button>`}</div></div>${ord.pop&&ord.pop.n===n?popHtml(n):""}`}).join("")+
@@ -2927,13 +3046,13 @@ function renderOrder(){
         <div class="custrow"><label class="xla">£<input id="cuP" type="number" inputmode="decimal" min="0" max="999" step="0.10" placeholder="0.00" value="${esc((ord.cu&&ord.cu.p)||"")}"></label><button class="btn pri" data-cuadd>+ Add</button></div></div>`)+
       (qq&&!list.length?`<div class="qnone"><b>No dish called “${esc(ord.q.trim())}”</b>${c.length?`<button class="btn pri" data-qnote>➕ Add “${esc(ord.q.trim())}” to ${esc(c[c.length-1].n)}</button>`:""}<button class="btn sec" data-qcust>✏️ Custom request “${esc(ord.q.trim())}”</button></div>`:"")+
 `<div class="empty" style="padding:18px">Allergies? Add a note on the next screen. Halal &amp; gluten free options available.</div>`;
-    foot.innerHTML=count?`<button class="btn sec" data-f="clear">Clear</button><button class="btn pri" data-f="review">Review order · ${count} · ${money(sum)}</button>`
+    foot.typingHTML=count?`<button class="btn sec" data-f="clear">Clear</button><button class="btn pri" data-f="review">Review order · ${count} · ${money(sum)}</button>`
       :`<button class="btn pri" disabled style="opacity:.45">Tap dishes to add them</button>`;
   }else if(ord.tab==="menu"&&ord.review){
     cats.style.display="none";
     if(ord.covers==null)ord.covers=b?Math.max(1,partyOf(b)):2;
-    const firstOrder=!act.length&&!ord.pickup;
-    body.innerHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(linePrice(x)*x.q)}</span>
+    const firstOrder=!act.length&&!ord.pickup&&!ord.pre;
+    body.typingHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(linePrice(x)*x.q)}</span>
       <div class="step">${x.g?`<span class="gtag">👤 ${esc(x.g)}</span>`:""}${x.ds!=null?`<span title="Part of the deal above — change it from the Deals tab">${x.q}</span>`:`<button data-a="dec">−</button><span>${x.q}</span><button class="add" data-a="inc">+</button>`}</div></div>
       ${!ord.pickup&&courseOf(x.n)==="s"?`<div class="wmrow"><button class="wmbtn${x.wm?" on":""}" data-wm>${x.wm?"🍝 With main course":"🥗 Starter"}</button><span>${x.wm?"Goes out with the mains · tap to make it a starter again":"Tap if they want it with their main"}</span></div>`:""}
       ${!ord.pickup&&courseOf(x.n)==="m"?`<div class="wmrow"><button class="wmbtn${x.ws?" on":""}" data-ws>${x.ws?"🥗 As a starter":"🍝 Main course"}</button><span>${x.ws?"Goes out with the starters · tap to make it a main again":"Tap if they want it as a starter"}</span></div>`:""}
@@ -2945,7 +3064,7 @@ function renderOrder(){
       ""+
       `<div class="cl"><b style="font-size:13px">Note for the whole table</b><input id="oNote" data-ac="note" placeholder="Allergies, timing…" maxlength="200" value="${esc(ord.note||"")}"></div>`
       :`<div class="empty">Nothing in this order yet.</div>`);
-    foot.innerHTML=`<button class="btn sec" data-f="back">‹ Menu</button><button class="btn pri${ord.pickup&&!ord.walk&&!ord.patOk?" needpat":""}" data-f="send"${c.length?"":" disabled"}>${c.every(x=>ITEMS[x.n].station==="bar")?"Send to bar":c.some(x=>ITEMS[x.n].station==="bar")?"Send to kitchen + bar":"Send to kitchen"} · ${money(sum)}</button>`;
+    foot.typingHTML=`<button class="btn sec" data-f="back">‹ Menu</button><button class="btn pri${ord.pickup&&!ord.walk&&!ord.patOk?" needpat":""}" data-f="send"${c.length?"":" disabled"}>${ord.pre?"📋 Save pre-order":c.every(x=>ITEMS[x.n].station==="bar")?"Send to bar":c.some(x=>ITEMS[x.n].station==="bar")?"Send to kitchen + bar":"Send to kitchen"} · ${money(sum)}</button>`;
   }else{
     cats.style.display="none";
     const all=act.slice().sort((a,b)=>a.createdAt-b.createdAt);let total=0;
@@ -2953,7 +3072,7 @@ function renderOrder(){
     const hasTabs=!ord.pickup&&tabNames(all).length>0;   // only show the 👤 tab tags once guests have been added
     const lastBar=all.filter(t=>stOf(t)==="bar"&&!t.hold&&!t.rejected).pop();
     const tools=all.length?`<div class="otools">${lastBar?`<button data-f="repeat">🔁 Repeat drinks</button>`:""}${ord.pickup?"":`<button data-f="move">↔ Move table</button>`}${all.some(t=>t.wait&&!t.closed)?`<button data-fire="all" class="firebtn">🔥 Fire mains</button>`:""}${all.some(t=>!t.hold)?`<button data-f="split">➗ Split bill</button>`:""}${all.some(t=>!t.hold)?`<button data-f="delall" class="deltool">🗑 Delete order</button>`:""}</div>`:"";
-    body.innerHTML=`<div class="sent">${tools}${heldN>1?`<button class="btn ok2" data-f="qrall" style="width:100%;margin-bottom:10px;padding:13px">✓ Approve all ${heldN} QR orders</button>`:""}${all.length?all.map(t=>{
+    body.typingHTML=`<div class="sent">${tools}${heldN>1?`<button class="btn ok2" data-f="qrall" style="width:100%;margin-bottom:10px;padding:13px">✓ Approve all ${heldN} QR orders</button>`:""}${all.length?all.map(t=>{
       const sub=t.items.reduce((a,x)=>a+lv(x),0);if(!t.hold)total+=sub;
       return `<div class="st-card"${t.hold?' style="border-color:#3f5f86;background:#eef3f9"':""}><div class="h"><span>${t.qr?"📱 ":""}Order ${t.no||""} · ${timeOf(t.createdAt)}${t.byName?" · "+esc(t.byName):""}<span class="stpill ${stOf(t)==="bar"?"sp-bar":"sp-kit"}">${stOf(t)==="bar"?"Bar":"Kitchen"}</span>${t.wait?`<span class="stpill heldp">⏸ Held</span>`:""}${t.hold||t.items.every(x=>x.v)?"":`<button class="delt" data-delt="${t.id}" title="Delete this order">🗑</button>`}</span><span class="pill ${t.hold?"hold":t.status}">${t.hold?"QR · check":t.status}</span></div>
         ${t.items.map((x,xi)=>x.v?`<div class="ln void"><span><s>${x.q}× ${esc(x.n)}</s><i>VOID · ${esc(x.vr)}${x.vb?" · "+esc(x.vb):""}</i></span><span><s>${money(x.q*x.p)}</s></span></div>`
@@ -2962,7 +3081,7 @@ function renderOrder(){
         ${t.hold?`<div class="qrbtns"><button class="btn no2" data-f="qrno" data-id="${t.id}">✕ Reject</button><button class="btn ok2" data-f="qrok" data-id="${t.id}">✓ Approve &amp; send</button></div>`:""}</div>`}).join("")+tabsHtml(all)+receiptHtml(billOf(all))
       :`<div class="empty">No orders sent for this table yet.</div>`}</div>`;
     const BB=billOf(all),part=BB.paidSoFar>0||(!ord.pickup&&all.some(t=>t.items.some(x=>x.g||shOf(x))));
-    foot.innerHTML=all.length?`<button class="btn sec" data-f="tomenu">+ Add</button><div class="payrow"><button class="btn card" data-f="close" data-pay="card">💳 ${part?"Rest card · "+money(BB.left):"Paid card"}</button><button class="btn cash" data-f="close" data-pay="cash">💵 ${part?"Rest cash · "+money(BB.left):"Paid cash"}</button></div>`
+    foot.typingHTML=all.length?`<button class="btn sec" data-f="tomenu">+ Add</button><div class="payrow"><button class="btn card" data-f="close" data-pay="card">💳 ${part?"Rest card · "+money(BB.left):"Paid card"}</button><button class="btn cash" data-f="close" data-pay="cash">💵 ${part?"Rest cash · "+money(BB.left):"Paid cash"}</button></div>`
       :`<button class="btn pri" data-f="tomenu">Open menu</button>`;
   }
 }
@@ -3097,7 +3216,7 @@ $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.ope
   if(e.target.closest("[data-pdone]")){ord.pop=null;renderOrder();return}
   const wb=e.target.closest("[data-wm]");if(wb){const row=wb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.wm)delete x.wm;else x.wm=true;renderOrder();return}
   const sb=e.target.closest("[data-ws]");if(sb){const row=sb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.ws)delete x.ws;else x.ws=true;renderOrder();return}
-  const gb=e.target.closest("[data-g]");if(gb){ord.covers=Math.max(1,Math.min(40,(ord.covers||2)+(+gb.dataset.g)));renderOrder();return}
+  const gb=e.target.closest("[data-g]");if(gb){ord.covers=Math.max(1,Math.min(MAXPARTY,(ord.covers||2)+(+gb.dataset.g)));renderOrder();return}
   const q=e.target.closest("[data-q]");
   if(q){const row=q.closest(".cl"),inp=row.querySelector(".ln"),t=q.dataset.q;if((inp.value||"").includes(t))return;inp.value=(inp.value?inp.value+", "+t:t).slice(0,120);c[+row.dataset.i].note=inp.value;inp.classList.toggle("alg",isAlg(inp.value));return}
   if(e.target.closest("[data-qnote]")){const L=c[c.length-1],t=(ord.q||"").trim();if(!L||!t)return;L.pc=L.pc||[];if(!L.pc.length&&!L.px&&L.note)L.px=L.note;L.px=(L.px?L.px+", ":"")+t;L.note=popNote(L);learnNote(t);ord.q="";renderOrder();toast(`${L.n}: ${L.note}`);return}
@@ -3154,15 +3273,16 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
   if(f==="review"){ord.pop=null;ord.review=true;renderOrder();$("oBody").scrollTop=0}
   else if(f==="back"){ord.review=false;renderOrder()}
   else if(f==="tomenu"){ord.tab="menu";ord.review=false;renderOrder()}
-  else if(f==="clear"){carts[ord.lead]=[];renderOrder()}
+  else if(f==="clear"){if(ord.pre)ord.pre.cart.length=0;else carts[ord.lead]=[];renderOrder()}
   else if(f==="send"){
     if(readOnly){toast("View only — can't send orders");return}
     const c=cart();if(!c.length)return;
     const oos=c.find(x=>outSet.has(x.n));if(oos){toast(oos.n+" is out of stock — remove it");return}
-    const nd=c.find(x=>dealMissing(x)>=0);if(nd){const s=ITEMS[nd.n].deal.slots[dealMissing(nd)];toast(`${nd.n}: pick the ${(s.l||"choice").toLowerCase()} — tap it to choose`);ord.review=false;ord.q="";ord.cat="Deals";
+    const nd=c.find(x=>dealMissing(x)>=0);if(nd){const s=ITEMS[nd.n].deal.slots[dealMissing(nd)];toast(`${nd.n}: pick the ${(s.l||"choice").toLowerCase()} — tap it to choose`);ord.review=false;ord.q="";ord.cat=ITEMS[nd.n].cat;
       ord.pop={n:nd.n,plain:nd,cur:nd.q===1?Object.assign(nd,{pc:nd.pc||[],px:nd.px||""}):null};renderOrder();return}
     const nc=c.find(needsChoice);if(nc){toast(`${nc.n}: ${CHOICES[nc.n].join(" or ")}? Tap it to choose`);ord.review=false;ord.pop=null;
       ord.cat=ITEMS[nc.n].cat;ord.pop={n:nc.n,plain:nc,cur:nc.q===1?Object.assign(nc,{pc:nc.pc||[],px:nc.px||""}):null};renderOrder();return}
+    if(ord.pre){savePre();return}
     if(dateKey!==todayKey()){toast("You're looking at another day — tap “Back to today” to send orders",4000);return}
     if(ord.pickup&&!ord.walk&&!ord.patOk&&!ordTickets().length){toast("⏰ Tap “Now” (ASAP) or pick a collection time first",3500);const w=$("patW");if(w){w.classList.add("need");w.scrollIntoView({block:"center",behavior:"smooth"})}return}
     if(ord.pickup&&ord.pnoClaim){bt.disabled=true;try{await ord.pnoClaim}finally{bt.disabled=false}if(!ord)return}
@@ -3184,10 +3304,11 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
       if(ord.pickup&&!ord.walk&&tkPct()>0)t.tko=tkPct();   // automatic takeaway discount: the % is saved on the order, so changing the setting never changes old bills
       return t});
     bt.disabled=true;const unstick=setTimeout(()=>{if(bt.isConnected)bt.disabled=false},15000);
-    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk);
+    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk),fromPre=ord.fromPre||0;
     try{for(const t of made){await putTicket(t);if(!tickets.find(x=>x.id===t.id))tickets.push(t)}
       showUndo(made.map(t=>t.id),cartCopy,noteCopy,leadNow);alexaSay(made);
-      carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;if(ord&&ord.lead===leadNow){ord.note="";ord.review=false;ord.tab="sent"}
+      carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;
+      if(fromPre){const bb=state.bookings[leadOf(g)];if(bb&&bb.pre&&bb.pre.ver===fromPre){bb.pre.sent=Date.now();save()}if(ord)ord.fromPre=0}if(ord&&ord.lead===leadNow){ord.note="";ord.review=false;ord.tab="sent"}
       const offline=made.some(t=>outbox.some(q=>q.id===t.id));
       if(isTk&&!offline)pickupReceipt();
       if(offline)toast("⚠ NO INTERNET — order saved on this tablet. The kitchen/bar will get it when the Wi-Fi is back. Tell the kitchen if it's urgent.",7000);
@@ -3644,11 +3765,12 @@ function hoursPdf(){
   y+=40;P.text(48,y,"Checked by ______________________      Date ____________",{size:10});
   return P;
 }
-function receiptPdf(B){
-  const P=makePdf().page(),W=P.W;let y=pdfHeader(P,"Receipt",new Date().toLocaleDateString("en-GB")+" "+timeOf(Date.now()));
-  const who=ord&&ord.pickup?`Takeaway #${ord.pno}${ord.pname?" · "+ord.pname:""}`:gnameLong(curGroup());
+function receiptPdf(B,cx){cx=cx||{};const at=cx.at||Date.now();
+  const P=makePdf().page(),W=P.W;let y=pdfHeader(P,"Receipt",new Date(at).toLocaleDateString("en-GB")+" "+timeOf(at));
+  const who=cx.who||(ord&&ord.pickup?`Takeaway #${ord.pno}${ord.pname?" · "+ord.pname:""}`:gnameLong(curGroup()));
   P.text(40,y,who,{font:"HB",size:12});y+=24;
   B.lines.forEach(l=>{if(y>760){P.page();y=50}P.text(48,y,`${l.q} × ${l.n}`,{size:10.5});P.text(W-48,y,money(l.q*l.p),{size:10.5,align:"right"});y+=17;
+    (cx.notes&&cx.notes[l.k]||[]).forEach(n=>{if(y>760){P.page();y=50}P.text(60,y,n,{size:9.5,color:PDFC.muted});y+=15});
     if(l.d){P.text(60,y,"> "+idiscLabel(l.d),{size:9.5,color:PDFC.olive});P.text(W-48,y,"-"+money(l.dAmt),{size:9.5,align:"right",color:PDFC.olive});y+=15}});
   y+=4;P.line(40,y,W-40,y,0.6,PDFC.line,true);y+=18;
   P.text(48,y,"Subtotal",{size:11});P.text(W-48,y,money(B.sub),{size:11,align:"right"});y+=18;
@@ -3656,6 +3778,8 @@ function receiptPdf(B){
   if(B.autoDisc){P.text(48,y,tkLabel(B),{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.autoDisc),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=14;P.text(48,y,"(food only · not sides, sauces or deals)",{size:9,color:PDFC.muted});y+=16}
   if(B.disc){P.text(48,y,`Discount (${discLabel(B.disc)})`,{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.orderDiscAmt),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=18}
   P.line(40,y,W-40,y,1.4,PDFC.ink);y+=26;P.text(48,y,"TOTAL",{font:"TB",size:20});P.text(W-48,y,money(B.total),{font:"TB",size:20,align:"right"});
+  (cx.tnotes||[]).forEach(n=>{y+=20;P.text(48,y,"Note: "+n,{size:10,color:PDFC.muted})});
+  if(cx.pays){y+=10;cx.pays.forEach(p=>{y+=18;P.text(48,y,p.l,{size:11,font:"HB",color:PDFC.olive});P.text(W-48,y,money(p.a),{size:11,align:"right",font:"HB",color:PDFC.olive})})}
   y+=40;P.text(W/2,y,"Grazie! Thank you for dining with us.",{size:10,align:"center",color:PDFC.muted});
   return P;
 }
@@ -4006,10 +4130,10 @@ function renderGuest(){
     h=`<div class="gwrap"><div class="gcard"><h3>Benvenuti!</h3><p>Please let a member of our team seat you first — then you can order straight from your phone using this page.</p></div></div>`;
   }else{
     const c=gCartList();
-    const gShow=k=>showCat(k)&&k!=="Deals";if(!gCat||!gShow(gCat))gCat=CATS.find(gShow);
+    const gShow=k=>showCat(k)&&k!=="Deals"&&!isSetSec(k);if(!gCat||!gShow(gCat))gCat=CATS.find(gShow);
     h=`<div class="gcats">${CATS.filter(gShow).map(k=>`<button data-gc="${esc(k)}" class="${k===gCat?"on":""}">${BAR_CATS.has(k)?"🍷 ":k==="Specials"?"⭐ ":""}${esc(k)}</button>`).join("")}</div><div class="gwrap">`;
     if(mine.length)h+=`<div class="gcard"><h3>Your orders</h3>${mine.map(t=>{const [cl,tx]=stTxt(t);return `<div class="gord"><span>${t.items.map(x=>`${x.q}× ${esc(x.n)}`).join(", ")}</span><span class="gst ${cl}">${tx}</span></div>`}).join("")}</div>`;
-    const list=MENU.find(m=>m[0]===gCat)[1].filter(([n])=>!WINE_ONLY(n));
+    const list=secList(gCat).filter(([n])=>!WINE_ONLY(n)&&!isDeal(n));
     h+=`<div class="gsec"><h4>${esc(gCat.toUpperCase())}</h4>${list.map(([n,p,d])=>{const q=c.filter(x=>x.n===n).reduce((a,x)=>a+x.q,0);
       const out=outSet.has(n);
       return `<div class="gitem${out?" out":""}" data-n="${esc(n)}"><div class="nm"><b>${esc(n)}${enTag(n)}</b>${d?`<small>${esc(d)}</small>`:""}</div><div class="pr">${priceOf(n)<p?`<s>${money(p)}</s> <b class="hhp">${money(priceOf(n))}</b>`:money(p)}</div>
@@ -4202,7 +4326,7 @@ async function nbRefresh(){
 function openNewBooking(){
   const t=todayKey();$("nbDate").value=dateKey>=t?dateKey:t;$("nbDate").min=t;
   $("nbTime").innerHTML=TIMES.map(x=>`<option>${x}</option>`).join("");$("nbTime").value="19:00";
-  $("nbSize").innerHTML=Array.from({length:30},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("");$("nbSize").value="2";
+  $("nbSize").innerHTML=sizeOpts();$("nbSize").value="2";
   ["nbName","nbPhone","nbEmail","nbNotes"].forEach(id=>$(id).value="");nb.table=null;$("nbReg").innerHTML="";guestIndex();
   $("bkOv").classList.remove("show");$("nbOv").classList.add("show");nbRefresh();
 }
@@ -4355,6 +4479,8 @@ function openAllOrders(){aoOpen=null;aoDel=null;aoF="all";
     const f=e.target.closest("[data-aof]");if(f){aoF=f.dataset.aof;renderAllOrders();return}
     if(e.target.closest("[data-aoprint]")){const all=tickets.filter(t=>t.items.length&&!t.hold).sort((a,b)=>b.createdAt-a.createdAt).filter(t=>aoF==="all"||aoState(t)[0]===aoF);
       {const f0=aoF;pickPrinter(to=>{printJob(to,"orders","Orders list",aoListLines(all),"small");openAllOrders();aoF=f0;renderAllOrders()},"Print the orders list")};return}
+    const rc=e.target.closest("[data-aorcp]");if(rc){const t=tickets.find(x=>x.id===rc.dataset.aorcp),R=t&&aoBill(t);if(R){const f0=aoF,id0=aoOpen;pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",...qrPair());openAllOrders();aoF=f0;aoOpen=id0;renderAllOrders()},"Reprint the customer's receipt")};return}
+    const rf=e.target.closest("[data-aorpdf]");if(rf){const t=tickets.find(x=>x.id===rf.dataset.aorpdf),R=t&&aoBill(t);if(R)offerPdf(receiptPdf(R.B,{who:R.who,at:R.cx.at,notes:R.cx.notes,tnotes:R.cx.tnotes,pays:R.pays}),`Trattoria57_Receipt_${R.head.replace(/[^A-Za-z0-9+]/g,"")}_${dateKey}.pdf`);return}
     const rp=e.target.closest("[data-aorep]");if(rp){const t=tickets.find(x=>x.id===rp.dataset.aorep);if(t){const f0=aoF;pickPrinter(to=>{printJob(to,"order","Order "+(t.no||"")+" "+t.label,orderLines(t),"small");openAllOrders();aoF=f0;aoOpen=t.id;renderAllOrders()},"Reprint this order")};return}
     const d=e.target.closest("[data-aodel]");if(d){const go=()=>{aoDel=d.dataset.aodel;renderAllOrders()};if(Date.now()<repUnlockUntil)go();else mgrCheck(go,"Deleting orders needs a manager");return}
     if(e.target.closest("[data-aoback]")){aoDel=null;renderAllOrders();return}
@@ -4362,6 +4488,33 @@ function openAllOrders(){aoOpen=null;aoDel=null;aoF="all";
       delCore([t],r.dataset.aodr,!t.closed).then(()=>{toast(`Order ${t.no||""} deleted · ${r.dataset.aodr}`);aoDel=null;ticketsChanged();renderAllOrders()});return}
     const o=e.target.closest("[data-aoid]");if(o){aoOpen=aoOpen===o.dataset.aoid?null:o.dataset.aoid;renderAllOrders()}});
   renderAllOrders()}
+// a paid order's whole bill: every ticket closed in the same payment (a table can send several orders)
+function aoBill(t,src){if(!t.closed||!t.paid||t.rejected)return null;
+  const list=(src||tickets).filter(x=>x.closed&&x.paid&&!x.rejected&&!x.hold&&(t.paidAt?x.paidAt===t.paidAt:x.id===t.id)&&(x.pickup?x.pno===t.pno:!t.pickup)).sort((a,b)=>a.createdAt-b.createdAt);
+  if(!list.length)return null;const B=billOf(list),a=B.anchor||list[0];
+  const tbs=[...new Set(list.flatMap(x=>x.tables))];
+  const head=a.pickup?"Takeaway #"+a.pno:tbs.length?gnameLong(tbs):a.label;
+  const notes={};list.forEach(x=>x.items.forEach(i=>{if(i.v||!i.note)return;const k=i.n+"|"+i.p,arr=notes[k]||(notes[k]=[]);if(!arr.includes(i.note))arr.push(i.note)}));
+  const tnotes=[...new Set(list.map(x=>x.note).filter(Boolean))];if(B.disc&&B.disc.note)tnotes.push("Discount: "+B.disc.note);
+  const pays=B.pays.length?B.pays.map(p=>({l:"PAID "+p.m+(p.tab?" ("+p.tab+")":""),a:p.a,at:p.at,who:p.who})):[{l:"PAID ("+(a.paid==="split"?"split":a.paid)+")",a:B.total,at:a.paidAt,who:""}];
+  return {list,B,a,head,who:a.pickup?head+(a.pname?" · "+a.pname:""):head,cx:{pickup:a.pickup,pno:a.pno,head,at:a.paidAt||a.updatedAt||a.createdAt,notes,tnotes,noPays:true},pays}}
+// the receipt exactly as the customer got it at the end (+ notes), payments listed once
+function aoReceiptLines(R){const L=billLines(R.B,"",R.cx),tip=Math.round(R.B.tips.reduce((a,x)=>a+x.a,0)*100)/100;
+  L.splice(L.length-3,0,...R.pays.map(p=>PL.lr(p.l,money(p.a),1)),PL.rule(),...tipLines(tip,R.pays.reduce((a,p)=>a+p.a,0)));return L}
+function aoReceiptHtml(R,ro){const B=R.B,tip=Math.round(B.tips.reduce((a,x)=>a+x.a,0)*100)/100;
+  return `<div class="rcpt${ro?" coread":""}">${ro?`<div class="rc-h"><i>TRATTORIA</i><b>57</b><small>ITALIAN KITCHEN &amp; BAR</small><span>55/57 Gisburn Road, Barnoldswick · 01282 816554</span></div>`:""}<div class="rc-m"><span>${esc(R.who)}${R.list.length>1?` · ${R.list.length} orders`:""}</span><span>Paid ${new Date(R.cx.at).toLocaleDateString("en-GB")} ${timeOf(R.cx.at)}</span></div>
+    ${B.lines.map(l=>`<div class="rc-l"><span>${l.q} × ${esc(l.n)}${(R.cx.notes[l.k]||[]).map(n=>`<i>${esc(n)}</i>`).join("")}</span><span>${money(l.q*l.p)}</span></div>${l.d?`<div class="rc-l rc-disc"><span>↳ ${esc(idiscLabel(l.d))}</span><span>−${money(l.dAmt)}</span></div>`:""}`).join("")}
+    ${R.cx.tnotes.map(n=>`<div class="rc-l"><span><i>Note: ${esc(n)}</i></span></div>`).join("")}
+    <div class="rc-l rc-sub"><span>Subtotal</span><span>${money(B.sub)}</span></div>
+    ${B.itemDisc?`<div class="rc-l rc-disc"><span>Item discounts</span><span>−${money(B.itemDisc)}</span></div>`:""}
+    ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}</span><span>−${money(B.autoDisc)}</span></div>`:""}
+    ${B.disc?`<div class="rc-l rc-disc"><span>Discount (${esc(discLabel(B.disc))})</span><span>−${money(B.orderDiscAmt)}</span></div>`:""}
+    ${!B.discAmt?`<div class="rc-l"><span><i>No discount</i></span></div>`:""}
+    <div class="rc-l rc-tot"><span>TOTAL</span><span>${money(B.total)}</span></div>
+    ${R.pays.map(p=>`<div class="rc-l rc-pay"><span>${p.l.replace(/^PAID/,"Paid")}${p.at?" · "+timeOf(p.at):""}${p.who?" · "+esc(p.who):""}</span><span>${money(p.a)}</span></div>`).join("")}
+    ${B.tips.map(x=>`<div class="rc-l rc-pay"><span>Tip (${x.m})${x.at?" · "+timeOf(x.at):""}${x.who?" · "+esc(x.who):""}</span><span>${money(x.a)}</span></div>`).join("")}
+    ${tip?`<div class="rc-l rc-tot"><span>TOTAL PAID</span><span>${money(B.total+tip)}</span></div>`:""}
+    ${ro?`<div class="rc-f">Grazie! · Thank you for dining with us</div></div>`:`<div style="display:flex;gap:8px;margin-top:10px">${canThermal()?`<button class="btn sec" data-aorcp="${R.a.id}" style="flex:1">🧾 Reprint receipt</button>`:""}<button class="btn sec" data-aorpdf="${R.a.id}" style="flex:1">📄 Save receipt PDF</button></div></div>`}`}
 function aoState(t){if(t.rejected)return ["rej","Rejected"];if(t.items.length&&t.items.every(x=>x.v))return ["del","Deleted"];if(t.closed&&t.paid)return ["paid","Paid "+t.paid];if(t.closed)return ["paid","Closed"];return ["open","Open"]}
 function renderAllOrders(){
   if(xKind!=="allord")return;
@@ -4375,10 +4528,10 @@ function renderAllOrders(){
   const cnt=k=>all.filter(t=>k==="all"||aoState(t)[0]===k).length;
   const list=all.filter(t=>aoF==="all"||aoState(t)[0]===aoF);
   $("xBody").innerHTML=`<div class="aofilt">${[["all","All"],["open","Open"],["paid","Paid"],["del","Deleted"]].map(([k,l])=>`<button data-aof="${k}" class="${aoF===k?"on":""}">${l} <b>${cnt(k)}</b></button>`).join("")}</div>
-    ${list.map(t=>{const [k,lab]=aoState(t),val=t.items.reduce((a,x)=>a+lv(x),0),open=aoOpen===t.id;
-      return `<div class="aorow ${k}${open?" open":""}"><button class="aohead" data-aoid="${t.id}"><span><b>${t.walk?"🍸":t.pickup?"🍕":""}${esc(t.label)}</b> · #${t.no||""} · ${timeOf(t.createdAt)} · ${stOf(t)==="bar"?"Bar":"Kitchen"}${t.byName?" · "+esc(t.byName):""}</span><em class="aost ${k}">${esc(lab)}</em><b class="amt">${money(val)}</b></button>
+    ${list.map(t=>{const [k,lab]=aoState(t),val=t.items.reduce((a,x)=>a+lv(x),0),open=aoOpen===t.id,R=k==="paid"?aoBill(t):null;
+      return `<div class="aorow ${k}${open?" open":""}"><button class="aohead" data-aoid="${t.id}"><span><b>${t.walk?"🍸":t.pickup?"🍕":""}${esc(t.label)}</b> · #${t.no||""} · ${timeOf(t.createdAt)} · ${stOf(t)==="bar"?"Bar":"Kitchen"}${t.byName?" · "+esc(t.byName):""}</span><em class="aost ${k}">${esc(lab)}${R&&R.B.discAmt?" · 🏷 −"+money(R.B.discAmt):""}</em><b class="amt">${money(val)}</b></button>
         ${open?`<div class="aoitems">${t.items.map(x=>`<div class="${x.v?"void":""}"><span>${x.q}× ${esc(x.n)}${x.g?" · "+esc(x.g):""}${x.note?` <i>${esc(x.note)}</i>`:""}${x.v?` <i>${esc(x.vr||"void")}${x.vb?" · "+esc(x.vb):""}</i>`:""}</span><span>${money(x.q*x.p)}</span></div>`).join("")}
-          ${t.note?`<div><i>Note: ${esc(t.note)}</i></div>`:""}${canThermal()?`<button class="btn sec aodel" data-aorep="${t.id}">🖨 Reprint this order</button>`:""}${k==="del"||k==="rej"?"":`<button class="btn dng aodel" data-aodel="${t.id}">🗑 Delete this order</button>`}</div>`:""}</div>`}).join("")||`<p class="trial">No orders here.</p>`}`;
+          ${t.note?`<div><i>Note: ${esc(t.note)}</i></div>`:""}${R?`<div class="gl-title" style="margin-top:10px"><span>Final bill · what the customer paid</span></div>${aoReceiptHtml(R)}`:""}${canThermal()?`<button class="btn sec aodel" data-aorep="${t.id}">🖨 Reprint order slip</button>`:""}${k==="del"||k==="rej"?"":`<button class="btn dng aodel" data-aodel="${t.id}">🗑 Delete this order</button>`}</div>`:""}</div>`}).join("")||`<p class="trial">No orders here.</p>`}`;
   $("xFoot").innerHTML=`${canThermal()&&list.length?`<button class="btn sec" data-aoprint>🖨 Print list</button>`:""}<button class="btn pri" data-xdone>Done</button>`}
 function aoListLines(list){const L=[PL.t("ORDERS · "+$("dateLabel").textContent.toUpperCase(),"c",1),PL.t({all:"All",open:"Open",paid:"Paid",del:"Deleted"}[aoF]+" · "+list.length+" orders","c"),PL.rule()];let tot=0;
   list.slice().reverse().forEach(t=>{const v=t.items.reduce((a,x)=>a+lv(x),0);tot+=v;L.push(PL.lr(`${timeOf(t.createdAt)} #${t.no||""} ${t.label}`,money(v)),PL.t(`  ${stOf(t)==="bar"?"Bar":"Kitchen"} · ${aoState(t)[1]}${t.byName?" · "+t.byName:""}`))});
@@ -4387,11 +4540,123 @@ function orderLines(t){const L=[PL.t(t.label+" · order #"+(t.no||""),"c",1),PL.
   t.items.forEach(x=>{L.push(PL.lr((x.v?"VOID ":"")+x.q+" x "+x.n,money(x.q*x.p)));if(x.note)L.push(PL.t("  "+x.note));if(x.v&&x.vr)L.push(PL.t("  "+x.vr+(x.vb?" · "+x.vb:"")))});
   if(t.note)L.push(PL.t("Note: "+t.note));L.push(PL.rule(),PL.lr("TOTAL",money(t.items.reduce((a,x)=>a+lv(x),0)),1));return L}
 
+// ---- ⭐ Manager → 🔒 Closed orders: every finished bill, any day, read only ----
+// Opens like the order screen (orders sent + the bill) but nothing can be changed. Reprint the receipt or the order slips.
+let coDay=null,coList=null,coOpen=null,coF="all",coQ="",coTab="bill",coLoading=false;
+const coSrc=()=>coDay===dateKey?tickets:(coList||[]);
+const coPaid=x=>x.closed&&x.paid&&!x.rejected;
+function openClosedOrders(keep){
+  if(!keep){coDay=dateKey;coList=null;coOpen=null;coF="all";coQ="";coTab="bill"}
+  openX("closed","🔒 Closed orders","Every finished bill. Tap one to see everything that happened on it.",coClick);
+  if(keep||coDay===dateKey)renderClosed();else coLoad()}
+async function coLoad(){coList=null;if(coDay===dateKey){renderClosed();return}
+  coLoading=true;renderClosed();const k=coDay;let L=[];
+  try{L=await ticketsBetween(k,k)}catch(_){toast("Couldn't load that day — check the internet")}
+  if(k!==coDay)return;coList=L;coLoading=false;renderClosed()}
+// one closed bill: the orders paid together (or closed together without paying, e.g. deleted)
+function coBills(src){
+  const done=src.filter(t=>t.items.length&&!t.hold&&(t.closed||t.rejected)).sort((a,b)=>a.createdAt-b.createdAt);
+  const seen=new Set(),out=[],key=t=>t.pickup?"p"+t.pno:t.tables.slice().sort((a,b)=>a-b).join("+")||t.label,when=t=>t.updatedAt||t.createdAt;
+  done.forEach(t=>{if(seen.has(t.id))return;let list;
+    if(coPaid(t)){const R=aoBill(t,src);list=R?R.list:[t]}
+    else list=done.filter(x=>!seen.has(x.id)&&!coPaid(x)&&key(x)===key(t)&&Math.abs(when(x)-when(t))<180000);
+    list.forEach(x=>seen.add(x.id));out.push(coBill(list,src))});
+  return out.sort((a,b)=>b.at-a.at)}
+function coBill(list,src){
+  const pt=list.find(coPaid),R=pt?aoBill(pt,src):null,t0=list[0];
+  const B=R?R.B:billOf(list),tbs=[...new Set(list.flatMap(x=>x.tables))];
+  const head=t0.pickup?(t0.walk?"Bar walk-up #":"Takeaway #")+t0.pno:tbs.length?gnameLong(tbs):t0.label;
+  const voids=list.flatMap(x=>x.items.filter(i=>i.v).map(i=>Object.assign({tk:x},i)));
+  const orig=list.reduce((a,x)=>a+x.items.reduce((s,i)=>s+i.q*i.p,0),0);
+  const tip=Math.round((R?B.tips:[]).reduce((a,x)=>a+x.a,0)*100)/100;
+  const state=R?"paid":list.every(x=>x.rejected||x.items.every(i=>i.v))?"del":"closed";
+  const at=R?R.cx.at:Math.max(...list.map(x=>x.updatedAt||x.createdAt));
+  const staff=[...new Set(list.map(x=>x.byName).filter(Boolean).concat(R?R.pays.map(p=>p.who).filter(Boolean):[]))];
+  return {id:(R?R.a:t0).id,list,R,B,head,who:R?R.who:head+(t0.pname?" · "+t0.pname:""),icon:t0.walk?"🍸":t0.pickup?"🍕":"🪑",
+    voids,orig,tip,state,at,opened:t0.createdAt,staff,pname:t0.pname||"",
+    label:state==="paid"?"Paid "+(pt.paid==="split"?"split":pt.paid):state==="del"?(list.every(x=>x.rejected)?"Rejected":"Deleted"):"Closed · not paid"}}
+function coMatch(C,f,q){f=f||coF;q=(q==null?coQ:q).trim().toLowerCase();
+  if(f==="paid"&&C.state!=="paid")return false;
+  if(f==="cx"&&!C.voids.length&&C.state==="paid")return false;
+  if(f==="disc"&&!(C.R&&C.B.discAmt))return false;
+  if(!q)return true;
+  return [C.head,C.pname,...C.staff,...C.list.map(x=>"#"+x.no),...C.list.flatMap(x=>x.items.map(i=>i.n))].some(s=>String(s).toLowerCase().includes(q))}
+function coClick(e){
+  const nv=e.target.closest("[data-conav]");if(nv){const n=nv.dataset.conav;coDay=n==="today"?todayKey():addDays(coDay,+n);if(coDay>todayKey())coDay=todayKey();coOpen=null;coLoad();return}
+  const f=e.target.closest("[data-cof]");if(f){coF=f.dataset.cof;renderClosed();return}
+  const tb=e.target.closest("[data-cotab]");if(tb){coTab=tb.dataset.cotab;renderClosed();return}
+  if(e.target.closest("[data-coback]")){coOpen=null;renderClosed();return}
+  const C=coOpen&&coBills(coSrc()).find(x=>x.id===coOpen);
+  if(e.target.closest("[data-corcp]")&&C&&C.R){const R=C.R;
+    pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",...qrPair());openClosedOrders(true);toast("🧾 Receipt sent to the printer")},"Reprint the customer's receipt");return}
+  if(e.target.closest("[data-copdf]")&&C&&C.R){const R=C.R;
+    offerPdf(receiptPdf(R.B,{who:R.who,at:R.cx.at,notes:R.cx.notes,tnotes:R.cx.tnotes,pays:R.pays}),`Trattoria57_Receipt_${R.head.replace(/[^A-Za-z0-9+]/g,"")}_${coDay}.pdf`);return}
+  const sl=e.target.closest("[data-coslip]");if(sl&&C){const t=C.list.find(x=>x.id===sl.dataset.coslip);
+    if(t)pickPrinter(to=>{printJob(to,"order","Order "+(t.no||"")+" "+t.label+" (copy)",orderLines(t),"small");openClosedOrders(true)},"Reprint this order slip");return}
+  const o=e.target.closest("[data-coid]");if(o){coOpen=o.dataset.coid;coTab="bill";renderClosed();$("xBody").scrollTop=0}}
+function renderClosed(){
+  if(xKind!=="closed")return;
+  const C=coOpen&&!coLoading&&coBills(coSrc()).find(x=>x.id===coOpen);
+  if(coOpen&&C)return renderClosedOne(C);coOpen=null;
+  $("xTitle").textContent="🔒 Closed orders";$("xSub").textContent="Every finished bill. Tap one to see everything that happened on it.";
+  const today=todayKey(),dl=coDay===today?"Today":coDay===addDays(today,-1)?"Yesterday":shortDate(coDay);
+  $("xBody").innerHTML=`<div class="conav"><button data-conav="-1" aria-label="Day before">‹</button><b>${dl}<small>${longDate(coDay)}</small></b><button data-conav="1" aria-label="Day after"${coDay>=today?" disabled":""}>›</button>${coDay!==today?`<button class="cotoday" data-conav="today">Today</button>`:""}</div>
+    <input class="cosearch" id="coQ" type="search" placeholder="🔍 Table, takeaway number, name, staff or dish" value="${esc(coQ)}" autocomplete="off">
+    <div id="coRows"></div>`;
+  $("coQ").oninput=e=>{coQ=e.target.value;renderClosedRows()};
+  renderClosedRows();
+  $("xFoot").innerHTML=`<button class="btn pri" data-xdone>Done</button>`}
+function renderClosedRows(){const el=$("coRows");if(!el)return;
+  if(coLoading){el.innerHTML=`<p class="trial">Loading ${esc(shortDate(coDay))}…</p>`;return}
+  const all=coBills(coSrc()),cnt=k=>all.filter(C=>coMatch(C,k,"")).length;
+  const list=all.filter(C=>coMatch(C)),tot=list.filter(C=>C.state==="paid").reduce((a,C)=>a+C.B.total,0);
+  el.innerHTML=`<div class="aofilt">${[["all","All"],["paid","Paid"],["cx","Voids & deletions"],["disc","Discounts"]].map(([k,l])=>`<button data-cof="${k}" class="${coF===k?"on":""}">${l} <b>${cnt(k)}</b></button>`).join("")}</div>
+    ${list.map(C=>`<button class="corow ${C.state}" data-coid="${C.id}"><span class="coic">${C.icon}</span><span class="comain"><b>${esc(C.head)}${C.pname&&C.list[0].pickup?` · ${esc(C.pname)}`:""}</b>
+      <small>${timeOf(C.opened)}–${timeOf(C.at)} · ${C.list.length} order${C.list.length===1?"":"s"}${C.staff.length?" · "+esc(C.staff.join(", ")):""}</small>
+      <span class="coflags"><em class="aost ${C.state==="paid"?"paid":"del"}">${esc(C.label)}</em>${C.voids.length&&C.state==="paid"?`<em class="cofl v">✕ ${C.voids.reduce((a,v)=>a+v.q,0)} voided</em>`:""}${C.R&&C.B.discAmt?`<em class="cofl d">🏷 −${money(C.B.discAmt)}</em>`:""}${C.tip?`<em class="cofl t">Tip ${money(C.tip)}</em>`:""}</span></span>
+      <span class="coamt">${C.state==="paid"?money(C.B.total):`<s>${money(C.orig)}</s>`}<i>›</i></span></button>`).join("")||`<p class="trial">${all.length?"Nothing matches.":"No closed orders on this day yet."}</p>`}
+    ${list.length?`<p class="cosum">${list.length} bill${list.length===1?"":"s"} · ${money(tot)} paid</p>`:""}`}
+// what happened, in time order (voids and discounts have no time of their own: they sit between the orders and the payment)
+function coEvents(C){const ev=[],B=C.B,payAt=C.R?Math.min(...C.R.pays.map(p=>p.at||C.at)):C.at,mid=payAt-1;
+  C.list.forEach(t=>{const st=stOf(t)==="bar"?"bar":"kitchen",n=t.items.reduce((a,i)=>a+i.q,0);
+    ev.push({at:t.createdAt,ic:t.qr?"📱":st==="bar"?"🍷":"🍳",tx:`${t.qr?"QR order":"Order"}${t.no?" #"+t.no:""} sent to the ${st}`,sub:`${n} item${n===1?"":"s"}${t.byName?" · "+t.byName:""}`});
+    if(t.rejected)ev.push({at:t.updatedAt||t.createdAt,ic:"🚫",tx:`QR order${t.no?" #"+t.no:""} rejected`,cls:"ev-x"});
+    if(t.tSrv&&!t.rejected)ev.push({at:t.tSrv,ic:"✅",tx:`Order${t.no?" #"+t.no:""} marked ready by the ${st}`});
+    t.items.filter(i=>i.v).forEach(i=>{const del=/^Deleted · /.test(i.vr||"");
+      ev.push({at:mid,nt:1,ic:del?"🗑":"✕",tx:`${del?"Deleted":"Voided"} ${i.q}× ${i.n} · ${money(i.q*i.p)}`,sub:(del?i.vr.slice(10):i.vr||"No reason")+(i.vb?" · by "+i.vb:""),cls:"ev-x"})})});
+  if(C.R){B.lines.filter(l=>l.d).forEach(l=>ev.push({at:mid,nt:1,ic:"🏷",tx:`Item discount: ${l.n} · ${idiscLabel(l.d)} · −${money(l.dAmt)}`,sub:l.d.by?"by "+l.d.by:"",cls:"ev-d"}));
+    if(B.autoDisc)ev.push({at:mid,nt:1,ic:"🏷",tx:`${tkLabel(B)} · −${money(B.autoDisc)}`,sub:"Automatic · food only",cls:"ev-d"});
+    if(B.disc)ev.push({at:mid,nt:1,ic:"🏷",tx:`Whole-bill discount: ${discLabel(B.disc)} · −${money(B.orderDiscAmt)}`,sub:[B.disc.note,B.disc.by?"by "+B.disc.by:""].filter(Boolean).join(" · "),cls:"ev-d"});
+    C.R.pays.forEach(p=>ev.push({at:p.at||C.at,ic:/cash/.test(p.l)?"💵":/card/.test(p.l)?"💳":"💷",tx:`${p.l.replace(/^PAID/,"Paid")} · ${money(p.a)}`,sub:p.who?"by "+p.who:"",cls:"ev-p"}));
+    B.tips.forEach(x=>ev.push({at:x.at||C.at,ic:"💝",tx:`Tip ${money(x.a)} by ${x.m}${x.tab?" ("+x.tab+")":""}`,sub:x.who?"taken by "+x.who:"",cls:"ev-p"}))}
+  ev.push({at:C.at+1,ic:"🔒",tx:C.state==="paid"?`Bill closed · ${money(C.B.total)} paid${C.tip?" + "+money(C.tip)+" tip":""}`:C.label,cls:"ev-c"});
+  return ev.sort((a,b)=>a.at-b.at)}
+function coReceiptHtml(C){const R=C.R;
+  if(!R)return `<div class="rcpt coread"><div class="rc-m"><span>${esc(C.who)}</span><span>${new Date(C.at).toLocaleDateString("en-GB")} ${timeOf(C.at)}</span></div><div class="rc-l"><span><i>Nothing was paid on this bill: every item was ${C.label==="Rejected"?"rejected":"voided or deleted"}.</i></span><span>${money(0)}</span></div></div>`;
+  return aoReceiptHtml(R,true)}
+function renderClosedOne(C){
+  $("xTitle").innerHTML=`${C.icon} ${esc(C.head)} <span class="chip colock">🔒 Closed</span>`;
+  $("xSub").textContent=`${shortDate(coDay)} · ${timeOf(C.opened)}–${timeOf(C.at)} · ${C.label}${C.R&&C.R.pays.some(p=>p.who)?" · "+[...new Set(C.R.pays.map(p=>p.who).filter(Boolean))].join(", "):""}`;
+  const orders=C.list.map(t=>`<div class="st-card"><div class="h"><span>${t.qr?"📱 ":""}Order ${t.no||""} · ${timeOf(t.createdAt)}${t.byName?" · "+esc(t.byName):""}<span class="stpill ${stOf(t)==="bar"?"sp-bar":"sp-kit"}">${stOf(t)==="bar"?"Bar":"Kitchen"}</span></span>${canThermal()?`<button class="coslip" data-coslip="${t.id}" title="Reprint this order slip">🖨</button>`:""}<span class="pill ${t.rejected||t.items.every(x=>x.v)?"new":"served"}">${t.rejected?"Rejected":t.items.every(x=>x.v)?"Deleted":"Done"}</span></div>
+      ${t.items.map(x=>x.v?`<div class="ln void"><span><s>${x.q}× ${esc(x.n)}</s><i>${/^Deleted · /.test(x.vr||"")?"DELETED · "+esc(x.vr.slice(10)):"VOID · "+esc(x.vr||"")}${x.vb?" · "+esc(x.vb):""}</i></span><span><s>${money(x.q*x.p)}</s></span></div>`
+        :`<div class="ln"><span>${x.q}× ${esc(x.n)}${x.wm?`<em class="wmtag">with main</em>`:""}${x.ws?`<em class="wmtag">as starter</em>`:""}${x.g?` <em class="wmtag">👤 ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${esc(x.note)}</i>`:""}</span><span>${money(x.q*x.p)}</span></div>`).join("")}
+      ${t.note?`<div class="ln"><i>Note: ${esc(t.note)}</i></div>`:""}</div>`).join("");
+  const ev=coEvents(C);
+  const tl=`<div class="cotl">${ev.map(x=>`<div class="ev ${x.cls||""}"><span class="t">${x.nt?"":timeOf(x.at)}</span><span class="i">${x.ic}</span><span class="d"><b>${esc(x.tx)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:""}</span></div>`).join("")}</div>`;
+  const nv=C.voids.length,nd=C.R?C.B.lines.filter(l=>l.d).length+(C.B.autoDisc?1:0)+(C.B.disc?1:0):0;
+  $("xBody").innerHTML=`<div class="ostrip coro"><b>🔒 Closed order · read only</b><span>${C.state==="paid"?`Paid ${money(C.B.total)}${C.tip?" + "+money(C.tip)+" tip":""} at ${timeOf(C.R.cx.at)}`:esc(C.label)}${(()=>{const dl=C.voids.filter(v=>/^Deleted · /.test(v.vr||"")).length,vd=nv-dl;return (vd?` · ${vd} voided`:"")+(dl&&C.state==="paid"?` · ${dl} deleted`:"")})()}</span></div>
+    <div class="cotabs"><button data-cotab="bill" class="${coTab==="bill"?"on":""}">Orders &amp; bill (${C.list.length})</button><button data-cotab="hist" class="${coTab==="hist"?"on":""}">What happened (${ev.length})</button></div>
+    <div class="sent co">${coTab==="bill"?orders+coReceiptHtml(C):tl+(nv||nd?"":`<p class="trial">No voids, deletions or discounts on this bill.</p>`)}</div>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-coback>‹ All closed</button>${C.R?`${canThermal()?`<button class="btn pri" data-corcp>🧾 Reprint receipt</button>`:""}<button class="btn sec" data-copdf>📄 Receipt PDF</button>`:""}`}
+
 // ---- menu editor (Staff → 🍽 Menu, manager PIN) ----
 let meCat=null,meDraft=null,meDirty=false;
 function openMenuEd(){meCat=meCat||CATS[0];meDraft=JSON.parse(JSON.stringify(menuOv));meDirty=false;
   openX("menued","Edit menu","Change prices, add dishes and drinks, or take items off. Saves to every tablet.",e=>{
     const c=e.target.closest("[data-mec]");if(c){meCat=c.dataset.mec;renderMenuEd();return}
+    if(e.target.closest("[data-mesecnew]")){meSecNew();return}
+    const so=e.target.closest("[data-mesecdel]");if(so){meSecDel();return}
+    if(e.target.closest("[data-mesecdeals]")){if(meDirty){toast("Save the menu first");return}closeX();openDealsEd();return}
     const h=e.target.closest("[data-mehide]");if(h){const n=meRows()[+h.dataset.mehide].n,i=meDraft.hide.indexOf(n);if(i>=0)meDraft.hide.splice(i,1);else meDraft.hide.push(n);meDirty=true;renderMenuEd();return}
     const del=e.target.closest("[data-medel]");if(del){const n=meRows()[+del.dataset.medel].n;meDraft.add=meDraft.add.filter(a=>a.n!==n);delete meDraft.price[n];delete meDraft.desc[n];meDraft.hide=meDraft.hide.filter(x=>x!==n);meDirty=true;renderMenuEd();return}
     if(e.target.closest("[data-meadd]")){meAdd();return}
@@ -4399,28 +4664,58 @@ function openMenuEd(){meCat=meCat||CATS[0];meDraft=JSON.parse(JSON.stringify(men
     if(e.target.closest("[data-meprint]")){pickPrinter(to=>{printJob(to,"menu","Menu & prices",menuLines(),"full");openMenuEd()},"Print the menu with prices");return}
     if(e.target.closest("[data-mecancel]")){if(!meDirty){closeX();return}ask("Throw away your menu changes?","Nothing has been saved yet.",()=>closeX());return}});
   renderMenuEd()}
+// ---- the manager's own sections: ＋ New section, rename, set-menu only, hide, delete ----
+const meSec=k=>(meDraft.secs||[]).find(x=>x.n===k);
+function meFoodCats(){const base=BASE_MENU.map(c=>c[0]).filter(k=>!BAR_CATS.has(k)&&k!=="Deals"),own=(meDraft.secs||[]).map(x=>x.n),at=base.indexOf("Specials")+1;
+  return [...base.slice(0,at),...own,...base.slice(at)]}
+function meSecNew(){meDraft.secs=meDraft.secs||[];if(meDraft.secs.length>=12){toast("12 sections is the most");return}
+  let n="New section",i=2;while(meDraft.secs.some(x=>x.n===n)||BASE_MENU.some(c=>c[0]===n))n="New section "+i++;
+  meDraft.secs.push({n,set:false,off:false});meCat=n;meDirty=true;renderMenuEd();
+  requestAnimationFrame(()=>{const i=$("xBody").querySelector("[data-mesecname]");if(i){try{i.focus();i.select()}catch(_){}}})}
+function meSecRename(v){const S=meSec(meCat);if(!S)return;const n=String(v||"").replace(/\s+/g," ").trim().slice(0,24);if(n===S.n)return;
+  const clash=n&&(BASE_MENU.some(c=>c[0].toLowerCase()===n.toLowerCase())||meDraft.secs.some(x=>x!==S&&x.n.toLowerCase()===n.toLowerCase()));
+  if(!n||clash){toast(n?`There's already a section called ${n}`:"Type a name for the section");renderMenuEd();return}
+  const o=S.n;S.n=n;meDraft.add.forEach(a=>{if(a.cat===o)a.cat=n});
+  (meDraft.deals||[]).forEach(D=>{if(D.sec===o)D.sec=n;D.slots.forEach(sl=>{sl.from=sl.from.map(f=>f.startsWith("cat:")&&f.slice(4).split("#")[0]===o?"cat:"+n+f.slice(4+o.length):f)})});
+  meCat=n;meDirty=true;renderMenuEd()}
+function meSecDel(){const S=meSec(meCat);if(!S)return;const k=S.n,dishes=meDraft.add.filter(a=>a.cat===k).length,sets=(meDraft.deals||[]).filter(D=>D.sec===k).length;
+  ask(`Delete the ${k} section?`,`${dishes} dish${dishes===1?"":"es"}${sets?` and ${sets} set menu${sets===1?"":"s"}`:""} come off every tablet when you save. Orders already sent keep them.`,()=>{
+    meDraft.secs=meDraft.secs.filter(x=>x!==S);const gone=new Set(meDraft.add.filter(a=>a.cat===k).map(a=>a.n));
+    meDraft.add=meDraft.add.filter(a=>a.cat!==k);gone.forEach(n=>{delete meDraft.price[n];delete meDraft.desc[n];if(meDraft.xl)delete meDraft.xl[n]});meDraft.hide=meDraft.hide.filter(n=>!gone.has(n));
+    if(meDraft.deals)meDraft.deals=meDraft.deals.filter(D=>D.sec!==k);meCat="Starters";meDirty=true;renderMenuEd()})}
+const CRS_NAME={s:"Starter",m:"Main",d:"Dessert"};
+const crsSel=(attr,v)=>`<select class="mecrs" ${attr}>${["s","m","d"].map(c=>`<option value="${c}"${(v||"m")===c?" selected":""}>${CRS_NAME[c]}</option>`).join("")}</select>`;
+function meSecPanel(){const S=meSec(meCat);if(!S)return "";const sets=(meDraft.deals||[]).filter(D=>D.sec===S.n);
+  return `<div class="mesec"><div class="mesrow"><b>Your section</b><input data-mesecname maxlength="24" value="${esc(S.n)}" placeholder="Section name, e.g. Christmas"><button class="btn dng meh" data-mesecdel>🗑 Delete section</button></div>
+    <div class="mesrow"><label><input type="checkbox" data-mesecset${S.set?" checked":""}> Set menu only</label><small>Dishes aren't sold on their own: staff pick them inside a set menu price (e.g. 3 courses £74.95)</small></div>
+    <div class="mesrow"><label><input type="checkbox" data-mesecoff${S.off?" checked":""}> Hide from the tablets for now</label><small>Keeps everything for next time</small></div>
+    ${S.set?`<div class="meset"><b>Set menus in this tab</b>${sets.length?sets.map(D=>`<span>🎄 ${esc(D.n)} · ${money(+D.p||0)} <small>${D.slots.map(sl=>esc(sl.l||"Choice")).join(" · ")}</small></span>`).join(""):`<small>None yet.</small>`}
+      <small>Prices and choices are in 🏷 Deals &amp; offers — set “Show in” to ${esc(S.n)}. Choices can be “All ${esc(S.n)} starters / mains / desserts”.</small><button class="btn sec meh" data-mesecdeals>🏷 Open Deals &amp; offers</button></div>`:""}</div>`}
 function meRows(){const base=(BASE_MENU.find(c=>c[0]===meCat)||[0,[]])[1].map(([n,p,d])=>({n,p0:p,d0:d,custom:false}));
-  return base.concat(meDraft.add.filter(a=>a.cat===meCat).map(a=>({n:a.n,p0:a.p,d0:a.d,custom:true})))}
+  return base.concat(meDraft.add.filter(a=>a.cat===meCat).map(a=>({n:a.n,p0:a.p,d0:a.d,custom:true,c:a.c,en:a.en})))}
 function renderMenuEd(){
-  if(xKind!=="menued")return;const rows=meRows(),hide=new Set(meDraft.hide);
-  const tabs=`<div class="mecats">${[["Drinks",CATS.filter(k=>BAR_CATS.has(k))],["Food",CATS.filter(k=>!BAR_CATS.has(k)&&k!=="Deals")]].map(([t,ks])=>`<div><small>${t}</small>${ks.map(k=>`<button data-mec="${esc(k)}" class="${k===meCat?"on":""}">${esc(k)}</button>`).join("")}</div>`).join("")}</div>`;
-  $("xBody").innerHTML=tabs+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
-    return `<div class="merow${off?" off":""}"><span class="men"><b>${esc(r.n)}</b>${r.custom?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)"></span>
-      <label class="mep${chg?" chg":""}">£<input type="number" step="0.05" min="0" max="999" inputmode="decimal" data-mep="${i}" value="${p.toFixed(2)}"></label>
-      ${BAR_CATS.has(meCat)?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
+  if(xKind!=="menued")return;if(!BASE_MENU.some(c=>c[0]===meCat)&&!meSec(meCat))meCat="Starters";
+  const rows=meRows(),hide=new Set(meDraft.hide),own=meSec(meCat),setOnly=!!(own&&own.set);
+  const tabs=`<div class="mecats">${[["Drinks",BASE_MENU.map(c=>c[0]).filter(k=>BAR_CATS.has(k))],["Food",meFoodCats()]].map(([t,ks])=>`<div><small>${t}</small>${ks.map(k=>`<button data-mec="${esc(k)}" class="${k===meCat?"on":""}${meSec(k)?" own":""}">${esc(k)}</button>`).join("")}${t==="Food"?`<button data-mesecnew class="mesnew">＋ New section</button>`:""}</div>`).join("")}</div>`;
+  $("xBody").innerHTML=tabs+meSecPanel()+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
+    return `<div class="merow${off?" off":""}"><span class="men"><b>${esc(r.n)}</b>${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}</span>
+      ${own?crsSel(`data-mecrs="${i}"`,r.c):""}${setOnly?"":`<label class="mep${chg?" chg":""}">£<input type="number" step="0.05" min="0" max="999" inputmode="decimal" data-mep="${i}" value="${p.toFixed(2)}"></label>`}
+      ${BAR_CATS.has(meCat)||setOnly?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
       <button class="btn sec meh" data-mehide="${i}">${off?"↩ Put back":"Remove"}</button>${r.custom?`<button class="btn dng meh" data-medel="${i}" title="Delete for good">🗑</button>`:""}</div>`}).join("")}</div>
     ${meCat==="Specials"?`<div class="mehint" style="background:#fff6dc;border:1px solid #c79a2b;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px">⭐ Add today's or this week's specials here. They show on the tablets and the QR menu straight away and go to the kitchen with the mains. When a special is finished, tap <b>Remove</b> on it. The Specials tab hides itself when it's empty.</div>`:""}
-    <div class="meadd"><b>+ Add to ${esc(meCat)}</b><div class="meaddrow"><input id="meN" maxlength="60" placeholder="Name, e.g. Pizza Tartufo"><label class="mep">£<input id="meP" type="number" step="0.05" min="0" max="999" inputmode="decimal" placeholder="0.00"></label></div>
-      <input id="meD" maxlength="80" placeholder="Description (optional)"><button class="btn sec" data-meadd style="max-width:none;width:100%;margin-top:6px">Add item</button></div>`;
+    ${own&&!rows.length?`<p class="trial">No dishes in ${esc(meCat)} yet — add the first one below.</p>`:""}
+    <div class="meadd"><b>+ Add to ${esc(meCat)}</b><div class="meaddrow"><input id="meN" maxlength="60" placeholder="${own?"Name, e.g. Tacchino Arrosto":"Name, e.g. Pizza Tartufo"}">${own?crsSel(`id="meC"`,"m"):""}${setOnly?"":`<label class="mep">£<input id="meP" type="number" step="0.05" min="0" max="999" inputmode="decimal" placeholder="0.00"></label>`}</div>
+      <input id="meD" maxlength="80" placeholder="Description (optional)">${BAR_CATS.has(meCat)?"":`<input id="meE" maxlength="40" placeholder="English name for the kitchen ticket (optional), e.g. Roast Turkey" style="margin-top:6px">`}<button class="btn sec" data-meadd style="max-width:none;width:100%;margin-top:6px">Add item</button></div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-mecancel>Cancel</button>${canThermal()&&!meDirty?`<button class="btn sec" data-meprint>🖨 Print menu</button>`:""}<button class="btn pri" data-mesave>${meDirty?"💾 Save menu":"Save menu"}</button>`}
 function menuLines(){const L=[PL.t("FULL MENU & PRICES","c",1),PL.t(new Date().toLocaleDateString("en-GB"),"c"),PL.rule()];let n=0;
-  MENU.forEach(([cat,list])=>{if(!list.length)return;L.push(PL.t(""),PL.t(cat.toUpperCase(),"l",1),PL.rule());list.forEach(([nm,pr])=>{n++;L.push(PL.lr(nm,money(pr)))})});
+  MENU.forEach(([cat,list])=>{if(!list.length)return;L.push(PL.t(""),PL.t(cat.toUpperCase(),"l",1),PL.rule());list.forEach(([nm,pr])=>{n++;L.push(PL.lr(nm,setDish(nm)?"":money(pr)))})});
   L.push(PL.t(""),PL.rule(),PL.lr(n+" items on the menu","",1));return L}
-function meAdd(){const n=($("meN").value||"").replace(/\s+/g," ").trim(),p=Math.round(+$("meP").value*100)/100,d=($("meD").value||"").trim();
-  if(!n){toast("Type a name");return}if(!isFinite(p)||p<0||$("meP").value===""){toast("Type a price");return}
-  if(ITEMS[n]||meDraft.add.some(a=>a.n===n)){toast(`"${n}" is already on the menu`);return}
-  meDraft.add.push({n,cat:meCat,p,d});meDirty=true;renderMenuEd();toast(`Added ${n} — tap Save menu`)}
-async function meSave(){const ov=cleanMenuOv(meDraft);menuOv=ov;applyMenu();
+function meAdd(){const set=isSetSecDraft(meCat),n=($("meN").value||"").replace(/\s+/g," ").trim(),pv=set?"0":$("meP").value,p=Math.round(+pv*100)/100,d=($("meD").value||"").trim(),en=$("meE")?$("meE").value.replace(/\s+/g," ").trim():"";
+  if(!n){toast("Type a name");return}if(!isFinite(p)||p<0||pv===""){toast("Type a price");return}
+  if((ITEMS[n]&&!ITEMS[n].hidden&&MENU.some(m=>m[1].some(x=>x[0]===n)))||meDraft.add.some(a=>a.n===n)||BASE_MENU.some(c=>c[1].some(x=>x[0]===n))){toast(`"${n}" is already on the menu`);return}
+  meDraft.add.push(Object.assign({n,cat:meCat,p,d},meSec(meCat)?{c:$("meC").value}:{},en?{en}:{}));meDirty=true;renderMenuEd();toast(`Added ${n} — tap Save menu`)}
+const isSetSecDraft=k=>!!(meSec(k)||{}).set;
+async function meSave(){if((meDraft.secs||[]).some(x=>/^New section( \d+)?$/.test(x.n))){toast("Give your new section a name first");return}const ov=cleanMenuOv(meDraft);menuOv=ov;applyMenu();
   try{localStorage.setItem("t57-menu",JSON.stringify(ov))}catch(e){}
   if(db&&!readOnly){try{await db.doc("settings/menu").set(ov)}catch(e){toast("Saved here, but couldn't sync — try again");return}}
   meDirty=false;closeX();toast("Menu saved — every tablet updates now")}
@@ -4428,13 +4723,21 @@ $("xBody").addEventListener("input",e=>{if(xKind!=="menued")return;const rows=me
   const pi=e.target.dataset.mep;if(pi!==undefined){const r=rows[+pi],v=Math.round(+e.target.value*100)/100;if(e.target.value!==""&&isFinite(v)&&v>=0){if(v===r.p0)delete meDraft.price[r.n];else meDraft.price[r.n]=v;e.target.parentElement.classList.toggle("chg",v!==r.p0);meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}}
   const xi=e.target.dataset.mexl;if(xi!==undefined){const r=rows[+xi],v=xlRule(e.target.value);meDraft.xl=meDraft.xl||{};if(v)meDraft.xl[r.n]=v;else delete meDraft.xl[r.n];
     e.target.parentElement.classList.toggle("on",!!v);e.target.parentElement.classList.toggle("bad",!!e.target.value.trim()&&!v);meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}
+  const ei=e.target.dataset.meen;if(ei!==undefined){const a=meDraft.add.find(x=>x.n===rows[+ei].n);if(a){const v=e.target.value.replace(/\s+/g," ").trim();if(v)a.en=v;else delete a.en;meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}}
   const di=e.target.dataset.med;if(di!==undefined){const r=rows[+di],v=e.target.value.trim();if(v===(r.d0||""))delete meDraft.desc[r.n];else meDraft.desc[r.n]=v;meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}});
+
+$("xBody").addEventListener("change",e=>{if(xKind!=="menued")return;const t=e.target,S=meSec(meCat);
+  if(t.matches("[data-mesecname]")){meSecRename(t.value);return}
+  if(t.matches("[data-mesecset]")&&S){S.set=t.checked;meDirty=true;renderMenuEd();return}
+  if(t.matches("[data-mesecoff]")&&S){S.off=t.checked;meDirty=true;renderMenuEd();return}
+  const ci=t.dataset.mecrs;if(ci!==undefined){const a=meDraft.add.find(x=>x.n===meRows()[+ci].n);if(a){a.c=t.value;meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}}});
 
 // ---- deals & offers editor (⭐ Manager → 🏷 Deals & offers, manager PIN) ----
 // name + price + when it's on, then 1–5 choices (each: whole menu sections and/or single dishes), plus priced add-ons
 let dlDraft=null,dlDirty=false;
 const DL_MAX_SLOTS=5;
-function dlSrcLabel(f){return f.startsWith("cat:")?"All "+f.slice(4):f.slice(5)}
+const CRS_PL={s:"starters",m:"mains",d:"desserts"};
+function dlSrcLabel(f){if(!f.startsWith("cat:"))return f.slice(5);const [k,c]=f.slice(4).split("#");return "All "+k+(c?" "+(CRS_PL[c]||""):"")}
 function openDealsEd(){dlDraft=JSON.parse(JSON.stringify(dealsNow()));dlDirty=false;
   openX("dealsed","🏷 Deals & offers","Make a deal: its name and price, when it's on, then the choices staff pick from underneath. Saves to every tablet.",e=>{
     const b=e.target.closest("button");if(!b)return;const d=b.dataset,D=d.di!=null?dlDraft[+d.di]:null;
@@ -4457,13 +4760,16 @@ function openDealsEd(){dlDraft=JSON.parse(JSON.stringify(dealsNow()));dlDirty=fa
     dlDirty=true;renderDealsEd()});
   renderDealsEd()}
 function dlAddOptions(){const cats=CATS.filter(k=>k!=="Deals"&&k!=="Mixers"&&catHas(k));
+  const own=cats.filter(isOwnSec);
   return `<option value="">＋ Add a menu section or a dish…</option><optgroup label="A whole section (new dishes join automatically)">${cats.map(k=>`<option value="cat:${esc(k)}">All ${esc(k)}</option>`).join("")}</optgroup>`+
+    own.map(k=>`<optgroup label="${esc(k)} by course (new dishes join automatically)">${["s","m","d"].map(c=>`<option value="cat:${esc(k)}#${c}">All ${esc(k)} ${CRS_PL[c]}</option>`).join("")}</optgroup>`).join("")+
     cats.map(k=>`<optgroup label="${esc(k)}">${MENU.find(m=>m[0]===k)[1].filter(([n])=>!isPizzaAddon(n)).map(([n])=>`<option value="item:${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`).join("")}
 function renderDealsEd(){if(xKind!=="dealsed")return;const opts=dlAddOptions();
   const days=[1,2,3,4,5,6,0];
   $("xBody").innerHTML=(dlDraft.length?"":`<p class="trial">No deals yet. Tap <b>＋ New deal</b>.</p>`)+dlDraft.map((D,i)=>`<div class="dlcard${D.on?"":" off"}">
     <div class="dlhead"><input data-di="${i}" data-dlf="n" maxlength="40" placeholder="Deal name, e.g. Monday Special" value="${esc(D.n)}"><label class="mep">£<input data-di="${i}" data-dlf="p" type="number" step="0.05" min="0" max="999" inputmode="decimal" value="${(+D.p||0).toFixed(2)}"></label></div>
     <input class="dldesc" data-di="${i}" data-dlf="d" maxlength="80" placeholder="What's included (shows on the tablets), e.g. Any starter, pizza or pasta and a coffee" value="${esc(D.d)}">
+    ${(menuOv.secs||[]).length?`<div class="dlwhen"><span>Show in</span><select data-di="${i}" data-dlf="sec"><option value="">🏷 Deals tab</option>${menuOv.secs.map(x=>`<option value="${esc(x.n)}"${D.sec===x.n?" selected":""}>${esc(x.n)} tab</option>`).join("")}</select></div>`:""}
     <div class="dlwhen"><span>When?</span>${days.map(v=>`<button data-di="${i}" data-dlday="${v}" class="${D.days.includes(v)?"on":""}">${DAY_NAMES[v]}</button>`).join("")}
       <label>from <input data-di="${i}" data-dlf="from" type="time" value="${esc(D.from)}"></label><label>to <input data-di="${i}" data-dlf="to" type="time" value="${esc(D.to)}"></label>${D.from||D.to?`<button data-di="${i}" data-dlallday class="lnk">All day</button>`:""}
       <small>${D.days.length?"":"No days ticked = every day. "}Staff are warned if they ring it in outside these times.</small></div>
@@ -4524,8 +4830,9 @@ function showUndo(ids,cartCopy,note,lead){
 // ---- course pacing: starters first, mains held until the waiter (or kitchen) fires them ----
 const STARTER_CATS=new Set(["Starters","Garlic Pizzas"]);
 // course of a dish, printed as STARTERS / MAINS / DESSERTS sections on kitchen tickets
-function courseOf(n){const it=ITEMS[n];if(!it||it.station==="bar")return "";return STARTER_CATS.has(it.cat)?"s":it.cat==="Desserts"?"d":"m"}
-function courseSplit(c){const food=c.filter(x=>ITEMS[x.n].station!=="bar");const st=food.filter(x=>STARTER_CATS.has(ITEMS[x.n].cat)),mn=food.filter(x=>!STARTER_CATS.has(ITEMS[x.n].cat));
+// dishes in the manager's own sections carry their own course (starter / main / dessert)
+function courseOf(n){const it=ITEMS[n];if(!it||it.station==="bar")return "";if(it.c)return it.c;return STARTER_CATS.has(it.cat)?"s":it.cat==="Desserts"?"d":"m"}
+function courseSplit(c){const food=c.filter(x=>ITEMS[x.n].station!=="bar");const st=food.filter(x=>courseOf(x.n)==="s"),mn=food.filter(x=>courseOf(x.n)!=="s");
   return st.length&&mn.length?{st,mn}:null}
 // ---- scheduled pickups: "ready for 19:30" — the kitchen gets it PICK_LEAD minutes before (drinks 5 min before) ----
 const PICK_LEAD=20;
@@ -4678,11 +4985,12 @@ function webMenuDoc(){const cats=[],items=[],addons={};
   const dish=(n,p,d,cat)=>{const o={n,en:enOf(n),kn:kitchenEn(n),d:d||"",cat,p,tk:tkOk(n)};const c=ch(n);if(c)o.ch=c;
     const x=ITEMS[xlName(n)];if(x){o.xl=x.xlr?priceOf(x.n):Math.round((priceOf(n)+xlHalf(n))*100)/100}
     const ex=addonsFor(n);if(ex.length){o.ex=ex;ex.forEach(addAd)}return o};
-  MENU.forEach(([cat,list])=>{if(BAR_CATS.has(cat)||cat==="Deals")return;const got=list.filter(([n,p])=>p>0&&!isAd(n));if(!got.length)return;cats.push(cat);
+  const setSec=c=>{const o=ownSec(c);return !!(o&&(o.set||o.off))};   // set-menu sections (e.g. Christmas Day) are dine-in only, not on the takeaway menu
+  MENU.forEach(([cat,list])=>{if(BAR_CATS.has(cat)||cat==="Deals"||setSec(cat))return;const got=list.filter(([n,p])=>p>0&&!isAd(n));if(!got.length)return;cats.push(cat);
     got.forEach(([n,p,d])=>items.push(dish(n,p,d,cat)))});
   pizzaExtras(halfChoices("Pizza")[0]||"").forEach(addAd);
   const halves={};["Pizza","Garlic Pizzas"].forEach(c=>{const l=halfChoices(c).filter(n=>ITEMS[n]&&!ITEMS[n].hidden);if(l.length>1&&cats.includes(c))halves[c]=l});
-  const deals=[];dealsNow().forEach(D=>{if(!D.on||!ITEMS[D.n]||!ITEMS[D.n].deal)return;
+  const deals=[];dealsNow().forEach(D=>{if(!D.on||!ITEMS[D.n]||!ITEMS[D.n].deal||(D.sec&&setSec(D.sec)))return;
     const slots=D.slots.map((sl,i)=>({i,l:sl.l||"Choice "+(i+1),ch:dealChoices(sl).filter(food)})).filter(sl=>sl.ch.length);   // drinks (e.g. the coffee) aren't sold online
     if(!slots.length)return;slots.forEach(sl=>sl.ch.forEach(n=>{if(!items.some(x=>x.n===n)&&ITEMS[n])items.push(Object.assign(dish(n,ITEMS[n].p,ITEMS[n].d,ITEMS[n].cat),{only:1}))}));
     deals.push({n:D.n,p:priceOf(D.n),d:D.d||"",when:dealWhen(D),days:D.days||[],from:D.from||"",to:D.to||"",slots,ad:(D.addons||[]).map(a=>({n:dealAddonName(a,D),l:a.n,p:priceOf(dealAddonName(a,D))})),dropped:D.slots.length-slots.length})});
@@ -4734,7 +5042,7 @@ function bdayMsg(P){const first=(P.name||"").split(" ")[0]||"there";return `Happ
 function renderGuests(){
   if(xKind!=="guests")return;const all=Object.entries(guestStore.docs);
   if(gEdit){const k=gEdit,P=k==="new"?{}:guestStore.docs[k]||{};
-    $("xBody").innerHTML=`<div class="gform"><div class="fld"><label>Name</label><input id="gfName" maxlength="60" value="${esc(P.name||"")}"></div>
+    $("xBody").typingHTML=`<div class="gform"><div class="fld"><label>Name</label><input id="gfName" maxlength="60" value="${esc(P.name||"")}"></div>
       <div class="fld"><label>Phone</label><input id="gfPhone" type="tel" maxlength="30" value="${esc(P.phone||"")}"${k==="new"?"":" readonly"}></div>
       <div class="fld"><label>Birthday (dd/mm)</label><input id="gfBday" maxlength="5" inputmode="numeric" value="${esc(bdayTxt(P.bday))}"></div>
       <div class="fld"><label>Allergies (warned every visit)</label><input id="gfAlg" maxlength="120" value="${esc(P.allergy||"")}" placeholder="e.g. Nut allergy"></div>
@@ -4745,7 +5053,7 @@ function renderGuests(){
   const bd=all.filter(([k,P])=>P.bday&&daysToBday(P.bday)<=14).sort((a,b)=>daysToBday(a[1].bday)-daysToBday(b[1].bday));
   const q=gq.toLowerCase().trim(),qd=q.replace(/\D/g,"");
   const list=all.filter(([k,P])=>!q||(P.name||"").toLowerCase().includes(q)||(qd.length>=3&&k.includes(qd))).sort((a,b)=>((b[1].visits||0)+(b[1].ta||0))-((a[1].visits||0)+(a[1].ta||0))||(a[1].name||"").localeCompare(b[1].name||"")).slice(0,80);
-  $("xBody").innerHTML=`<div class="gl-title"><span>🎂 Birthdays · next 2 weeks</span><em>${bd.length}</em></div>
+  $("xBody").typingHTML=`<div class="gl-title"><span>🎂 Birthdays · next 2 weeks</span><em>${bd.length}</em></div>
     ${bd.length?bd.map(([k,P])=>{const n=daysToBday(P.bday),sent=P.bdaySent===yr;
       return `<div class="gprow"><span><b>${esc(P.name||P.phone)}</b><small>${esc(bdayTxt(P.bday))} · ${bdayWhen(n)}${P.visits?" · "+P.visits+" visits":""}</small></span>${sent?`<em>Texted ✓</em>`:`<a class="btn sec smsb" data-gsent="${k}" href="sms:${encodeURIComponent(P.phone)}?body=${encodeURIComponent(bdayMsg(P))}">💬 Text</a>`}</div>`}).join(""):`<p class="trial">No birthdays in the next two weeks. Add them on bookings or here.</p>`}
     <div class="gl-title" style="margin-top:14px"><span>All guests</span><em>${all.length}</em></div>
@@ -4768,7 +5076,7 @@ function barTake(){
     const b=e.target.closest("[data-bt]");if(!b)return;closeX();
     if(b.dataset.bt==="walk"){if(dateKey!==todayKey())setDate(todayKey());openPickup(0,"menu");ord.walk=true}else openOrder(+b.dataset.bt,"menu");
     ord.barMode=true;ord.cat=CATS.find(k=>BAR_CATS.has(k));renderOrder()});
-  $("xBody").innerHTML=`<button class="btpick walk" data-bt="walk">🚶 Walk-up · pay now</button><div class="btgrid">${gs.map(g=>{const busy=activeFor(g).length;
+  $("xBody").typingHTML=`<button class="btpick walk" data-bt="walk">🚶 Walk-up · pay now</button><div class="btgrid">${gs.map(g=>{const busy=activeFor(g).length;
     return `<button class="btpick${busy?" busy":""}${isBar(Math.min(...g))?" isbar":""}" data-bt="${leadOf(g)}">${esc(gname(g))}${busy?"<small>open</small>":""}</button>`}).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`}
 $("barTake").onclick=()=>{if(!waiter&&staffList().length){toast("Who's on the bar? Pick your name");pickWaiter(barTake);return}barTake()};
@@ -4862,7 +5170,7 @@ function openSplit(){
       const pt=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);
       ask(`Remove ${money(p.a)} ${p.m} payment?`,"Only if it was taken by mistake."+(pt?` Its ${money(pt)} tip comes off too.`:""),async()=>{await patchTicket(B.anchor,{pays:B.pays.filter((_,j)=>j!==i),tips:B.tips.filter(x=>x.at!==p.at)});ticketsChanged();renderSplit()});return}
     if(!sp)return;const k=sp.dataset.sp;
-    if(k==="n-"||k==="n+"){spl.n=Math.max(2,Math.min(20,spl.n+(k==="n+"?1:-1)));renderSplit();return}
+    if(k==="n-"||k==="n+"){spl.n=Math.max(2,Math.min(MAXPARTY,spl.n+(k==="n+"?1:-1)));renderSplit();return}
     const st=splitNums();
     const pm=/c$/.test(k)?"card":"cash",tipAsk=(amt,what,fn)=>{if(!(amt>0))return;askPay(`${money(amt)} by ${pm}?`,what,amt,pm,fn)};
     if(k==="ec"||k==="eh")tipAsk(st.each,`One of ${spl.n} even shares.`,tip=>recordPay(st.each,pm,{},"",tip));
@@ -5002,7 +5310,7 @@ async function finishBill(pay,tip){
     const tableTip=Math.round(tips.filter(x=>!x.tab).reduce((a,x)=>a+x.a,0)*100)/100;
     const paidLines=tot=>(tablePays.length?tablePays.map(p=>PL.lr("PAID "+p.m,money(p.a),1)):[PL.lr("PAID ("+pay+")",money(tot),1)]).concat(tableTip?[PL.rule(),...tipLines(tableTip,tablePays.length?tablePays.reduce((a,p)=>a+p.a,0):tot)].slice(0,-1):[]);
     if(named&&!isP){const TB=tabBillBy(all,x=>{const s=shOf(x);return s?s.filter(n=>!paidTabs.has(n)).length/s.length:!x.g||!paidTabs.has(x.g)});L=TB.live.some(t=>t.items.some(x=>!x.v))?billLines(TB,paidTabs.size?"":"Table"):null;if(L)L.splice(L.length-3,0,...paidLines(TB.total),PL.rule())}
-    else{L=billLines(B);L.splice(L.length-3,0,...paidLines(B.total),PL.rule())}
+    else{L=billLines(B,"",{noPays:true});L.splice(L.length-3,0,...paidLines(B.total),PL.rule())}
     if(L)
     printJob(rcpPrinter(),"receipt","Receipt "+(isP?"Takeaway "+pno:gname(g)),L,"full",...qrPair());
   }
@@ -5125,6 +5433,89 @@ async function printJob(to,kind,title,lines,logo,social,review,quiet){
     else toast(`⚠ The ${prName(to)} printer isn't working (${bad}) — this will print when it's back on`,6000)}catch(e){toast("Couldn't send to printer — try again")}
 }
 const PL={t:(t,a,b,s)=>({t:String(t),a:a||"l",b:b?1:0,s:s||1}),lr:(l,r,b,s)=>Object.assign({l:String(l),r:String(r),b:b?1:0},s>1?{s}:{}),rule:c=>({rule:c||"-"}),gap:()=>({t:""})};
+
+// ---- party pre-orders: the order screen, the PRE-ORDER kitchen ticket and printing it at the set time ----
+const preCount=p=>p&&Array.isArray(p.items)?p.items.filter(x=>!isDeal(x.n)).reduce((a,x)=>a+(x.q||1),0):0;   // a set menu / deal line is only its price: its dishes are counted
+const preDay=(key,p)=>p.when==="before"?addDays(key,-1):key;
+const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt()+":00").getTime();
+function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt()}
+function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
+  return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}</b>
+    <button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>
+    ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
+    <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenTxt(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+function preTodayStrip(b){const p=b.pre;
+  if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
+  const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
+  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
+    <small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small></div>`}
+async function savePre(){const P=ord.pre,b=state.bookings[P.L];
+  if(readOnly){toast("View only — you can't save bookings");return}
+  if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
+  const items=JSON.parse(JSON.stringify(P.cart)),old=b.pre;
+  if(!items.length){toast("Add some food first, or tap Remove pre-order");return}
+  b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||""});
+  save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenTxt(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
+$("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
+  const w=e.target.closest("[data-prew]");if(w&&ord.pre){ord.pre.when=w.dataset.prew;renderOrder();return}
+  if(e.target.closest("[data-predel]")&&ord.pre){const L=ord.pre.L;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=state.bookings[L];if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
+  if(e.target.closest("[data-preedit]")){startPre(ord.lead);renderOrder();return}
+  if(e.target.closest("[data-prego]")){const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
+    carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).concat(carts[ord.lead]||[]);keepCarts();
+    ord.note=["PRE-ORDER",b.pre.note].filter(Boolean).join(" · ");ord.fromPre=b.pre.ver;ord.tab="menu";ord.review=true;ord.covers=Math.max(1,partyOf(b));renderOrder();
+    toast("Check it, then tap Send to kitchen");return}
+});
+// the ticket: big and bold so it can't be mistaken for tonight's orders
+function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
+  const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.filter(i=>!i.v&&!isDeal(i.n));
+  const crs=i=>{const c=courseOf(i.n);return i.wm&&c==="s"?"m":i.ws&&c==="m"?"s":c};
+  L.push(PL.t("*** KITCHEN ***","c",1));
+  L.push(PL.t("PRE-ORDER","c",1,3));
+  if(upd)L.push(PL.t("UPDATED - BIN THE LAST ONE","c",1,2));
+  L.push(PL.rule("="));
+  L.push(PL.t(key===t?"TODAY":key===addDays(t,1)?"TOMORROW":"","c",1,3));
+  L.push(PL.t(new Date(key+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).toUpperCase(),"c",1,3));
+  L.push(PL.t(b.time||"--:--","c",1,4));
+  L.push(PL.rule("="));
+  L.push(PL.t(gnameLong(x.g).toUpperCase(),"l",1,2));
+  L.push(PL.t(`${nm} · ${partyOf(b)} guests`,"l",1,2));
+  L.push(PL.t(`${preCount(p)} dishes${p.by?" · taken by "+p.by:""}`));
+  L.push(PL.rule());
+  const sec=(title,list)=>{if(!list.length)return;L.push(PL.gap());L.push(PL.t(title,"c",1,2));L.push(PL.rule());
+    list.forEach(i=>{L.push(PL.t(`${i.q||1} x ${kitchenEn(i.n)}`,"l",1,2));if(i.g)L.push(PL.t("   for: "+i.g,"l",1));
+      if(Array.isArray(i.pc))i.pc.filter(v=>typeof v==="string"&&v).forEach(v=>L.push(PL.t("   - "+v)));
+      if(i.px)L.push(PL.t("   + "+i.px));if(i.dn&&!String(i.note||"").includes(i.dn))L.push(PL.t("   > "+i.dn,"l",1));if(i.note)L.push(PL.t((isAlg(i.note)?"   > !! ":"   > ")+i.note,"l",1,isAlg(i.note)?2:1))})};
+  const food=items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station!=="bar"||!ITEMS[i.n]);
+  sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
+  sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
+  L.push(PL.rule());
+  if(p.note)L.push(PL.t("NOTE: "+p.note,"l",1,2));
+  if(b.notes)L.push(PL.t("BOOKING: "+b.notes,"l",1,isAlg(b.notes)?2:1));
+  if(isAlg(p.note)||isAlg(b.notes)||items.some(i=>isAlg(i.note)))L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
+  L.push(PL.rule());
+  L.push(PL.t("Prep ticket. Nothing to cook until","c"));L.push(PL.t("the waiter sends it when the party arrives.","c"));
+  L.push(PL.t("Printed "+new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),"c"));
+  return L}
+function preList(st){const out=[];for(const g of unitsOf(st.groups))tableDay(st,g).forEach(x=>{if(x.b.pre)out.push({ref:x.ref,b:x.b,g})});return out}
+// every minute each tablet checks today's and tomorrow's pre-orders; the first one past its print time sends it to the kitchen printer.
+// The database lets only one tablet claim each version, so it prints once. Changed after printing → prints again, marked UPDATED.
+let preBusy=false,preTmrAt=0;
+async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;preBusy=true;
+  try{const t=todayKey(),keys=[t];
+    // tomorrow's "print the day before" ones: only after today's print time, and only every 10 minutes (each check downloads tomorrow's plan)
+    if(Date.now()>=new Date(t+"T"+preAt()+":00").getTime()&&(dateKey===addDays(t,1)||Date.now()-preTmrAt>=600000)){keys.push(addDays(t,1));if(dateKey!==addDays(t,1))preTmrAt=Date.now()}
+    for(const key of keys){const st0=await loadDay(key);
+    for(const x of preList(st0)){const p=x.b.pre;if(p.sent||!p.ver||p.pv===p.ver||Date.now()<preDue(key,p))continue;
+      const id="pre-"+key+"-"+x.ref.replace(":","")+"-"+p.ver;
+      let ok=true;if(db.claim){try{ok=await Promise.race([db.claim("claims",id,{kind:"pre",date:key,at:Date.now(),by:waiter?waiter.name:""}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))])}catch(e){continue}}
+      const target=TRAIN&&db.base?db.base:db,ref=target.collection("printjobs").doc(id);
+      if(!ok){try{const sn=await ref.get();if(sn.exists)continue}catch(e){continue}}   // claimed by another tablet that hasn't finished: it will
+      if(!trainNoPrint()){let lines=preLines(key,x,p.pv>0);if(TRAIN)lines=[PL.t("** TRAINING - NOT REAL **","c",1),PL.rule()].concat(lines);
+        try{await ref.set({to:"kitchen",kind:"preorder",title:(TRAIN?"TRAINING ":"")+"PRE-ORDER "+shortDate(key)+" "+(x.b.time||""),lines,logo:"small",social:[],review:"",reviews:[],date:key,createdAt:Date.now(),by:"Pre-order"})}catch(e){continue}}
+      const st=await loadDay(key),bb=bkRef(st,x.ref);if(bb&&bb.pre&&bb.pre.ver===p.ver){bb.pre.pv=p.ver;bb.pre.printedAt=Date.now();await saveDay(key,st)}
+      toast(`📋 Pre-order for ${(x.b.guests[0]&&x.b.guests[0].name)||"a party"} (${shortDate(key)} ${x.b.time||""}) sent to the kitchen printer`,5000)}}}
+  catch(e){}finally{preBusy=false}}
+setInterval(preTick,60000);setTimeout(preTick,8000);
 // every time a takeaway order is sent, one receipt (the whole takeaway so far) prints on the till printer
 function pickupReceipt(){if(!ord||!ord.pickup||ord.walk||!canThermal())return;
   const B=billOf(ordTickets());if(!B.lines.length)return;
@@ -5132,19 +5523,23 @@ function pickupReceipt(){if(!ord||!ord.pickup||ord.walk||!canThermal())return;
   L.splice(L.findIndex(x=>"rule" in x),0,...[ord.pat?PL.t("Collection "+ord.pat,"l",1):null,who?PL.t(who):null].filter(Boolean));
   // just a reference slip that goes with the order: no review / social QR codes (saves paper)
   printJob("till","bill","Receipt Takeaway "+ord.pno,L,"full",[],"",true)}
-function billLines(B,tab){
-  const when=new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+// cx (optional) describes a bill that isn't the open order, e.g. a paid one from All orders:
+// {pickup,pno,head,at,notes:{lineKey:[notes]},tnotes:[order notes],noPays}
+function billLines(B,tab,cx){cx=cx||{};
+  const pk="pickup" in cx?cx.pickup:!!(ord&&ord.pickup),pno="pno" in cx?cx.pno:ord&&ord.pno;
+  const when=new Date(cx.at||Date.now()).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
   // takeaways: the number prints big and centred so it can be matched to the bag at a glance
-  const L=ord.pickup?[PL.t("TAKEAWAY","c",1),PL.t("#"+ord.pno,"c",1,4),PL.lr(tab||"",when),PL.rule()]
-    :[PL.lr(gnameLong(curGroup())+(tab?" · "+tab:""),when),PL.rule()];
-  B.lines.forEach(l=>{L.push(PL.lr(`${qf(l.q,1)} x ${itName(l.n)}`,money(l.q*l.p)));if(l.d)L.push(PL.lr(`  > ${idiscLabel(l.d)}`,"-"+money(l.dAmt)))});
+  const L=pk?[PL.t("TAKEAWAY","c",1),PL.t("#"+pno,"c",1,4),PL.lr(tab||"",when),PL.rule()]
+    :[PL.lr((cx.head||gnameLong(curGroup()))+(tab?" · "+tab:""),when),PL.rule()];
+  B.lines.forEach(l=>{L.push(PL.lr(`${qf(l.q,1)} x ${itName(l.n)}`,money(l.q*l.p)));(cx.notes&&cx.notes[l.k]||[]).forEach(n=>L.push(PL.t("  "+n)));if(l.d)L.push(PL.lr(`  > ${idiscLabel(l.d)}`,"-"+money(l.dAmt)))});
+  (cx.tnotes||[]).forEach(n=>L.push(PL.t("Note: "+n)));
   L.push(PL.rule(),PL.lr("Subtotal",money(B.sub)));
   if(B.itemDisc)L.push(PL.lr("Item discounts","-"+money(B.itemDisc)));
   if(B.autoDisc)L.push(PL.lr(tkLabel(B),"-"+money(B.autoDisc)),PL.t("Food only: no sides/sauces/deals"));
   if(B.disc)L.push(PL.lr(`Discount ${B.disc.type==="pct"?B.disc.value+"%":""}${B.disc.reason?" ("+B.disc.reason+")":""}`,"-"+money(B.orderDiscAmt)));
   L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
-  B.pays.forEach(p=>L.push(PL.lr(`Paid ${p.m}`,"-"+money(p.a))));
-  if(B.pays.length)L.push(PL.lr("LEFT TO PAY",money(B.left),1));
+  if(!cx.noPays){B.pays.forEach(p=>L.push(PL.lr(`Paid ${p.m}`,"-"+money(p.a))));
+  if(B.pays.length)L.push(PL.lr("LEFT TO PAY",money(B.left),1))}
   L.push(PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));
   return L;
 }
@@ -5249,7 +5644,7 @@ function openModePicker(){
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`}
 // ---------- Manager hub: everything a manager does, in one place ----------
 const HUB=[
-  ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["hours","⏱","Staff hours"]]],
+  ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["hours","⏱","Staff hours"]]],
   ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
   ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"]]],
@@ -5270,7 +5665,7 @@ function hubClick(e){
   const b=e.target.closest("[data-hub]");if(!b)return;const k=b.dataset.hub;
   if(k==="ver"){if(b.dataset.go)goNewVersion(b.dataset.go);else fillVerCard();return}
   mgrUntil=Math.max(mgrUntil,Date.now()+MGR_GRACE);closeX();
-  ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,hours:openHours,
+  ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,closed:()=>openClosedOrders(),hours:openHours,
     menu:openMenuEd,deals:openDealsEd,hh:()=>settingsAt("hhOn"),pmenu:()=>pickPrinter(to=>printJob(to,"menu","Menu & prices",menuLines(),"full"),"Print the menu with prices"),
     staff:openManage,mpin:()=>askPin("New manager PIN","Choose a new 4-digit PIN",async v=>{try{await mgrStore.put("main",{pin:await hashPin(v,"manager")})}catch(_){return true}closePad();toast("Manager PIN changed");return true}),
     guests:openGuests,settings:()=>settingsAt("sOwner"),links:()=>settingsAt("sReview"),rcp:()=>settingsAt("sRcp"),qr:()=>{openSettings();$("setQr").click()},
@@ -5678,7 +6073,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261130154620";const APP_VER=70;   // both stamped by the publish script
+const APP_BUILD="20261205113124";const APP_VER=75;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
