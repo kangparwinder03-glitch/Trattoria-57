@@ -21,7 +21,7 @@
 //   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID                        (missing → cash hidden)
 //   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
 //   SITE_URL                optional, defaults to the GitHub Pages website
-// Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeaway --no-verify-jwt
+// Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const env = (k: string) => Deno.env.get(k) ?? "";

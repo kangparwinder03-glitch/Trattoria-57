@@ -4980,7 +4980,7 @@ function profStrip(b){const P=bkProf(b);if(!P)return "";const d=daysToBday(P.bda
     f.length?"Usually: "+f.join(", "):"",d<=7?"🎂 Birthday "+bdayWhen(d):""].filter(Boolean);
   return (P.allergy&&!(b.notes||"").includes(P.allergy)?`<div class="ostrip alg"><b>⚠ Allergy on file: ${esc(P.allergy)}</b></div>`:"")+
     `<div class="ostrip prof"><span>${bits.map(esc).join(" · ")}${P.notes?`<i>📝 ${esc(P.notes)}</i>`:""}</span></div>`}
-// ================= website takeaway orders (supabase/functions/t57-takeaway) =================
+// ================= website takeaway orders (supabase/functions/t57-takeway) =================
 // The website's takeaway menu is published from here, so price changes, new dishes and hidden dishes reach it straight away.
 // Out-of-stock dishes are read from the stock list by the website itself. No drinks online.
 var webMenuSent="",webMenuT=0;
