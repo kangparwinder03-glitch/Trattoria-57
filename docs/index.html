@@ -830,6 +830,13 @@ body.training{padding-top:30px}
 .tile.pick{position:relative}.tile.paidta{border-color:#c0392b}
 .tpaid{position:absolute;top:8px;right:8px;background:#c0392b;color:#fff;font-weight:900;font-size:20px;letter-spacing:2px;border-radius:8px;padding:2px 10px;transform:rotate(-4deg)}
 .tpaid.sm{position:static;display:inline-block;font-size:13px;padding:1px 6px;margin-left:6px;transform:none;vertical-align:middle}
+.tweb{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:3px;text-align:center;line-height:1.25;font-weight:900;letter-spacing:1px}
+.tweb b{background:#1e8e3e;color:#fff;font-size:15px;border-radius:7px;padding:2px 9px}
+.tweb i{font-style:normal;font-size:14px;border-radius:7px;padding:1px 9px;border:2px solid}
+.tweb i.y{background:#e6f4ea;color:#1e7e34;border-color:#1e8e3e}.tweb i.n{background:#c0392b;color:#fff;border-color:#c0392b}
+.tweb{white-space:nowrap}.tweb.in{position:static;align-self:flex-start;align-items:center;transform:rotate(-4deg);margin:-2px -2px 0 0;gap:4px}.tile .tn .tweb.in b{font-family:inherit;font-size:16px;line-height:1.25;letter-spacing:1px;padding:2px 8px;border-radius:8px;color:#fff;background:#1e8e3e}.tile .tn .tweb.in i{font-size:13px;line-height:1.25;letter-spacing:1px;padding:0 7px;border-radius:7px}.tile .tn .tweb.in i.n{color:#fff}.tile .tn .tweb.in i.y{color:#1e7e34;background:#fff}
+.tweb.sm{position:static;margin-top:4px;align-items:center;transform:rotate(-4deg);width:max-content}.tweb.sm b{font-size:12px;padding:1px 6px}.tweb.sm i{font-size:11px;padding:0 6px}
+.tile.webta{border-color:#1e8e3e}
 .station.handsoff .tk button,.station.handsoff .tk .prog,.station.handsoff .heldbar button,.station.handsoff .kseg,.station.handsoff [data-onetap],.station.handsoff .ksum{display:none!important}
 .station.handsoff .tk{cursor:default}
 .station .tk{touch-action:pan-y;transition:transform .18s ease,opacity .18s ease;user-select:none;-webkit-user-select:none}
@@ -1650,7 +1657,7 @@ function renderTiles(){
   }
   const picks=typeof pickupRows==="function"?pickupRows():[];
   const part=(title,list)=>list.length?`<div class="tsec"><h4>${title}</h4><div class="tgrid">${list.sort((a,c)=>a.min-c.min).map(x=>x.html).join("")}</div></div>`:"";
-  el.innerHTML=(picks.length?`<div class="tsec"><h4>🍕 TAKEAWAYS</h4><div class="tgrid">${picks.map(p=>`<button class="tile pick${p.paid?" paidta":p.st==="served"?" ready":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}>${p.paid?`<span class="tpaid">PAID</span>`:""}<div class="tn"><b>#${p.pno}</b><span>takeaway</span></div><div class="who">${esc(p.name||"Takeaway")}</div><div class="meta">${p.pat?`⏰ <b>for ${esc(p.pat)}</b> · `:""}${p.items} items · ${ago(p.first)}</div><div class="tt2"><i>${p.paid?"Waiting for pickup":p.st==="served"?"🔔 Ready":p.sched?"⏰ Scheduled":p.st==="preparing"?"Cooking":"Sent"}</i><em>${money(p.total)}</em></div></button>`).join("")}</div></div>`:"")+
+  el.innerHTML=(picks.length?`<div class="tsec"><h4>🍕 TAKEAWAYS</h4><div class="tgrid">${picks.map(p=>`<button class="tile pick${p.web?" webta":p.paid?" paidta":p.st==="served"?" ready":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}>${p.web?"":p.paid?`<span class="tpaid">PAID</span>`:""}<div class="tn"><b>#${p.pno}</b>${webBadge(p," in")||"<span>takeaway</span>"}</div><div class="who">${esc(p.name||"Takeaway")}</div><div class="meta">${p.pat?`⏰ <b>for ${esc(p.pat)}</b> · `:""}${p.items} items · ${ago(p.first)}</div><div class="tt2"><i>${p.paid?"Waiting for pickup":p.st==="served"?"🔔 Ready":p.sched?"⏰ Scheduled":p.st==="preparing"?"Cooking":"Sent"}</i><em>${money(p.total)}</em></div></button>`).join("")}</div></div>`:"")+
     (effArea()!=="din"?part("BAR",sec.bar):area==="auto"?`<button class="barfold" data-area="all">🍸 Bar tables — nobody there yet · tap to show</button>`:"")+(effArea()!=="bar"?part("RESTAURANT",sec.din):"");
 }
 function applyArea(){
@@ -4215,6 +4222,8 @@ function openTables(){
 const TA_KEEP=15,TA_ASAP=30;
 function taUntil(list){const first=Math.min(...list.map(t=>t.createdAt)),pat=(list.find(t=>t.pat)||{}).pat;if(!pat)return first+TA_ASAP*60000;
   const [h,m]=pat.split(":").map(Number),d=new Date(first);d.setHours(h,m,0,0);return d.getTime()+TA_KEEP*60000}
+// website takeaways: green ONLINE sign, with PAID (card online, or paid at the till) or NOT PAID (to pay on collection) under it
+function webBadge(p,cls){return p.web?`<span class="tweb${cls}"><b>ONLINE</b><i class="${p.paid?"y":"n"}">${p.paid?"PAID":"NOT PAID"}</i></span>`:""}
 function pickupRows(){
   const by={},now=Date.now();tickets.filter(t=>t.pickup&&!t.walk&&!t.rejected&&!t.collected&&t.items.some(x=>!x.v)).forEach(t=>{(by[t.pno]=by[t.pno]||[]).push(t)});
   return Object.entries(by).filter(([p,list])=>list.some(t=>!t.closed)||(list.every(t=>t.paid)&&now<=taUntil(list))).map(([p,list])=>{let st="served";for(const k of ["new","received","preparing"])if(list.some(t=>t.status===k)){st=k;break}
@@ -4235,7 +4244,7 @@ function renderList(){
       ${r.tags.length?`<div class="tags">${r.tags.map(([c,t])=>`<span class="tg ${c}">${t}</span>`).join("")}</div>`:""}</div>
       <div class="amt">${r.ordered?money(r.total):"—"}<small>${r.ordered?"bill so far":""}</small></div></div>`};
   $("listBody").innerHTML=(ord.length?`<h4>ORDERED (${ord.length})</h4>`+ord.map(row).join(""):`<div class="empty">No tables have ordered yet.</div>`)+
-    (picks.length?`<h4>🍕 PICKUP ORDERS (${picks.length})</h4>`+picks.map(p=>`<div class="orow${p.st==="served"&&!p.paid?" attn":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}><div class="tn2" style="color:#3f5f86">#${p.pno}${p.paid?`<span class="tpaid sm">PAID</span>`:""}</div>
+    (picks.length?`<h4>🍕 PICKUP ORDERS (${picks.length})</h4>`+picks.map(p=>`<div class="orow${p.st==="served"&&!p.paid?" attn":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}><div class="tn2" style="color:#3f5f86">#${p.pno}${webBadge(p," sm")||(p.paid?`<span class="tpaid sm">PAID</span>`:"")}</div>
       <div class="who"><b>${p.web?"🌐 ":""}${esc(p.name||"Takeaway")}${p.pat?" · ⏰ for "+esc(p.pat):""}</b>${p.items} items · ordered ${ago(p.first)}<div class="tags"><span class="tg ${p.st}">${p.paid?"Paid · waiting for pickup":p.st==="served"?"Ready to collect":p.sched?"Scheduled":p.st==="preparing"?"Cooking":p.st}</span></div></div>
       <div class="amt">${money(p.total)}<small>${p.paid?"paid":"to pay"}</small></div></div>`).join(""):"")+
     (wait.length?`<h4>SEATED OR BOOKED · NO ORDER YET (${wait.length})</h4>`+wait.map(row).join(""):"");
@@ -6073,7 +6082,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261205113124";const APP_VER=75;   // both stamped by the publish script
+const APP_BUILD="20261205142103";const APP_VER=76;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
