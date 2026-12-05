@@ -192,7 +192,7 @@ footer b{font-family:var(--f-caps);letter-spacing:.2em;color:var(--on-olive);fon
 (function(){
 "use strict";
 // the restaurant's takeaway service (Supabase function t57-takeaway). It prices everything itself; this page only shows it.
-const API="https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeaway";
+const API="https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway";   // the function is named t57-takeway in Supabase
 const $=id=>document.getElementById(id);
 const esc=t=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"£"+(+n).toFixed(2);

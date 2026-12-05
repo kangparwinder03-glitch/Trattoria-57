@@ -36,12 +36,12 @@ each of these exactly like the till, including the takeaway discount.
    In Settings → Payment methods, check Apple Pay and Google Pay are on.
 2. **Twilio** (twilio.com) for the cash text codes: make an account, then Verify → Services → Create, and copy the
    **Service SID** (`VA…`), plus the **Account SID** and **Auth token** from the console home page.
-3. **Supabase** → your project → Edge Functions → Deploy a new function → via Editor. Name it `t57-takeaway`, paste
+3. **Supabase** → your project → Edge Functions → Deploy a new function → via Editor. Name it `t57-takeway` (the live one is spelled like this; the website calls this name), paste
    `supabase/functions/t57-takeaway/index.ts`, and **turn off "Verify JWT"**. Deploy.
    (With the Supabase CLI: `supabase functions deploy t57-takeaway --no-verify-jwt`.)
 4. Supabase → Edge Functions → Secrets: add `STRIPE_SECRET_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SID`.
 5. **Stripe webhook**: Developers → Webhooks → Add endpoint →
-   `https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeaway`, events `checkout.session.completed`,
+   `https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway`, events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.expired`. Copy its signing secret (`whsec_…`) into
    Supabase secrets as `STRIPE_WEBHOOK_SECRET`.
 6. Open the restaurant app once on any tablet (version 75 or later) so the menu is published.
