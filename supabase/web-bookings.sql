@@ -151,7 +151,7 @@ begin
   -- put it on the table, the same way a tablet saves a booking
   booking := jsonb_build_object('time', t, 'notes', left('Website' || case when nt <> '' then ': ' || nt else '' end, 200),
     'guests', jsonb_build_array(jsonb_build_object('name', nm, 'phone', ph)), 'email', em, 'size', n, 'walkin', false,
-    'status', 'pending', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0);
+    'status', 'pending', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0, 'web', true);
   if bk ? best_lead::text and jsonb_typeof(bk -> best_lead::text) = 'object' then
     -- the table already has a booking today: this one goes in line after it ("Next 19:00"); the tablets move it up when the table frees
     qid := 'w' || to_hex((extract(epoch from now()) * 1000)::bigint) || substr(md5(random()::text), 1, 4);
