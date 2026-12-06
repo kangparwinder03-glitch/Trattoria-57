@@ -38,9 +38,16 @@ declare p text := case when ns = 'train' then 'train_' else '' end; plan jsonb;
 begin
   select data into plan from t57_docs where coll = p || 'plan23' and id = d;
   if plan is not null then
-    plan := (plan - 'done') || jsonb_build_object('bookings', coalesce((
+    -- no names, phone numbers or emails: bookings ("bookings", "b:<table>", "q:<id>") keep only what the menu page needs,
+    -- and finished ones ("done", "d:...") are left out
+    plan := coalesce((
+      select jsonb_object_agg(k, case when (k like 'b:%' or k like 'q:%') and jsonb_typeof(v) = 'object'
+        then jsonb_strip_nulls(jsonb_build_object('status', v -> 'status', 'walkin', v -> 'walkin', 'time', v -> 'time', 'size', v -> 'size', 'table', v -> 'table', 'id', v -> 'id'))
+        else v end)
+      from jsonb_each(plan) as e(k, v) where k <> 'done' and k not like 'd:%'), '{}'::jsonb)
+      || jsonb_build_object('bookings', coalesce((
       select jsonb_object_agg(k, jsonb_build_object('status', v -> 'status', 'walkin', v -> 'walkin', 'time', v -> 'time', 'size', v -> 'size'))
-      from jsonb_each(coalesce(plan -> 'bookings', '{}'::jsonb)) as e(k, v)), '{}'::jsonb));
+      from jsonb_each(case when jsonb_typeof(plan -> 'bookings') = 'object' then plan -> 'bookings' else '{}'::jsonb end) as e(k, v)), '{}'::jsonb));
   end if;
   return jsonb_build_object(
     'plan', plan,

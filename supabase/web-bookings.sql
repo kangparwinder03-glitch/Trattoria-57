@@ -48,10 +48,6 @@ begin
   if n < 1 or n > 20 or nm = '' or length(digits) < 10 then return false; end if;
   if em <> '' and em !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then return false; end if;
 
-  -- the same booking sent twice (double tap, or the page re-sent it): it's already on a table
-  if exists (select 1 from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and data ->> 'date' = d::text
-             and data ->> 'time' = t and data ->> 'status' = 'placed' and updated_at > now() - interval '1 day') then return true; end if;
-
   -- stop floods: at most 3 bookings a day from one phone number, and 30 an hour in total
   if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return false; end if;
   if (select count(*) from t57_docs where coll = 'webbook' and updated_at > now() - interval '1 hour') >= 30 then return false; end if;
@@ -76,6 +72,15 @@ begin
       if jsonb_typeof(v) = 'object' then lt := lt || jsonb_build_object(substr(k, 3), v); else lt := lt - substr(k, 3); end if;
     end if;
   end loop;
+
+  -- the same booking sent twice (double tap, or the page re-sent it): only if it is still on the floor plan now,
+  -- same phone, time and party size. A booking staff took off the table doesn't count, so booking again works.
+  if exists (
+    select 1 from (select b from jsonb_each(bk) as e(kk, b) union all select b from jsonb_each(lt) as e(kk, b)) z
+     where jsonb_typeof(b) = 'object' and b ->> 'time' = t and b ->> 'size' = n::text
+       and coalesce(b ->> 'status', '') not in ('cancelled', 'noshow')
+       and regexp_replace(coalesce(b -> 'guests' -> 0 ->> 'phone', ''), '\D', '', 'g') = digits
+  ) then return true; end if;
 
   -- today: tables with an open order count as taken for one sitting from now
   if d = today then
@@ -133,7 +138,7 @@ begin
       (select string_agg(names[x], '+' order by x) from unnest(best_ids) as x), '1A+1B', '1'), '10A+10B', '10'), '11A+11B', '11');
   end if;
 
-  -- keep a record (also used for the flood limits and the double-tap check above)
+  -- keep a record (also used for the flood limits above)
   insert into t57_docs (coll, id, data, updated_at) values ('webbook',
     to_char(now() at time zone 'Europe/London', 'YYYYMMDD-HH24MISS') || '-' || substr(md5(random()::text), 1, 6),
     jsonb_build_object('date', d::text, 'time', t, 'size', n, 'name', nm, 'phone', ph, 'digits', digits,
