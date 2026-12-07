@@ -48,7 +48,7 @@ const HOURS: ([string, string] | null)[] = [["16:00", "21:30"], ["16:30", "21:00
 const STEP = 15;          // collection times every 15 minutes
 const PICK_LEAD = 20;     // the kitchen gets a scheduled order 20 minutes before collection (drinks 5) — same as the app
 
-type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: number; tk?: boolean; ch?: string[]; xl?: number; ex?: string[]; only?: number };
+type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: number; tk?: boolean; ch?: string[]; xl?: number; ex?: string[]; only?: number; op?: string[]; ck?: number; al?: number };
 type Ad = { p: number; kn?: string; tk?: boolean; l: string; ask?: string; sauce?: boolean };
 type Deal = { n: string; p: number; d?: string; when?: string; days: number[]; from: string; to: string; slots: { i: number; l: string; ch: string[] }[]; ad: { n: string; l: string; p: number }[] };
 // one line on the kitchen ticket and the bill, exactly as a tablet would save it
@@ -125,7 +125,8 @@ async function loadMenu() {
   const addons: Record<string, Ad> = m?.addons && typeof m.addons === "object" ? m.addons : {};
   const halves: Record<string, string[]> = m?.halves && typeof m.halves === "object" ? m.halves : {};
   const deals: Deal[] = Array.isArray(m?.deals) ? m!.deals : [];
-  return { items, by, out, addons, halves, deals, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [] };
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 30) as string[] : []);
+  return { items, by, out, addons, halves, deals, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [], done: strs(m?.done), alg: strs(m?.alg) };
 }
 // a deal is on at this collection time (days and hours set in ⭐ Manager → Deals & offers)
 const dealOn = (D: Deal, dow: number, min: number) => (!D.days?.length || D.days.includes(dow)) && (!D.from || !D.to || (min >= tMin(D.from) && min <= tMin(D.to)));
@@ -140,6 +141,13 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
   if (!(q >= 1 && q <= 20)) throw new Bad("Please check the quantities.");
   const note = s(raw.note, 80);
   const gone = () => new Bad("Something in your basket is no longer on the menu. Please refresh the page.");
+  // the till's free quick options for a dish (No onion, Well done, Nut allergy…): only its own words are accepted
+  const chips = (...its: (Item | undefined)[]) => {
+    const ok = new Set<string>();
+    its.forEach((it) => { if (!it) return; (it.op || []).forEach((t) => ok.add(t)); if (it.ck) m.done.forEach((t) => ok.add(t)); if (it.al) m.alg.forEach((t) => ok.add(t)); });
+    const pc = Array.isArray(raw.pc) ? raw.pc.map((x: unknown) => s(x, 40)) : [];
+    return [...new Set(pc)].filter((t) => ok.has(t)).slice(0, 12) as string[];
+  };
   const soldOut = (n: string) => { if (m.out.has(n)) throw new Bad(`Sorry, ${m.by.get(n)?.en || n} has just sold out. Please take it out of your basket.`); };
   // priced extras / sauces on a dish: their own bill lines, linked to the dish, and written on the dish's kitchen note
   const extras = (allowed: string[], parent: string) => {
@@ -183,7 +191,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
     const name = halfName(a, b), kn = halfName(A.kn || a, B.kn || b);
     const allowed = A.cat === "Pizza" ? A.ex || [] : B.cat === "Pizza" ? B.ex || [] : [];
     const e = extras(allowed, name), lid = e.ex.length ? newLid() : "";
-    const top: TI = { n: name, q, p: Math.max(A.p, B.p), note: [...e.txt, note].filter(Boolean).join(", ").slice(0, 120), kn, tk: true };
+    const top: TI = { n: name, q, p: Math.max(A.p, B.p), note: [...e.txt, ...chips({ ...A, ck: 0 }, { ...B, ck: 0 }), note].filter(Boolean).join(", ").slice(0, 120), kn, tk: true };
     if (lid) top.lid = lid;
     return { items: [top, ...e.lines(lid)], label: `Half & half: ${A.en || a} / ${B.en || b}` };
   }
@@ -196,7 +204,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
   if (xl && !it.xl) throw gone();
   const name = xl ? it.n + " (XL)" : it.n;
   const e = extras(it.ex || [], name), lid = e.ex.length ? newLid() : "";
-  const top: TI = { n: name, q, p: xl ? it.xl! : it.p, note: [...e.txt, c, note].filter(Boolean).join(", ").slice(0, 120), kn: xl ? (it.kn || it.n) + " (XL)" : it.kn, tk: !!it.tk };
+  const top: TI = { n: name, q, p: xl ? it.xl! : it.p, note: [...e.txt, c, ...chips(it), note].filter(Boolean).join(", ").slice(0, 120), kn: xl ? (it.kn || it.n) + " (XL)" : it.kn, tk: !!it.tk };
   if (lid) top.lid = lid;
   return { items: [top, ...e.lines(lid)], label: (it.en || it.n) + (xl ? " (extra large)" : "") };
 }
@@ -364,7 +372,7 @@ async function menu() {
   const [cfg, m] = await Promise.all([loadCfg(), loadMenu()]);
   const sl = await slotsFor(cfg);
   const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
-  const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined });
+  const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
   const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
   const extra = m.items.filter((x) => x.only).map(dish);   // dishes only offered inside a deal
   const dow = ukParts(Date.now()).dow;
@@ -378,7 +386,7 @@ async function menu() {
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 async function order(b: Doc, ip: string) {
