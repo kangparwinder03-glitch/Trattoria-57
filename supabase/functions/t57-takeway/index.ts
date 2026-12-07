@@ -124,7 +124,8 @@ async function loadMenu() {
   const by = new Map(items.map((x) => [x.n, x]));
   const addons: Record<string, Ad> = m?.addons && typeof m.addons === "object" ? m.addons : {};
   const halves: Record<string, string[]> = m?.halves && typeof m.halves === "object" ? m.halves : {};
-  const deals: Deal[] = Array.isArray(m?.deals) ? m!.deals : [];
+  // no deals online: the restaurant's offers (e.g. Monday Special) are for the restaurant only
+  const deals: Deal[] = [];
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 30) as string[] : []);
   return { items, by, out, addons, halves, deals, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [], done: strs(m?.done), alg: strs(m?.alg) };
 }
