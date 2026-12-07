@@ -1137,7 +1137,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="btn dng" id="shWalkOut">🚶 Walked out</button>
       <button class="btn sec" id="shSplit">Split tables</button>
       <button class="btn sec" id="shJoin">🔗 Join a table</button>
-      <button class="btn sec" id="shMail">✉ Emails</button>
+      <button class="btn sec" id="shMail" hidden>✉ Emails</button>
       <button class="btn sec" id="shOrder">🍽 Order</button>
       <button class="btn sec" id="shWalk">🚶 Walk-in · seat now</button>
       <button class="btn pri" id="shSave">Save booking</button>
@@ -1283,8 +1283,8 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sTurn">How long each booking keeps its table (for 2 bookings on one table, e.g. 17:00 then 19:00)</label><select id="sTurn"><option value="60">1 hour</option><option value="90">1h30</option><option value="120">2 hours</option><option value="150">2h30</option><option value="180">3 hours</option></select></div>
       <div class="fld" style="margin-bottom:12px"><label for="sPreAt">Party pre-orders print in the kitchen at (on the day, or the day before if the booking says so)</label><select id="sPreAt"></select></div>
-      <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="sAuto" style="width:20px;height:20px"> Show the emails after every booking is saved</label>
-      <p class="trial">Nothing is connected yet, so emails are written for you and you send them from your own mail app. Customers confirm by replying YES; then set the booking to Confirmed.</p>
+      <label hidden><input type="checkbox" id="sAuto"> Show the emails after every booking is saved</label>
+      <p class="trial">✉ Booking emails go out by themselves (from bookings@trattoria57.co.uk). The customer gets one when they book on the website, when you tap <b>Confirmed</b>, and if you cancel. Add the customer's email on the booking for them to get it. The owner email above gets an alert for each website booking, and customers' replies.</p>
     </div>
     <div class="sh-foot"><button class="btn sec" id="setQr" hidden>📱 Table QR codes</button><button class="btn pri" id="setSave">Save settings</button></div>
   </div>
@@ -1981,7 +1981,7 @@ $("shSave").onclick=()=>{
     else state.bookings[L]=nb;
     if(isNew)pendBk(L,nb);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
-    if(settings.auto&&b2&&(isNew||!b2.sentOwner))openMail(ref)};
+    /* booking emails are automatic now (Dec 2026): the old write-it-yourself panel no longer opens */};
   const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
   if(cl.length)ask(`Too close to another booking`,`${gname(g)} also has ${clashTxt(cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Save anyway?`,go);else go();
 };
@@ -4514,7 +4514,7 @@ $("nbSave").onclick=async()=>{
   $("nbOv").classList.remove("show");
   toast(`Booked ${name} · ${dayLabel(k)} ${$("nbTime").value} · ${gname(g)}`);
   if(k!==dateKey)setDate(k);
-  setTimeout(()=>{const r=refOf(state,nbk);if(settings.auto&&r)openMail(r)},k!==dateKey?800:50);
+  
 };
 
 // ---- QR code sheet ----
@@ -6232,7 +6232,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261207104729";const APP_VER=80;   // both stamped by the publish script
+const APP_BUILD="20261207180228";const APP_VER=81;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

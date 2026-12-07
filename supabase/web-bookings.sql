@@ -169,7 +169,7 @@ revoke all on function public.t57_web_book(jsonb) from public;
 grant execute on function public.t57_web_book(jsonb) to anon, authenticated;
 
 -- ---------- automatic booking emails ----------
--- Whenever a day's floor plan (today or later) changes and holds a website booking, ask the order service to send any
+-- Whenever a day's floor plan (today or later) changes and holds a website booking or a booking with an email, ask the order service to send any
 -- booking emails that are due ("we've got your booking", "your table is confirmed", "your booking has been cancelled",
 -- and the owner's alert). The service works out what's new itself and never sends the same email twice.
 -- The call is queued (pg_net) and runs after the save, so it can never slow down or block a tablet's save.
@@ -180,7 +180,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if new.coll = 'plan23' and new.id ~ '^\d{4}-\d\d-\d\d$'
      and new.id >= to_char(now() at time zone 'Europe/London', 'YYYY-MM-DD')
-     and position('"web": true' in new.data::text) > 0
+     and new.data::text ~ '"web": true|"email": "[^"]'          -- a website booking, or a booking with the customer's email
      and (tg_op = 'INSERT' or new.data is distinct from old.data) then
     begin
       perform net.http_post(
