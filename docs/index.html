@@ -5141,7 +5141,9 @@ function webMenuDoc(){const cats=[],items=[],addons={};
   const addAd=k=>{if(!addons[k]&&ITEMS[k])addons[k]={p:priceOf(k),kn:kitchenEn(k),tk:tkOk(k),l:exLabel(k),ask:exAsk(k)?exPh(k):"",sauce:isSauce(k)}};
   const dish=(n,p,d,cat)=>{const o={n,en:enOf(n),kn:kitchenEn(n),d:d||"",cat,p,tk:tkOk(n)};const c=ch(n);if(c)o.ch=c;
     const x=ITEMS[xlName(n)];if(x){o.xl=x.xlr?priceOf(x.n):Math.round((priceOf(n)+xlHalf(n))*100)/100}
-    const ex=addonsFor(n);if(ex.length){o.ex=ex;ex.forEach(addAd)}return o};
+    const ex=addonsFor(n);if(ex.length){o.ex=ex;ex.forEach(addAd)}
+    const q=optsFor(n),op=(q.opts||[]).filter(t=>t!=="Starter size");if(op.length)o.op=op;if(q.cook)o.ck=1;if(q.alg)o.al=1;   // the same quick options as the tablet's dish pop-up
+    return o};
   const setSec=c=>{const o=ownSec(c);return !!(o&&(o.set||o.off))};   // set-menu sections (e.g. Christmas Day) are dine-in only, not on the takeaway menu
   MENU.forEach(([cat,list])=>{if(BAR_CATS.has(cat)||cat==="Deals"||setSec(cat))return;const got=list.filter(([n,p])=>p>0&&!isAd(n));if(!got.length)return;cats.push(cat);
     got.forEach(([n,p,d])=>items.push(dish(n,p,d,cat)))});
@@ -5151,12 +5153,12 @@ function webMenuDoc(){const cats=[],items=[],addons={};
     const slots=D.slots.map((sl,i)=>({i,l:sl.l||"Choice "+(i+1),ch:dealChoices(sl).filter(food)})).filter(sl=>sl.ch.length);   // drinks (e.g. the coffee) aren't sold online
     if(!slots.length)return;slots.forEach(sl=>sl.ch.forEach(n=>{if(!items.some(x=>x.n===n)&&ITEMS[n])items.push(Object.assign(dish(n,ITEMS[n].p,ITEMS[n].d,ITEMS[n].cat),{only:1}))}));
     deals.push({n:D.n,p:priceOf(D.n),d:D.d||"",when:dealWhen(D),days:D.days||[],from:D.from||"",to:D.to||"",slots,ad:(D.addons||[]).map(a=>({n:dealAddonName(a,D),l:a.n,p:priceOf(dealAddonName(a,D))})),dropped:D.slots.length-slots.length})});
-  return {cats,items,addons,halves,deals}}
+  return {cats,items,addons,halves,deals,done:DONENESS,alg:ALG_CHIPS}}
 function publishWebMenu(){clearTimeout(webMenuT);webMenuT=setTimeout(async()=>{if(!db||readOnly||TRAIN||(typeof view!=="undefined"&&view==="guest"))return;
   const m=webMenuDoc(),body=JSON.stringify(m);if(body===webMenuSent||!m.items.length)return;
   try{const sn=await db.doc("settings/webmenu").get();const cur=sn&&sn.exists?sn.data():null;
     if(cur&&(+cur.ver||0)>(APP_VER||0))return;   // a tablet on a newer version looks after it
-    if(cur&&JSON.stringify({cats:cur.cats,items:cur.items,addons:cur.addons,halves:cur.halves,deals:cur.deals})===body){webMenuSent=body;return}
+    if(cur&&JSON.stringify({cats:cur.cats,items:cur.items,addons:cur.addons,halves:cur.halves,deals:cur.deals,done:cur.done,alg:cur.alg})===body){webMenuSent=body;return}
     await db.doc("settings/webmenu").set(Object.assign({ver:APP_VER||0,at:Date.now()},m));webMenuSent=body}catch(e){}},4000)}
 // a guest's takeaway history (website orders), newest first
 function taHistory(P){const L=Array.isArray(P.taOrders)?P.taOrders:[];if(!P.ta&&!L.length)return "";
@@ -6230,7 +6232,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261206203000";const APP_VER=79;   // both stamped by the publish script
+const APP_BUILD="20261207104729";const APP_VER=80;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
