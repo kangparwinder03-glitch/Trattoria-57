@@ -8,7 +8,8 @@
 // Bookings: the database calls this function (POST {a:"bk", d:"YYYY-MM-DD"}) every time that day's floor plan changes and
 // it holds a website booking (see supabase/web-bookings.sql). This looks at the plan and sends only what hasn't been sent:
 // each email is recorded once in t57_docs (coll "mailed") before it goes, so nothing is ever sent twice, and calling it
-// again (by anyone) does nothing new. Bookings staff made on the till are left alone.
+// again (by anyone) does nothing new. Bookings staff make on the till get the same customer emails when they have the
+// customer's email (no owner alert); walk-ins never do.
 //
 // Secret: RESEND_API_KEY (Supabase → Edge Functions → Secrets). Missing → nothing is sent, but bookings are still
 // recorded as seen, so adding the key later doesn't send a flood of old "we've got your booking" emails.
@@ -69,7 +70,8 @@ export async function send(deps: MailDeps, m: { to: string; subject: string; htm
 type Bk = { key: string; b: Doc; active: boolean; table: string };
 const digitsOf = (b: Doc) => String(b?.guests?.[0]?.phone || "").replace(/\D/g, "");
 
-// every website booking on that day's plan, as the tablets see it (bookings + "b:" changes, later "q:", finished "done"/"d:")
+// every booking on that day's plan that we may email about, as the tablets see it (bookings + "b:" changes, later "q:",
+// finished "done"/"d:"): website bookings, and bookings staff made on the till with the customer's email (not walk-ins)
 export function webBookings(plan: Doc | null): Bk[] {
   if (!plan || typeof plan !== "object") return [];
   const on: Record<string, Doc> = {}, later: Record<string, Doc> = {};
@@ -81,10 +83,11 @@ export function webBookings(plan: Doc | null): Bk[] {
   const done = (Array.isArray(plan.done) ? plan.done : []).concat(Object.keys(plan).filter((k) => k.startsWith("d:")).map((k) => plan[k]));
   const out: Bk[] = [];
   const add = (b: Doc, active: boolean, table: string) => {
-    if (!b || typeof b !== "object" || !b.web || b.walkin) return;
-    const d = digitsOf(b);
-    if (d.length < 10 || !/^\d\d:\d\d$/.test(b.time || "")) return;
-    out.push({ key: d + "-" + b.time.replace(":", ""), b, active, table });
+    if (!b || typeof b !== "object" || b.walkin || !/^\d\d:\d\d$/.test(b.time || "")) return;
+    const d = digitsOf(b), em = okEmail(b.email) ? String(b.email).trim().toLowerCase() : "";
+    if (b.web ? d.length < 10 : !em) return;
+    const who = d.length >= 10 ? d : "e" + em.replace(/[^a-z0-9]/g, "").slice(0, 40);
+    out.push({ key: who + "-" + b.time.replace(":", ""), b, active, table });
   };
   for (const k in on) add(on[k], true, k);
   for (const k in later) add(later[k], true, String(later[k]?.table || ""));
@@ -105,18 +108,23 @@ export async function bookingMail(deps: MailDeps, date: string) {
   // record first (only one caller wins), then send
   const once = async (key: string, kind: string, extra: Doc = {}) => deps.claim("mailed", `bk-${date}-${key}-${kind}`, { date, key, kind, at: Date.now(), live, ...extra });
   const had = async (key: string, kind: string) => !!(await deps.getDoc("mailed", `bk-${date}-${key}-${kind}`));
+  // the first time this day is looked at, bookings already on it are only recorded (no emails for bookings made before
+  // emails were switched on); a booking staff add after that is new. Website bookings: new if sent in the last few hours.
+  const baseline = await deps.claim("mailed", `bk-${date}-init`, { date, at: Date.now() });
 
   for (const [key, x] of now) {
-    const b = x.b, st = b.status || "pending", name = String(b.guests?.[0]?.name || "").trim(), first = name.split(/\s+/)[0] || "there";
+    const b = x.b, st = b.status || "pending", name = String(b.guests?.[0]?.name || "").trim(), first0 = name.split(/\s+/)[0] || "there", first = first0.charAt(0).toUpperCase() + first0.slice(1);
     const email = okEmail(b.email) ? String(b.email).trim() : "";
     const when = `${longDate(date)} at ${t12(b.time)}`;
     const details = box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name]]);
     if (x.active && st !== "cancelled" && st !== "noshow") {
-      // new website booking: tell the customer we've got it, and tell the owner
-      // (only bookings made in the last few hours: bookings from before emails were switched on are just recorded)
-      const fresh = !(await had(key, "new")) && (await deps.justBooked(date, b.time, digitsOf(b)));
-      if ((await once(key, "new", { fresh })) && fresh) {
-        if (live && owner) {
+      // new booking: tell the customer we've got it, and the owner too for a website booking
+      const fresh = !(await had(key, "new")) && (b.web ? await deps.justBooked(date, b.time, digitsOf(b)) : !baseline);
+      const won = await once(key, "new", { fresh });
+      // an old booking seen for the first time: if it's already confirmed, don't send "confirmed" for it now
+      if (won && !fresh && st === "confirmed") await once(key, "ok", { quiet: true });
+      if (won && fresh) {
+        if (live && owner && b.web) {
           await send(deps, {
             to: owner, reply: email, subject: `New website booking: ${name || "Guest"}, ${guests(+b.size || 0)}, ${longDate(date)} ${t12(b.time)}`,
             html: page("New booking from the website", [
@@ -146,7 +154,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
           ]),
         }) && sent++;
       }
-    } else if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || (await had(key, "ok"))) && (await once(key, "cancel"))) {
+    } else if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || ((await deps.getDoc("mailed", `bk-${date}-${key}-ok`)) && !(await deps.getDoc("mailed", `bk-${date}-${key}-ok`))?.quiet)) && (await once(key, "cancel"))) {
       // only when we told them about the booking in the first place
       if (live) await send(deps, {
         to: email, reply: owner, subject: `Your booking at Trattoria 57 has been cancelled`,
@@ -157,6 +165,8 @@ export async function bookingMail(deps: MailDeps, date: string) {
       }) && sent++;
     }
   }
+  // for the Supabase function logs: counts only, no names or addresses
+  console.log("booking mail", date, JSON.stringify({ bookings: now.size, key: live, owner: !!owner, first: baseline, sent }));
   return { sent };
 }
 

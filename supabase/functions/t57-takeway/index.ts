@@ -30,7 +30,7 @@ import { bookingMail, takeawayMail, type MailDeps } from "./mail.ts";
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
 const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
-const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/ };
+const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/, RESEND_API_KEY: /^re_[A-Za-z0-9_]{10,}$/ };
 const env = (k: string): string => {
   const exact = Deno.env.get(k);
   if (exact) return exact.trim();
