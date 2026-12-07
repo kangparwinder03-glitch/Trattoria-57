@@ -168,4 +168,35 @@ end $$;
 revoke all on function public.t57_web_book(jsonb) from public;
 grant execute on function public.t57_web_book(jsonb) to anon, authenticated;
 
+-- ---------- automatic booking emails ----------
+-- Whenever a day's floor plan (today or later) changes and holds a website booking, ask the order service to send any
+-- booking emails that are due ("we've got your booking", "your table is confirmed", "your booking has been cancelled",
+-- and the owner's alert). The service works out what's new itself and never sends the same email twice.
+-- The call is queued (pg_net) and runs after the save, so it can never slow down or block a tablet's save.
+create extension if not exists pg_net;
+
+create or replace function public.t57_bk_mail() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.coll = 'plan23' and new.id ~ '^\d{4}-\d\d-\d\d$'
+     and new.id >= to_char(now() at time zone 'Europe/London', 'YYYY-MM-DD')
+     and position('"web": true' in new.data::text) > 0
+     and (tg_op = 'INSERT' or new.data is distinct from old.data) then
+    begin
+      perform net.http_post(
+        url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
+        body := jsonb_build_object('a', 'bk', 'd', new.id),
+        headers := '{"Content-Type": "application/json"}'::jsonb,
+        timeout_milliseconds := 10000);
+    exception when others then null;   -- an email problem must never stop the floor plan saving
+    end;
+  end if;
+  return new;
+end $$;
+
+revoke all on function public.t57_bk_mail() from public, anon, authenticated;
+drop trigger if exists t57_bk_mail on public.t57_docs;
+create trigger t57_bk_mail after insert or update on public.t57_docs
+  for each row when (new.coll = 'plan23') execute function public.t57_bk_mail();
+
 select 'Website bookings ready ✓' as result;
