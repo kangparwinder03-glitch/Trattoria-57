@@ -21,8 +21,11 @@
 //   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID                        (missing → cash hidden)
 //   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
 //   SITE_URL                optional, defaults to the GitHub Pages website
+//   RESEND_API_KEY          emails for website bookings and takeaway orders (see mail.ts)  (missing → no emails)
+//   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { bookingMail, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -349,6 +352,7 @@ async function place(id: string, how: Doc) {
   const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now };
   await putDoc("weborders", id, done);
   await saveGuest(done).catch(() => {});
+  await takeawayMail(mailDeps, done, s(how.email || o.email, 80)).catch((e) => console.error("mail", e));
   return done;
 }
 
@@ -367,6 +371,17 @@ async function saveGuest(o: Doc) {
     taOrders: [ord, ...(Array.isArray(cur.taOrders) ? cur.taOrders : [])].slice(0, 40), web: true, updated: Date.now(),
   });
 }
+
+// ---------- emails (mail.ts) ----------
+const mailDeps: MailDeps = {
+  env, getDoc, claim, today: () => ymd(ukParts(Date.now())),
+  justBooked: async (date, time, digits) => {
+    const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "webbook")
+      .filter("data->>date", "eq", date).filter("data->>time", "eq", time).filter("data->>digits", "eq", digits)
+      .gt("updated_at", new Date(Date.now() - 6 * 3600e3).toISOString());
+    return (count ?? 0) > 0;
+  },
+};
 
 // ---------- the handlers ----------
 async function menu() {
@@ -401,7 +416,7 @@ async function order(b: Doc, ip: string) {
   if ((await countSince(["ip", ip], Date.now() - 3600e3)) >= 10) return fail("Too many orders from this device. Please call us.", 429);
   if ((await countSince(null, Date.now() - 3600e3)) >= 120) return fail("We're very busy right now. Please call us to order.", 429);
 
-  const name = s(b.name, 40), phone = s(b.phone, 30), note = s(b.note, 160), pay = b.pay === "cash" ? "cash" : "card";
+  const name = s(b.name, 40), phone = s(b.phone, 30), note = s(b.note, 160), pay = b.pay === "cash" ? "cash" : "card", email = s(b.email, 80);
   const digits = phone.replace(/\D/g, "");
   if (name.length < 2) return fail("Please add your name.");
   if (digits.length < 10) return fail("Please add a phone number we can call.");
@@ -435,7 +450,7 @@ async function order(b: Doc, ip: string) {
   if (pay === "cash") { mobile = ukMobile(phone); if (!mobile) return fail("For cash on collection we text you a code, so please use a UK mobile number (07…)."); }
 
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
-  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
+  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, email, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
   if (pay === "card") {
     const list = labels.join(", ");
     const ses = await stripe("checkout/sessions", {
@@ -488,7 +503,7 @@ async function status(id: string) {
   if (o.status === "pay" && o.session && env("STRIPE_SECRET_KEY")) {
     try {
       const ses = await stripe("checkout/sessions/" + encodeURIComponent(o.session));
-      if (ses.payment_status === "paid") o = await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "check" });
+      if (ses.payment_status === "paid") o = await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "check", email: s(ses.customer_details?.email, 80) });
       else if (ses.status === "expired") { o = { ...o, status: "expired" }; await putDoc("weborders", id, o); }
     } catch (_) { /* try again on the next poll */ }
   }
@@ -509,7 +524,7 @@ async function webhook(req: Request) {
   const id = s(ses.client_reference_id || ses.metadata?.order, 40);
   if (!id) return new Response("ok");
   if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && ses.payment_status === "paid") {
-    await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "webhook" });
+    await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "webhook", email: s(ses.customer_details?.email, 80) });
   } else if (ev.type === "checkout.session.expired") {
     const o = await getDoc("weborders", id);
     if (o && o.status === "pay") await putDoc("weborders", id, { ...o, status: "expired" });
@@ -535,6 +550,7 @@ Deno.serve(async (req) => {
     if (b.a === "order") return await order(b, ip);
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);
+    if (b.a === "bk") return json({ ok: true, ...(await bookingMail(mailDeps, s(b.d, 10))) });
     return fail("unknown", 404);
   } catch (e) {
     console.error(e);

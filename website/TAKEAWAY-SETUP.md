@@ -56,3 +56,18 @@ Optional bot check: create a Cloudflare Turnstile widget, add `TURNSTILE_SITE_KE
 
 Every website order saves the customer under 👤 Guest profiles by phone number: name, number of takeaways, total spent,
 favourite dishes and their last 40 orders (date, number, total, card or cash, what they had).
+
+## Emails (bookings and takeaway)
+
+Sent by Resend (free up to 3,000 a month) from bookings@trattoria57.co.uk. Code: `supabase/functions/t57-takeway/mail.ts`.
+
+- **Website bookings:** the customer gets "We've got your booking", then "Your table is confirmed" when staff tap
+  Confirmed, or "Your booking has been cancelled" when staff cancel it. The owner email in the till's Settings gets an
+  alert for each new website booking, and customers' replies go to that address too. Bookings made on the till are left alone.
+- **Website takeaway:** the customer gets their order and collection time (card orders use the email given to Stripe).
+- The database tells the order service each time a day's floor plan with a website booking changes
+  (`supabase/web-bookings.sql`, trigger `t57_bk_mail`). Every email is recorded in `t57_docs` (coll `mailed`) so it's never sent twice.
+
+Switching it on: resend.com → Domains → add `trattoria57.co.uk` (Ireland), copy its DNS records into GoDaddy, Verify.
+Then API Keys → Create (sending access) and add it in Supabase → Edge Functions → Secrets as `RESEND_API_KEY`.
+No key → nothing is sent.

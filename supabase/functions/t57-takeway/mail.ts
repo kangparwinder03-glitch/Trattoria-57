@@ -1,0 +1,180 @@
+// Trattoria 57 — automatic emails (Resend, free up to 3,000 a month).
+//
+// Website bookings: the customer gets "We've got your booking" when they book on the website, then "Your table is
+// confirmed" when staff tap Confirmed on the till, or "Your booking has been cancelled" when staff cancel it.
+// The owner (⭐ Manager → Settings → Owner email on the till) gets an alert for each new website booking.
+// Website takeaway orders: the customer gets their order with the collection time (card orders: the email they gave Stripe).
+//
+// Bookings: the database calls this function (POST {a:"bk", d:"YYYY-MM-DD"}) every time that day's floor plan changes and
+// it holds a website booking (see supabase/web-bookings.sql). This looks at the plan and sends only what hasn't been sent:
+// each email is recorded once in t57_docs (coll "mailed") before it goes, so nothing is ever sent twice, and calling it
+// again (by anyone) does nothing new. Bookings staff made on the till are left alone.
+//
+// Secret: RESEND_API_KEY (Supabase → Edge Functions → Secrets). Missing → nothing is sent, but bookings are still
+// recorded as seen, so adding the key later doesn't send a flood of old "we've got your booking" emails.
+// The domain trattoria57.co.uk must be verified in Resend (3 DNS records in GoDaddy).
+
+type Doc = Record<string, any>;
+export type MailDeps = {
+  env: (k: string) => string;
+  getDoc: (coll: string, id: string) => Promise<Doc | null>;
+  claim: (coll: string, id: string, data: Doc) => Promise<boolean>;
+  today: () => string;        // UK date YYYY-MM-DD
+  // was this booking sent from the website in the last few hours? (coll "webbook", written by t57_web_book)
+  justBooked: (date: string, time: string, digits: string) => Promise<boolean>;
+};
+
+const R = { name: "Trattoria 57", addr: "55/57 Gisburn Road, Barnoldswick, BB18 5HB", tel: "01282 816554", site: "https://trattoria57.co.uk" };
+const FROM = "Trattoria 57 <bookings@trattoria57.co.uk>";
+const pad = (n: number) => String(n).padStart(2, "0");
+const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const okEmail = (e: unknown) => typeof e === "string" && e.length <= 80 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(e.trim());
+const t12 = (t: string) => { if (!/^\d\d:\d\d$/.test(t || "")) return t || ""; if (t === "12:00") return "12 noon"; let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + pad(m) : "") + ap; };
+const longDate = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }); };
+const guests = (n: number) => `${n} ${n === 1 ? "guest" : "guests"}`;
+
+// a plain, warm email in the restaurant's cream and red
+function page(title: string, rows: string[], foot = "") {
+  return `<!doctype html><html><body style="margin:0;background:#f6efe2;font-family:Georgia,'Times New Roman',serif;color:#2b2420">
+<div style="max-width:520px;margin:0 auto;padding:28px 20px">
+<div style="text-align:center;letter-spacing:4px;font-size:22px;color:#2b2420">TRATTORIA <span style="color:#b3261e">57</span></div>
+<div style="background:#fffaf1;border:1px solid #e6dccb;border-radius:10px;padding:22px 20px;margin-top:16px">
+<h1 style="font-size:21px;margin:0 0 12px;font-weight:normal">${esc(title)}</h1>
+${rows.join("\n")}
+</div>
+<p style="font-size:13px;color:#6b6058;text-align:center;line-height:1.5;margin-top:16px">${foot ? foot + "<br>" : ""}${esc(R.name)} · ${esc(R.addr)}<br>
+<a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${esc(R.tel)}</a> · <a href="${R.site}" style="color:#b3261e">trattoria57.co.uk</a></p>
+</div></body></html>`;
+}
+const p = (html: string) => `<p style="font-size:16px;line-height:1.5;margin:0 0 10px">${html}</p>`;
+const box = (lines: [string, string][]) =>
+  `<table style="width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:15px">${lines.filter(([, v]) => v).map(([k, v]) =>
+    `<tr><td style="padding:5px 8px 5px 0;color:#6b6058;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:5px 0">${esc(v)}</td></tr>`).join("")}</table>`;
+const textOf = (html: string) => html.replace(/<br>/g, "\n").replace(/<\/(p|tr|h1|div|li)>/g, "\n").replace(/<\/td><td[^>]*>/g, ": ").replace(/<[^>]+>/g, "")
+  .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n\s*\n+/g, "\n\n").trim();
+
+export async function send(deps: MailDeps, m: { to: string; subject: string; html: string; reply?: string }) {
+  const key = deps.env("RESEND_API_KEY");
+  if (!key || !okEmail(m.to)) return false;
+  const body: Doc = { from: FROM, to: [m.to.trim()], subject: m.subject, html: m.html, text: textOf(m.html) };
+  if (okEmail(m.reply)) body.reply_to = m.reply!.trim();
+  try {
+    const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) console.error("resend", r.status, (await r.text()).slice(0, 300));
+    return r.ok;
+  } catch (e) { console.error("resend", e); return false; }
+}
+
+// ---------- bookings ----------
+type Bk = { key: string; b: Doc; active: boolean; table: string };
+const digitsOf = (b: Doc) => String(b?.guests?.[0]?.phone || "").replace(/\D/g, "");
+
+// every website booking on that day's plan, as the tablets see it (bookings + "b:" changes, later "q:", finished "done"/"d:")
+export function webBookings(plan: Doc | null): Bk[] {
+  if (!plan || typeof plan !== "object") return [];
+  const on: Record<string, Doc> = {}, later: Record<string, Doc> = {};
+  if (plan.bookings && typeof plan.bookings === "object") for (const k in plan.bookings) on[k] = plan.bookings[k];
+  for (const k in plan) {
+    if (k.startsWith("b:")) { if (plan[k] && typeof plan[k] === "object") on[k.slice(2)] = plan[k]; else delete on[k.slice(2)]; }
+    else if (k.startsWith("q:")) { if (plan[k] && typeof plan[k] === "object") later[k.slice(2)] = plan[k]; else delete later[k.slice(2)]; }
+  }
+  const done = (Array.isArray(plan.done) ? plan.done : []).concat(Object.keys(plan).filter((k) => k.startsWith("d:")).map((k) => plan[k]));
+  const out: Bk[] = [];
+  const add = (b: Doc, active: boolean, table: string) => {
+    if (!b || typeof b !== "object" || !b.web || b.walkin) return;
+    const d = digitsOf(b);
+    if (d.length < 10 || !/^\d\d:\d\d$/.test(b.time || "")) return;
+    out.push({ key: d + "-" + b.time.replace(":", ""), b, active, table });
+  };
+  for (const k in on) add(on[k], true, k);
+  for (const k in later) add(later[k], true, String(later[k]?.table || ""));
+  for (const b of done) add(b, false, String(b?.label || ""));
+  return out;
+}
+
+export async function bookingMail(deps: MailDeps, date: string) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < deps.today()) return { sent: 0 };
+  const [plan, main] = await Promise.all([deps.getDoc("plan23", date), deps.getDoc("settings", "main")]);
+  const owner = okEmail(main?.ownerEmail) ? String(main!.ownerEmail).trim() : "";
+  const list = webBookings(plan);
+  // what each booking is now: a booking still on the plan wins over a finished copy of it
+  const now = new Map<string, Bk>();
+  for (const x of list) { const cur = now.get(x.key); if (!cur || (x.active && !cur.active)) now.set(x.key, x); }
+  const live = !!deps.env("RESEND_API_KEY");
+  let sent = 0;
+  // record first (only one caller wins), then send
+  const once = async (key: string, kind: string, extra: Doc = {}) => deps.claim("mailed", `bk-${date}-${key}-${kind}`, { date, key, kind, at: Date.now(), live, ...extra });
+  const had = async (key: string, kind: string) => !!(await deps.getDoc("mailed", `bk-${date}-${key}-${kind}`));
+
+  for (const [key, x] of now) {
+    const b = x.b, st = b.status || "pending", name = String(b.guests?.[0]?.name || "").trim(), first = name.split(/\s+/)[0] || "there";
+    const email = okEmail(b.email) ? String(b.email).trim() : "";
+    const when = `${longDate(date)} at ${t12(b.time)}`;
+    const details = box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name]]);
+    if (x.active && st !== "cancelled" && st !== "noshow") {
+      // new website booking: tell the customer we've got it, and tell the owner
+      // (only bookings made in the last few hours: bookings from before emails were switched on are just recorded)
+      const fresh = !(await had(key, "new")) && (await deps.justBooked(date, b.time, digitsOf(b)));
+      if ((await once(key, "new", { fresh })) && fresh) {
+        if (live && owner) {
+          await send(deps, {
+            to: owner, reply: email, subject: `New website booking: ${name || "Guest"}, ${guests(+b.size || 0)}, ${longDate(date)} ${t12(b.time)}`,
+            html: page("New booking from the website", [
+              box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name], ["Phone", String(b.guests?.[0]?.phone || "")], ["Email", email],
+                ["Table", x.table ? (/^\d+$/.test(x.table) ? "Table " + x.table : x.table) : ""], ["Notes", String(b.notes || "").replace(/^Website:?\s*/, "")]]),
+              p(st === "confirmed" ? "It's already marked Confirmed on the till." : "It's on the till as <b>Pending</b>. Tap <b>Confirmed</b> on the booking and the customer gets an email by themselves."),
+            ]),
+          }) && sent++;
+        }
+        if (live && email && st !== "confirmed") {
+          await send(deps, {
+            to: email, reply: owner, subject: `We've got your booking at Trattoria 57, ${longDate(date)}`,
+            html: page(`Grazie, ${first}!`, [
+              p("We've received your booking request:"), details,
+              p("It isn't confirmed yet. We'll email you again as soon as we've confirmed your table, usually within a few hours."),
+              p(`Need to change anything? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
+            ]),
+          }) && sent++;
+        }
+      }
+      if (st === "confirmed" && email && (await once(key, "ok"))) {
+        if (live) await send(deps, {
+          to: email, reply: owner, subject: `Your table is confirmed: ${longDate(date)} at ${t12(b.time)}`,
+          html: page(`Your table is confirmed, ${first}`, [
+            p("We look forward to seeing you:"), details,
+            p("Please tell us about any allergies when you arrive. If your plans change, please call us so we can give the table to someone else."),
+          ]),
+        }) && sent++;
+      }
+    } else if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || (await had(key, "ok"))) && (await once(key, "cancel"))) {
+      // only when we told them about the booking in the first place
+      if (live) await send(deps, {
+        to: email, reply: owner, subject: `Your booking at Trattoria 57 has been cancelled`,
+        html: page(`Your booking has been cancelled`, [
+          p(`Hi ${esc(first)}, your booking for ${esc(guests(+b.size || 0))} on <b>${esc(when)}</b> has been cancelled.`),
+          p(`If this is a mistake, or you'd like another time, please call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or book again at <a href="${R.site}/#book" style="color:#b3261e">trattoria57.co.uk</a>.`),
+        ]),
+      }) && sent++;
+    }
+  }
+  return { sent };
+}
+
+// ---------- takeaway ----------
+export async function takeawayMail(deps: MailDeps, o: Doc, email: string) {
+  if (!okEmail(email) || !o?.pno) return false;
+  if (!(await deps.claim("mailed", `ta-${o.date}-${o.pno}-${String(o.no || "")}`, { kind: "ta", at: Date.now(), live: !!deps.env("RESEND_API_KEY") }))) return false;
+  const main = await deps.getDoc("settings", "main");
+  const owner = okEmail(main?.ownerEmail) ? String(main!.ownerEmail).trim() : "";
+  const first = String(o.name || "").trim().split(/\s+/)[0] || "there";
+  const items = (Array.isArray(o.labels) ? o.labels : []).map((l: string) => `<li style="margin:0 0 4px">${esc(l)}</li>`).join("");
+  return await send(deps, {
+    to: email, reply: owner, subject: `Your Trattoria 57 takeaway: #${o.pno}, collect at ${t12(o.pat)}`,
+    html: page(`Grazie, ${first}! Your order is with the kitchen`, [
+      box([["Order", "Takeaway #" + o.pno], ["Collect at", `${t12(o.pat)} today`], ["Total", `£${(+o.total || 0).toFixed(2)}${o.pay === "card" ? " (paid by card)" : " (pay cash on collection)"}`]]),
+      items ? `<ul style="font-size:15px;line-height:1.4;padding-left:20px;margin:0 0 12px">${items}</ul>` : "",
+      p(`Collection only, from ${esc(R.addr)}. Give your name or number at the bar.`),
+      p(`Anything wrong? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>.`),
+    ]),
+  });
+}
