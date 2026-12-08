@@ -276,3 +276,66 @@ drop trigger if exists t57_enq_mail on public.t57_docs;
 create trigger t57_enq_mail after insert or update on public.t57_docs
   for each row when (new.coll = 'webbook' and new.data ? 'enq' and new.data ->> 'status' in ('enquiry', 'confirmed', 'declined'))
   execute function public.t57_enq_mail();
+
+-- ---------- push notifications to the customer app ----------
+-- A website/app takeaway's ticket changed on the till (Ready, collected…): ask the order service to update the order's
+-- progress and send "Your order is ready" once (see ticketPush in the function). Only web tickets, only real changes.
+create or replace function public.t57_tkt_push() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(old.data ->> 'status', '') is distinct from coalesce(new.data ->> 'status', '')
+     or coalesce(old.data ->> 'collected', '') is distinct from coalesce(new.data ->> 'collected', '')
+     or coalesce(old.data ->> 'wait', '') is distinct from coalesce(new.data ->> 'wait', '') then
+    begin
+      perform net.http_post(
+        url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
+        body := jsonb_build_object('a', 'tkt', 'id', new.id),
+        headers := '{"Content-Type": "application/json"}'::jsonb,
+        timeout_milliseconds := 10000);
+    exception when others then null;   -- never stop the till saving
+    end;
+  end if;
+  return new;
+end $$;
+revoke all on function public.t57_tkt_push() from public, anon, authenticated;
+drop trigger if exists t57_tkt_push on public.t57_docs;
+create trigger t57_tkt_push after update on public.t57_docs
+  for each row when (new.coll = 'tickets' and new.data ->> 'web' = 'true') execute function public.t57_tkt_push();
+
+-- Staff sent an offer to app users from the till (⭐ Manager → App manager): send it once to every app.
+create or replace function public.t57_out_push() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    perform net.http_post(
+      url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
+      body := jsonb_build_object('a', 'out', 'id', new.id),
+      headers := '{"Content-Type": "application/json"}'::jsonb,
+      timeout_milliseconds := 10000);
+  exception when others then null;
+  end;
+  return new;
+end $$;
+revoke all on function public.t57_out_push() from public, anon, authenticated;
+drop trigger if exists t57_out_push on public.t57_docs;
+create trigger t57_out_push after insert on public.t57_docs
+  for each row when (new.coll = 'pushout') execute function public.t57_out_push();
+
+-- "Request a change" from the till's App manager: email it to the developer (once; see appRequestMail).
+create or replace function public.t57_req_mail() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    perform net.http_post(
+      url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
+      body := jsonb_build_object('a', 'req', 'id', new.id),
+      headers := '{"Content-Type": "application/json"}'::jsonb,
+      timeout_milliseconds := 10000);
+  exception when others then null;
+  end;
+  return new;
+end $$;
+revoke all on function public.t57_req_mail() from public, anon, authenticated;
+drop trigger if exists t57_req_mail on public.t57_docs;
+create trigger t57_req_mail after insert on public.t57_docs
+  for each row when (new.coll = 'appreq') execute function public.t57_req_mail();

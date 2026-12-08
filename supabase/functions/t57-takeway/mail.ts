@@ -23,6 +23,8 @@ export type MailDeps = {
   today: () => string;        // UK date YYYY-MM-DD
   // was this booking sent from the website in the last few hours? (coll "webbook", written by t57_web_book)
   justBooked: (date: string, time: string, digits: string) => Promise<boolean>;
+  // a push notification to the customer app on that phone number (0 = no app registered)
+  push?: (phone: string, title: string, body: string, data?: Doc) => Promise<number>;
 };
 
 const R = { name: "Trattoria 57", addr: "55/57 Gisburn Road, Barnoldswick, BB18 5HB", tel: "01282 816554", site: "https://trattoria57.co.uk" };
@@ -54,11 +56,12 @@ const box = (lines: [string, string][]) =>
 const textOf = (html: string) => html.replace(/<br>/g, "\n").replace(/<\/(p|tr|h1|div|li)>/g, "\n").replace(/<\/td><td[^>]*>/g, ": ").replace(/<[^>]+>/g, "")
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n\s*\n+/g, "\n\n").trim();
 
-export async function send(deps: MailDeps, m: { to: string; subject: string; html: string; reply?: string }) {
+export async function send(deps: MailDeps, m: { to: string; subject: string; html: string; reply?: string; attachments?: { filename: string; content: string }[] }) {
   const key = deps.env("RESEND_API_KEY");
   if (!key || !okEmail(m.to)) return false;
   const body: Doc = { from: FROM, to: [m.to.trim()], subject: m.subject, html: m.html, text: textOf(m.html) };
   if (okEmail(m.reply)) body.reply_to = m.reply!.trim();
+  if (m.attachments?.length) body.attachments = m.attachments;
   try {
     const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) console.error("resend", r.status, (await r.text()).slice(0, 300));
@@ -154,7 +157,14 @@ export async function bookingMail(deps: MailDeps, date: string) {
           ]),
         }) && sent++;
       }
-    } else if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || ((await deps.getDoc("mailed", `bk-${date}-${key}-ok`)) && !(await deps.getDoc("mailed", `bk-${date}-${key}-ok`))?.quiet)) && (await once(key, "cancel"))) {
+      // the app: "Your table is confirmed" as a notification too (website/app bookings that we told about in the first place)
+      if (st === "confirmed" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && (await once(key, "pok"))) {
+        await deps.push(String(b.guests?.[0]?.phone || ""), "Your table is confirmed", `${guests(+b.size || 0)}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
+      }
+    } else if (!x.active && st === "cancelled" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && !(await had(key, "pno")) && (await once(key, "pno"))) {
+      await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been cancelled", `${guests(+b.size || 0)}, ${when}. Please call us if this is a mistake.`, { url: "/book" }).catch(() => 0);
+    }
+    if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || ((await deps.getDoc("mailed", `bk-${date}-${key}-ok`)) && !(await deps.getDoc("mailed", `bk-${date}-${key}-ok`))?.quiet)) && (await once(key, "cancel"))) {
       // only when we told them about the booking in the first place
       if (live) await send(deps, {
         to: email, reply: owner, subject: `Your booking at Trattoria 57 has been cancelled`,
@@ -216,6 +226,12 @@ export async function enquiryMail(deps: MailDeps, id: string) {
       }) && sent++;
     }
   }
+  if (q.status === "confirmed" && deps.push && date >= deps.today() && (await once("pok"))) {
+    await deps.push(String(q.phone || ""), "Your table is confirmed", `${party}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
+  }
+  if (q.status === "declined" && deps.push && date >= deps.today() && (await once("pno"))) {
+    await deps.push(String(q.phone || ""), "About your enquiry", `Sorry, we can't fit ${party} in on ${when}. Please call us to find another time.`, { url: "/book" }).catch(() => 0);
+  }
   if (q.status === "confirmed" && email && date >= deps.today() && (await once("ok"))) {
     if (live) await send(deps, {
       to: email, reply: owner, subject: `Your table is confirmed: ${party}, ${when}`,
@@ -236,6 +252,27 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   }
   console.log("enquiry mail", JSON.stringify({ status: q.status, key: live, owner: !!owner, email: !!email, sent }));
   return { sent };
+}
+
+// "Request a change" from the till's App manager (coll "appreq"): to the developer's email (settings/app devEmail),
+// or the owner's, with the photo attached. Once each, and only for a request made in the last 10 minutes.
+export async function appRequestMail(deps: MailDeps, id: string) {
+  if (!/^[a-z0-9]{6,20}$/.test(id)) return { sent: 0 };
+  const [q, app, main] = await Promise.all([deps.getDoc("appreq", id), deps.getDoc("settings", "app"), deps.getDoc("settings", "main")]);
+  if (!q || !(Date.now() - (+q.at || 0) < 600_000) || !(await deps.claim("mailed", `appreq-${id}`, { kind: "appreq", at: Date.now() }))) return { sent: 0 };
+  const to = okEmail(app?.devEmail) ? String(app!.devEmail).trim() : okEmail(main?.ownerEmail) ? String(main!.ownerEmail).trim() : "";
+  if (!to || !deps.env("RESEND_API_KEY")) return { sent: 0 };
+  const photo = typeof q.photo === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(q.photo) && q.photo.length < 900_000 ? q.photo.split(",")[1] : "";
+  const ok = await send(deps, {
+    to, subject: `App change request${q.who ? " from " + String(q.who).slice(0, 40) : ""}`,
+    html: page("App change request", [
+      box([["From", String(q.who || "The till")], ["When", new Date(+q.at).toLocaleString("en-GB", { timeZone: "Europe/London" })]]),
+      p(esc(String(q.text || "")).replace(/\n/g, "<br>")),
+      ...(photo ? [p("The photo is attached.")] : []),
+    ]),
+    ...(photo ? { attachments: [{ filename: "photo.jpg", content: photo }] } : {}),
+  });
+  return { sent: ok ? 1 : 0 };
 }
 
 export async function takeawayMail(deps: MailDeps, o: Doc, email: string) {
