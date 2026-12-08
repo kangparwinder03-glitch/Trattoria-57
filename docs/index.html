@@ -1143,7 +1143,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="btn dng" id="shNoShow">🚫 No-show</button>
       <button class="btn dng" id="shWalkOut">🚶 Walked out</button>
       <button class="btn sec" id="shSplit">Split tables</button>
-      <button class="btn sec" id="shJoin">🔗 Join a table</button>
+      <button class="btn sec" id="shJoin">🔗 Join / extra table</button>
       <button class="btn sec" id="shMail" hidden>✉ Emails</button>
       <button class="btn sec" id="shOrder">🍽 Order</button>
       <button class="btn sec" id="shWalk">🚶 Walk-in · seat now</button>
@@ -1366,6 +1366,13 @@ const PLAN=[
  {name:"11B",zone:"din",x:745,y:1080,w:80,h:110,seats:2,ch:"tb",join:1},
  {name:"12",zone:"din",x:80,y:1276,w:120,h:100,seats:4,ch:"lr",join:1},
  {name:"13",zone:"din",x:80,y:1104,w:120,h:100,seats:4,ch:"lr",join:1},
+ // extra tables kept in storage (Dec 2026): not on the floor until someone joins one onto a table for a big party.
+ // They wait off the plan (x,y below 0) and go back into storage by themselves when the party leaves.
+ {name:"Extra 1",zone:"din",x:-900,y:-900,w:115,h:110,seats:4,ch:"tb",join:1,spare:1},
+ {name:"Extra 2",zone:"din",x:-900,y:-600,w:115,h:110,seats:4,ch:"tb",join:1,spare:1},
+ {name:"Extra 3",zone:"din",x:-900,y:-300,w:115,h:110,seats:4,ch:"tb",join:1,spare:1},
+ {name:"Extra 4",zone:"din",x:-600,y:-900,w:150,h:150,seats:4,ch:"round",join:1,spare:1},
+ {name:"Extra 5",zone:"din",x:-600,y:-600,w:150,h:150,seats:4,ch:"round",join:1,spare:1},
 ];
 const N=PLAN.length;
 const T={};PLAN.forEach((p,i)=>T[i+1]=Object.assign({id:i+1},p));
@@ -1388,7 +1395,7 @@ function groupNames(g){const ids=g.slice().sort((a,b)=>a-b),used=new Set(),out=[
   for(const id of ids){if(used.has(id))continue;const p=PAIRS.find(p=>p.ids.includes(id)&&p.ids.every(i=>ids.includes(i)));
     if(p){p.ids.forEach(i=>used.add(i));out.push(p.name)}else{used.add(id);out.push(tname(id))}}return out}
 const isBar=id=>T[id]&&T[id].zone==="bar";
-function tlabel(id){const n=tname(id);return isBar(id)?"Bar "+n.slice(1):"Table "+n}
+function tlabel(id){const n=tname(id);return T[id]&&T[id].spare?"Extra table "+n.slice(6):isBar(id)?"Bar "+n.slice(1):"Table "+n}
 function gname(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?groupNames(ids).join("+"):tlabel(ids[0])}
 function gnameLong(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?"Tables "+groupNames(ids).join(" + "):tlabel(ids[0])}
 const MAXPARTY=60;   // biggest party the Guests boxes offer (bookings keep up to 60)
@@ -1399,7 +1406,10 @@ const xcOf=g=>{const b=state&&state.bookings[leadOf(g)];return b&&b.xc||0};
 const capOf=g=>seatsOf(g)+xcOf(g);
 // chairs round one table: a combo table shares its seats out evenly between its tables
 function seatsAt(id,g){const c=g&&comboIn(g);if(!c||!c.ids.includes(id))return T[id].seats;const k=c.ids.indexOf(id),n=c.ids.length;return Math.floor(c.seats/n)+(k<c.seats%n?1:0)}
-const TOTAL_SEATS=PLAN.reduce((a,p)=>a+p.seats,0);
+const isSpare=id=>!!(T[id]&&T[id].spare);
+const SPARES=PLAN.map((p,i)=>i+1).filter(isSpare);
+// seats on the floor today: the normal tables, plus any spare tables brought out
+const floorSeats=groups=>PLAN.reduce((a,p,i)=>a+(p.spare&&!groups.some(g=>g.includes(i+1))?0:p.seats),0);
 // footprint of a table incl. chairs
 function fp(id,x,y){const t=T[id],c=t.ch,pad=36;
   if(c==="tb")return {x,y:y-pad,w:t.w,h:t.h+2*pad};
@@ -1517,7 +1527,7 @@ function applyPlanPatch(st,p){const s=clone(st);
 // the rest of that row slides along to make room, then everything clicks back when it splits.
 function unitsOf(groups){
   const inG=new Set();groups.forEach(g=>g.forEach(i=>inG.add(i)));
-  const units=groups.map(g=>g.slice());for(let i=1;i<=N;i++)if(!inG.has(i))units.push([i]);
+  const units=groups.map(g=>g.slice());for(let i=1;i<=N;i++)if(!inG.has(i)&&!isSpare(i))units.push([i]);   // a spare table not joined on is in storage
   return units;
 }
 function layoutFrom(groups){
@@ -1540,13 +1550,15 @@ function layoutFrom(groups){
       const cands=[{x:Math.max(...xe),y},{x:Math.min(...xs)-t.w,y},{x:cx,y:Math.max(...ye)},{x:cx,y:Math.min(...ys)-t.h}];
       let got=null;
       for(const c of cands){
-        const box=fp(m,c.x,c.y),core={x:c.x,y:c.y,w:t.w,h:t.h};
+        // a spare table is squeezed in for one party: it only needs its own top clear of other tables (chairs can be shuffled)
+        const sp=isSpare(m),core={x:c.x,y:c.y,w:t.w,h:t.h},box=sp?core:fp(m,c.x,c.y);
         if(!ZONES.some(z=>inside(box,z)))continue;
         if(WALLS.some(w=>hit(box,{x:w[0],y:w[1],w:w[2],h:w[3]})))continue;
         let clash=false;
         for(let o=1;o<=N;o++){if(o===m||placed.includes(o))continue;
           if(g.includes(o)&&g.indexOf(o)>k)continue;
-          if(hit(box,fp(o,pos[o].x,pos[o].y))||hit(core,fp(o,pos[o].x,pos[o].y))){clash=true;break}}
+          const oc={x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h};
+          if(sp?hit(core,oc):hit(box,fp(o,pos[o].x,pos[o].y))||hit(core,fp(o,pos[o].x,pos[o].y))){clash=true;break}}
         if(!clash){got=c;break}
       }
       if(!got){ok=false;break}
@@ -1567,7 +1579,7 @@ function commit(newGroups,movedSet,silent){
   const nb={};
   for(const g of before){const l=leadOf(g),b=state.bookings[l];if(!b)continue;
     const stay=g.filter(i=>!movedSet.has(i));const anchor=stay.length?Math.min.apply(null,stay):l;
-    const NL=lead[anchor];
+    const NL=lead[anchor]||lead[l];   // only a spare table left: the booking stays with the table that moved
     if(nb[NL]){if(!silent)toast("Both tables already have bookings — clear one first");return false}
     nb[NL]=b;
   }
@@ -1754,7 +1766,7 @@ function render(){
   }
   if(tablesEl._h!==tHtml){tablesEl.innerHTML=tHtml;tablesEl._h=tHtml}if(labelsEl._h!==lHtml){labelsEl.innerHTML=lHtml;labelsEl._h=lHtml}
   $("sPending").textContent=pend;$("sBooked").textContent=nb;$("sGuests").textContent=guests;
-  $("sFree").textContent=TOTAL_SEATS-usedSeats;$("sTables").textContent=freeTables;
+  $("sFree").textContent=floorSeats(state.groups)-usedSeats;$("sTables").textContent=freeTables;
   if(mode==="tiles")try{renderTiles()}catch(e){}
   if(typeof renderList==="function")try{renderList()}catch(e){}
 }
@@ -1869,7 +1881,8 @@ function endDrag(e){
     if(commit(joinPlan(d.id,d.target),new Set([d.id]))){const g=groupFor(d.id);toast(`Joined · ${seatsOf(g)} seats`)}else render();
   }else if(wasGrouped){
     const F=fitGroups(groupsWithout(d.id));
-    if(commit(F.groups,new Set([d.id,...F.dropped])))toast(F.dropped.length?`${tlabel(d.id)} and ${F.dropped.map(tname).join(", ")} back in their places`:`${tlabel(d.id)} back in its place`);else render();
+    const away=i=>isSpare(i)?`${tlabel(i)} put away`:`${tname(i)} back in its place`;
+    if(commit(F.groups,new Set([d.id,...F.dropped])))toast(F.dropped.length?[d.id,...F.dropped].map(away).join(" · "):isSpare(d.id)?`${tlabel(d.id)} put away`:`${tlabel(d.id)} back in its place`);else render();
   }else render();
   applySnapshotLater();
 }
@@ -1971,7 +1984,7 @@ function sizeNote(){
   if(!sheetGroup)return;const base=seatsOf(sheetGroup),xc=xcN(),cap=base+xc,size=+$("fSize").value||0;
   const named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
   $("shTitle").querySelector(".chip")&&($("shTitle").querySelector(".chip").textContent=cap+" people");
-  $("shNote").innerHTML=size>cap||named>cap?`<div class="note">${Math.max(size,named)} guests but ${esc(gname(sheetGroup))} seats ${cap}. Tap ＋ on Extra chairs, or 🔗 Join a table below.</div>`:
+  $("shNote").innerHTML=size>cap||named>cap?`<div class="note">${Math.max(size,named)} guests but ${esc(gname(sheetGroup))} seats ${cap}. Tap ＋ on Extra chairs, or 🔗 Join / extra table below.</div>`:
     xc?`<div class="note">🪑 ${esc(gname(sheetGroup))} seats ${base} + ${xc} extra chair${xc>1?"s":""} = ${cap}.</div>`:"";
   updateCount();
 }
@@ -2062,13 +2075,17 @@ $("shJoin").onclick=()=>{
   const fits=o=>layoutFrom(state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)])).ok;   // only offer tables that can really go next to this one
   const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&T[o[0]].zone===z&&o.every(i=>T[i].join)&&!state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,8);
-  if(!free.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
+  // spare tables still in storage that can stand next to this table go at the top
+  const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(fits)).filter(Boolean);
+  const noRoom=!spares.length&&SPARES.some(i=>!inUse.has(i))?`<div class="note">No room on the plan for an extra table next to ${esc(gname(g))}. Add it to a table nearby, or move this party to a table with more space.</div>`:"";
+  if(!free.length&&!spares.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
   closeSheet();
   openX("join","🔗 Join "+gname(g)+" with…","Nearest free tables first",ev=>{const b=ev.target.closest("[data-jn]");if(!b)return;
     const o=b.dataset.jn.split(",").map(Number);closeX();
     const ng=state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)]);
-    if(commit(ng,new Set(o)))toast(gname(g.concat(o))+" joined · "+seatsOf(g.concat(o))+" seats")});
-  $("xBody").innerHTML=`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats</small></button>`).join("")}</div>`;
+    if(commit(ng,new Set(o)))toast((isSpare(o[0])?tlabel(o[0])+" added to "+gname(g):gname(g.concat(o))+" joined")+" · "+seatsOf(g.concat(o))+" seats")});
+  $("xBody").innerHTML=noRoom+(spares.length?`<div class="gl-title"><span>➕ Bring out an extra table</span></div><div class="hubg">${spares.map(o=>`<button data-jn="${o.join(",")}" class="spare"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>Extra ${T[o[0]].ch==="round"?"round":"square"} table</b><small>${seatsOf(o)} seats · ${esc(tname(o[0]))}</small></button>`).join("")}</div>`:"")+
+    (free.length&&spares.length?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats</small></button>`).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`;
 };
 $("shSplit").onclick=()=>{
@@ -4619,9 +4636,9 @@ function loadQr(){if(qrLib)return qrLib;qrLib=new Promise(res=>{const sc=documen
 $("setQr").onclick=async()=>{
   $("setOv").classList.remove("show");
   const grid=$("qrGrid");
-  grid.innerHTML=Array.from({length:N},(_,k)=>k+1).map(id=>`<div class="qrcard"><b>${esc(tlabel(id))}</b><div class="qrbox" id="qr-${id}">${esc(APP_URL+"#"+tableHash(id))}</div><a href="#${tableHash(id)}" target="_blank" rel="noopener">Preview customer page</a></div>`).join("");
+  grid.innerHTML=Array.from({length:N},(_,k)=>k+1).filter(id=>!isSpare(id)).map(id=>`<div class="qrcard"><b>${esc(tlabel(id))}</b><div class="qrbox" id="qr-${id}">${esc(APP_URL+"#"+tableHash(id))}</div><a href="#${tableHash(id)}" target="_blank" rel="noopener">Preview customer page</a></div>`).join("");
   $("qrOv").classList.add("show");
-  if(await loadQr())for(let id=1;id<=N;id++){const el=$("qr-"+id);el.textContent="";try{new window.QRCode(el,{text:APP_URL+"#"+tableHash(id),width:128,height:128,correctLevel:window.QRCode.CorrectLevel.M})}catch(_){el.textContent=APP_URL+"#"+tableHash(id)}}
+  if(await loadQr())for(let id=1;id<=N;id++){const el=$("qr-"+id);if(!el)continue;el.textContent="";try{new window.QRCode(el,{text:APP_URL+"#"+tableHash(id),width:128,height:128,correctLevel:window.QRCode.CorrectLevel.M})}catch(_){el.textContent=APP_URL+"#"+tableHash(id)}}
 };
 $("qrClose").onclick=()=>$("qrOv").classList.remove("show");
 // ---- table QR labels: send the QR grid + table name; the printer app draws each sticker to the exact label size ----
@@ -6372,7 +6389,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261208105000";const APP_VER=84;   // both stamped by the publish script
+const APP_BUILD="20261208154615";const APP_VER=85;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
