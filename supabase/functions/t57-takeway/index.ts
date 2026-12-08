@@ -8,6 +8,7 @@
 //   POST {a:"verify",id,code} → cash: right code → the order goes to the till
 //   POST {a:"resend",id}      → cash: send the code again
 //   GET  ?a=status&id=…       → the thank-you page asks how the order is doing
+//   POST {a:"card",name,phone}→ the customer app's loyalty card: one per phone number, staff scan it at the till for loyPct % off
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
 //
 // An order reaches the till ONLY after Stripe confirms payment, or after the customer types the right text code.
@@ -108,6 +109,7 @@ async function loadCfg() {
   const [ta, main] = await Promise.all([getDoc("settings", "takeaway"), getDoc("settings", "main")]);
   const c = ta || {};
   const tk = main && main.tkPct !== undefined && main.tkPct !== null && main.tkPct !== "" ? Math.max(0, Math.min(50, Math.round(+main.tkPct) || 0)) : 15;
+  const loy = main && main.loyPct !== undefined && main.loyPct !== null && main.loyPct !== "" ? Math.max(0, Math.min(50, Math.round(+main.loyPct) || 0)) : 5;
   return {
     on: c.on !== false,                                                     // online ordering switched on
     msg: s(c.msg, 160),                                                    // message shown when switched off
@@ -118,6 +120,7 @@ async function loadCfg() {
     cash: c.cash !== false,                                                // cash on collection allowed (needs the text-code service)
     card: c.card !== false,
     tko: tk,
+    loy,                                                                   // app loyalty card % (⭐ Manager → Settings; 0 = off)
     from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "12:00",    // online orders open at this time of day (owner, 5 Dec: from 12 noon)
   };
 }
@@ -403,7 +406,7 @@ async function menu() {
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 async function order(b: Doc, ip: string) {
@@ -495,6 +498,33 @@ async function resend(b: Doc) {
   await putDoc("weborders", id, { ...o, sends: (o.sends || 1) + 1 });
   return json({ ok: true });
 }
+// ---------- the app's loyalty card ----------
+// One card per phone number, kept in "loyalty" under its code. The till looks the code up when staff scan it.
+// Asking again with the same number gives the same card (so a new phone gets it back). The name the till shows stays
+// the one first given, so typing someone else's number can't change what staff see when that card is scanned.
+const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O or 1/I, easy to read out and type
+const newCode = () => { const b = crypto.getRandomValues(new Uint8Array(8)); return [...b].map((x) => CODE_ABC[x % 32]).join(""); };
+async function loyaltyCard(b: Doc, ip: string) {
+  const cfg = await loadCfg();
+  if (!cfg.loy) return fail("Loyalty cards aren't available right now.");
+  const name = s(b.name, 40), phone = s(b.phone, 30), digits = phone.replace(/\D/g, ""), ph = normPh(phone);
+  if (name.length < 2) return fail("Please add your name.");
+  if (digits.length < 10 || !ph) return fail("Please add your phone number.");
+  const { data: mine } = await sb.from("t57_docs").select("id,data").eq("coll", "loyalty").filter("data->>ph", "eq", ph).limit(1);
+  const had = mine && mine[0];
+  if (had && !had.data?.off) {
+    await putDoc("loyalty", had.id, { ...had.data, seen: Date.now() });
+    return json({ ok: true, card: { code: had.id, name, pct: cfg.loy } });
+  }
+  const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "loyalty").filter("data->>ip", "eq", ip).gt("updated_at", new Date(Date.now() - 3600e3).toISOString());
+  if ((count ?? 0) >= 5) return fail("Too many cards from this device. Please try again later.", 429);
+  for (let i = 0; i < 6; i++) {
+    const code = newCode();
+    if (await claim("loyalty", code, { code, name, phone, ph, ip, created: Date.now(), uses: 0 })) return json({ ok: true, card: { code, name, pct: cfg.loy } });
+  }
+  return fail("Something went wrong. Please try again.", 500);
+}
+
 const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name };
 
 async function status(id: string) {
@@ -551,6 +581,7 @@ Deno.serve(async (req) => {
     if (b.a === "order") return await order(b, ip);
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);
+    if (b.a === "card") return await loyaltyCard(b, ip);
     if (b.a === "bk") return json({ ok: true, ...(await bookingMail(mailDeps, s(b.d, 10))) });
     if (b.a === "enq") return json({ ok: true, ...(await enquiryMail(mailDeps, s(b.id, 30))) });
     return fail("unknown", 404);
