@@ -56,3 +56,17 @@ jobs:
           print("== settings/main takeaway %")
           for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.main&select=data", headers=A) or []:
               print("pickupPct:", (r["data"] or {}).get("pickupPct"))
+          print("== large party enquiries (live + training; names and phones hidden: this log is public)")
+          for coll in ("webbook", "train_webbook"):
+              for r in call("/rest/v1/t57_docs?coll=eq." + coll + "&select=id,updated_at,data&order=updated_at.desc&limit=40", headers=A) or []:
+                  d = r["data"] or {}
+                  print(coll, r["id"], r["updated_at"], {k: d.get(k) for k in ("status", "enq", "size", "date", "time", "from", "table", "createdAt", "doneAt")}, "name:", (d.get("name") or "")[:1] + "***", "email:", bool(d.get("email")))
+          print("== bookings on Thu 10 Dec 2026 (live + training)")
+          for coll in ("plan23", "train_plan23"):
+              for r in call("/rest/v1/t57_docs?coll=eq." + coll + "&id=eq.2026-12-10&select=id,updated_at,data", headers=A) or []:
+                  d = r["data"] or {}
+                  print(coll, r["id"], "updated", r["updated_at"])
+                  for where in ("bookings", "later"):
+                      for k, b in (d.get(where) or {}).items():
+                          if isinstance(b, dict):
+                              print("  ", where, k, {x: b.get(x) for x in ("time", "size", "status", "table", "walkin")}, "guests:", len(b.get("guests") or []))
