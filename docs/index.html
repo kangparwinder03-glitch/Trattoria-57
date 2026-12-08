@@ -5354,8 +5354,9 @@ const APP_LINKS=[["","No button"],["/menu","Menu"],["/book","Book a table"],["/o
 let appDoc=null,appUnsub=null;
 function cleanApp(v){v=v&&typeof v==="object"?v:{};const sec=Array.isArray(v.order)?v.order.filter(k=>APP_SECTIONS.some(x=>x[0]===k)):[];
   APP_SECTIONS.forEach(([k])=>{if(!sec.includes(k))sec.push(k)});
-  return {banner:{on:!!(v.banner&&v.banner.on),title:str(v.banner&&v.banner.title,60),text:str(v.banner&&v.banner.text,200),btn:str(v.banner&&v.banner.btn,30),link:APP_LINKS.some(x=>x[0]===(v.banner&&v.banner.link))?v.banner.link:""},
-    offerTitle:str(v.offerTitle,60),offerText:str(v.offerText,200),festive:["auto","on","off"].includes(v.festive)?v.festive:"auto",
+  const bd=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)?x:"";
+  return {banner:{from:bd(v.banner&&v.banner.from),until:bd(v.banner&&v.banner.until),on:!!(v.banner&&v.banner.on),title:str(v.banner&&v.banner.title,60),text:str(v.banner&&v.banner.text,200),btn:str(v.banner&&v.banner.btn,30),link:APP_LINKS.some(x=>x[0]===(v.banner&&v.banner.link))?v.banner.link:""},
+    offerTitle:str(v.offerTitle,60),offerText:str(v.offerText,200),festive:["auto","on","valentine","off"].includes(v.festive)?v.festive:"auto",
     order:sec,hide:Array.isArray(v.hide)?v.hide.filter(k=>APP_SECTIONS.some(x=>x[0]===k)):[],
     story:str(v.story,1200),devEmail:str(v.devEmail,80),reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
     updatedAt:+v.updatedAt||0}}
@@ -5376,7 +5377,7 @@ function openAppMgr(){if(appUnsub){try{appUnsub()}catch(_){}appUnsub=null}
   });renderAppMgr()}
 // the form as typed now (unsaved text included)
 function appForm(){const f=cleanApp(appDoc);const v=id=>($(id)||{}).value;
-  if($("aBanOn")){f.banner={on:$("aBanOn").checked,title:str(v("aBanT")||"",60),text:str(v("aBanX")||"",200),btn:str(v("aBanB")||"",30),link:v("aBanL")||""};
+  if($("aBanOn")){f.banner={from:v("aBanF")||"",until:v("aBanU")||"",on:$("aBanOn").checked,title:str(v("aBanT")||"",60),text:str(v("aBanX")||"",200),btn:str(v("aBanB")||"",30),link:v("aBanL")||""};
     f.devEmail=str((v("aDev")||"").trim(),80);f.offerTitle=str(v("aOffT")||"",60);f.offerText=str(v("aOffX")||"",200);f.story=str(v("aStory")||"",1200);
     f.reviews=[...document.querySelectorAll("[data-arev]")].map(r=>({t:str(r.querySelector("textarea").value,300),who:str(r.querySelector("input").value,40)}))}
   return f}
@@ -5409,6 +5410,7 @@ function renderAppMgr(){if(xKind!=="app")return;const a=cleanApp(appDoc);
      <label class="gprow"><input type="checkbox" id="aBanOn" ${a.banner.on?"checked":""}> <span><b>Show a banner at the top of the app</b><small>For news, events or a special offer</small></span></label>`+
     fld("aBanT","Banner title",a.banner.title,60,false,"Christmas menu now booking")+fld("aBanX","Banner text",a.banner.text,200,true,"Three courses for £29.95, 1–24 December.")+
     fld("aBanB","Button text (optional)",a.banner.btn,30,false,"Book a table")+
+    `<div class="pqrow" style="gap:10px"><div class="fld" style="flex:1;margin:8px 0"><label for="aBanF">Show from (optional)</label><input id="aBanF" type="date" value="${esc(a.banner.from||"")}"></div><div class="fld" style="flex:1;margin:8px 0"><label for="aBanU">Until (optional, comes off by itself after)</label><input id="aBanU" type="date" value="${esc(a.banner.until||"")}"></div></div>`+
     `<div class="fld" style="margin:8px 0"><label for="aBanL">Button goes to</label><select id="aBanL">${APP_LINKS.map(([k,t])=>`<option value="${k}" ${a.banner.link===k?"selected":""}>${t}</option>`).join("")}</select></div>`+
     `<div class="gl-title"><span>🏷 Offers & discounts</span></div>`+
     fld("aOffT","Takeaway offer headline (blank = the standard wording)",a.offerTitle,60,false,"15% off when you collect")+fld("aOffX","Takeaway offer text",a.offerText,200,true,"Order in the app and collect from the restaurant.")+
@@ -5416,13 +5418,13 @@ function renderAppMgr(){if(xKind!=="app")return;const a=cleanApp(appDoc);
     row("deals","🏷","Deals & specials","Deals switched on there show in the app by themselves")+row("menu","✏️","Menu, prices & photos of dishes","Changes show in the app by themselves")+
     `<div class="gl-title"><span>🧩 Home page layout</span></div><p class="trial">Order the sections with ▲ ▼; tap the eye to show or hide one.</p>`+
     a.order.map((k,i)=>{const t=(APP_SECTIONS.find(x=>x[0]===k)||[k,k])[1],off=a.hide.includes(k);return `<div class="gprow"><span style="flex:1"><b style="${off?"opacity:.45;text-decoration:line-through":""}">${t}</b></span><span style="display:flex;gap:6px"><button class="btn sec" data-ahide="${k}" aria-label="${off?"Show":"Hide"} ${t}">${off?"🙈":"👁"}</button><button class="btn sec" data-amv="${k}:-1" ${i?"":"disabled"} aria-label="Move ${t} up">▲</button><button class="btn sec" data-amv="${k}:1" ${i<a.order.length-1?"":"disabled"} aria-label="Move ${t} down">▼</button></span></div>`}).join("")+
-    `<div class="gl-title"><span>🎄 Festive look</span></div><div class="gprow">${[["auto","Automatic (1 Dec – 6 Jan)"],["on","Always on"],["off","Off"]].map(([k,t])=>`<button class="btn ${a.festive===k?"pri":"sec"}" data-afest="${k}">${t}</button>`).join("")}</div>`+
+    `<div class="gl-title"><span>🎄 Seasonal look (app and website)</span></div><p class="trial">Automatic: Christmas 1 Dec – 3 Jan, Valentine's 7 – 14 Feb, plain the rest of the year.</p><div class="gprow" style="flex-wrap:wrap;gap:6px">${[["auto","🗓 Automatic"],["on","🎄 Christmas"],["valentine","❤️ Valentine's"],["off","Plain"]].map(([k,t])=>`<button class="btn ${a.festive===k?"pri":"sec"}" data-afest="${k}">${t}</button>`).join("")}</div>`+
     `<div class="gl-title"><span>📖 Our story & reviews</span></div>`+fld("aStory","Our story (blank = the standard text)",a.story,1200,true,"Family-run since…")+
     a.reviews.map((r,i)=>`<div data-arev style="border-top:1px dashed var(--parch2);padding-top:6px"><div class="fld"><label>Review ${i+1}</label><textarea maxlength="300" rows="2">${esc(r.t)}</textarea></div><div class="pqrow" style="margin-top:6px"><input maxlength="40" placeholder="Name, e.g. Sarah, Google" value="${esc(r.who)}"><button class="btn sec" data-arevdel="${i}">Remove</button></div></div>`).join("")+
     `<button class="btn sec" data-arevadd style="margin:8px 0">＋ Add a review</button>`+
     `<div class="gl-title"><span>✉️ Request a bigger change</span></div><p class="trial">New screens, colours, new features, or anything this page can't do. Describe it (add a photo or screenshot if it helps) and it's emailed to whoever looks after the app.</p>`+
     fld("aReqX","What would you like changed?","",1500,true,"e.g. Add a gallery of the restaurant to the home page")+fld("aReqW","Your name","",40,false,"")+
-    `<input type="file" id="aReqF" accept="image/*" hidden><img id="aReqP" alt="Photo to send" hidden style="max-width:160px;border-radius:8px;margin:6px 0;display:block">`+
+    `<input type="file" id="aReqF" accept="image/*" hidden><img id="aReqP" alt="Photo to send" hidden style="max-width:160px;border-radius:8px;margin:6px 0">`+
     `<div class="pqrow" style="margin:6px 0 12px"><button class="btn sec" data-aphoto>📷 Add a photo</button><button class="btn pri" data-areq>✉️ Send request</button></div>`+
     `<div class="gl-title"><span>⚠️ Developer settings</span></div>`+fld("aDev","Send change requests to (email; blank = the owner's email in Settings)",a.devEmail,80,false,"name@example.com")+
     `<p class="trial">Colours, fonts and brand-new screens come as app updates. Everything on this page is live as soon as you save.${a.updatedAt?" Last saved "+new Date(a.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+".":""}</p>`;
@@ -6475,7 +6477,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261208180536";const APP_VER=86;   // both stamped by the publish script
+const APP_BUILD="20261208180851";const APP_VER=87;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

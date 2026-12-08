@@ -410,10 +410,18 @@ function appCfg(v: Doc | null) {
   const b = v.banner || {};
   const order = (Array.isArray(v.order) ? v.order : []).filter((k: unknown) => APP_SEC.includes(k as string));
   APP_SEC.forEach((k) => { if (!order.includes(k)) order.push(k); });
+  // the banner's optional dates (UK): it shows only from "from" to "until", both days included
+  const today = ymd(ukParts(Date.now())), day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x) ? x : "");
+  const inDates = (!day(b.from) || day(b.from) <= today) && (!day(b.until) || day(b.until) >= today);
+  // the seasonal look: Automatic = Christmas 1 Dec – 3 Jan, Valentine's 7 – 14 Feb; or the one picked on the till
+  const md = today.slice(5), festive = ["auto", "on", "valentine", "off"].includes(v.festive) ? v.festive : "auto";
+  const theme = festive === "on" ? "christmas" : festive === "valentine" ? "valentine" : festive === "off" ? ""
+    : md >= "12-01" || md <= "01-03" ? "christmas" : md >= "02-07" && md <= "02-14" ? "valentine" : "";
   return {
-    banner: { on: !!b.on && !!(s(b.title, 60) || s(b.text, 200)), title: s(b.title, 60), text: s(b.text, 200), btn: s(b.btn, 30), link: APP_LINK.includes(b.link) ? b.link : "" },
+    banner: { on: !!b.on && inDates && !!(s(b.title, 60) || s(b.text, 200)), until: day(b.until), title: s(b.title, 60), text: s(b.text, 200), btn: s(b.btn, 30), link: APP_LINK.includes(b.link) ? b.link : "" },
     offerTitle: s(v.offerTitle, 60), offerText: s(v.offerText, 200),
-    festive: ["auto", "on", "off"].includes(v.festive) ? v.festive : "auto",
+    festive: festive === "valentine" ? (theme ? "on" : "off") : festive,   // older apps know only auto / on / off
+    theme,                                                                  // "christmas", "valentine" or "": what to show today
     order, hide: (Array.isArray(v.hide) ? v.hide : []).filter((k: unknown) => APP_SEC.includes(k as string)),
     story: s(v.story, 1200),
     reviews: (Array.isArray(v.reviews) ? v.reviews : []).slice(0, 8).map((r: Doc) => ({ t: s(r?.t, 300), who: s(r?.who, 40) })).filter((r: Doc) => r.t),
