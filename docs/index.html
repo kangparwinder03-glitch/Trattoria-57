@@ -179,6 +179,8 @@ header{display:flex;align-items:center;gap:12px;padding:10px 14px;flex-wrap:wrap
   
 }
 footer{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#ECE1C8,#F4ECDB);border-top:2px solid var(--wine);box-shadow:0 -3px 0 -1px var(--parch),0 -5px 0 -1px var(--olive-dk);overflow-x:auto;z-index:5}
+.stat.enq{font:inherit;text-align:left;cursor:pointer;background:#fde7c7;border-color:#e0a75a;color:#6b3a00;animation:enqP 1.6s ease-in-out infinite}
+@keyframes enqP{50%{box-shadow:0 0 0 4px rgba(224,167,90,.35)}}
 .stat{flex:1;min-width:76px;background:#fffaf0;border:1px solid var(--parch2);border-radius:12px;padding:7px 10px}
 .stat b{display:block;font-size:24px;line-height:1;font-family:"Cormorant Garamond",Georgia,serif}
 .stat span{font-family:Cinzel,Georgia,serif;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#6d6448}
@@ -1102,6 +1104,7 @@ a[href^="#"]:active{filter:brightness(.9)}
     <div class="stat w"><b id="sBooked">0</b><span>Bookings</span></div>
     <div class="stat"><b id="sGuests">0</b><span>Guests</span></div>
     <div class="stat"><b id="sPending">0</b><span>To confirm</span></div>
+    <button class="stat enq" id="sEnqBtn" type="button" hidden><b id="sEnq">0</b><span>Party enquiries</span></button>
     <div class="stat g"><b id="sFree">80</b><span>Seats free</span></div>
     <div class="stat st-t"><b id="sTables">20</b><span>Tables free</span></div>
   </footer>
@@ -1283,6 +1286,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="fld" style="margin-bottom:12px"><label for="sRcp">Receipts &amp; bills from THIS device print on</label><select id="sRcp"><option value="till">🧾 Till printer</option><option value="bar">🍸 Bar printer</option><option value="kitchen">🍝 Kitchen printer</option></select></div>
       <div class="fld" style="margin-bottom:12px"><label for="sTk">Automatic takeaway discount % (food only, not sides, sauces or deals · 0 = off)</label><input id="sTk" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sLoy">App loyalty card discount % (staff scan the card in Discount · 0 = off)</label><input id="sLoy" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sDep">Deposit policy for large parties (shown in the enquiry emails · blank = none)</label><textarea id="sDep" maxlength="600" rows="3" placeholder="e.g. Parties of 7 or more: £10 a head deposit, taken when we confirm, refundable up to 48 hours before."></textarea></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
@@ -2073,7 +2077,7 @@ const PRE_TIMES=["10:00","11:00","12:00","13:00","14:00","14:30","15:00","15:30"
 function cleanPreAt(v){return PRE_TIMES.includes(v)?v:"15:00"}
 const preAt=()=>cleanPreAt(settings.preAt);
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:120}
-let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
+let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,depositPolicy:"",review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
 const cleanUrl=u=>{u=str(u,200).trim();if(!u)return "";if(/^@?[A-Za-z0-9._]{2,30}$/.test(u))return "https://www.instagram.com/"+u.replace(/^@/,"")+"/";return /^https?:\/\//.test(u)?u:"https://"+u};
 const pickPct=v=>v===undefined||v===null||v===""?10:Math.max(0,Math.min(50,+v||0));
@@ -2085,7 +2089,7 @@ const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discou
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),depositPolicy:str(v.depositPolicy,600),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
@@ -2142,7 +2146,7 @@ function fillHH(){const h=settings.hh||cleanHH({});$("hhOn").checked=!!(settings
 function readHH(){return cleanHH({on:$("hhOn").checked,from:$("hhFrom").value,to:$("hhTo").value,pct:$("hhPct").value,
   days:[...$("hhDays").querySelectorAll("input:checked")].map(i=>+i.value),cats:[...$("hhCats").querySelectorAll("input:checked")].map(i=>i.value)})}
 document.addEventListener("click",e=>{if(e.target.closest("#sDevMode")){const ov=document.querySelector(".overlay.show");if(ov)ov.classList.remove("show");openModePicker()}});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;$("sDep").value=settings.depositPolicy||"";$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
@@ -2150,10 +2154,10 @@ $("setSave").onclick=async()=>{
   const em=$("sOwner").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),depositPolicy:str($("sDep").value,600),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,depositPolicy:settings.depositPolicy,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -2162,7 +2166,7 @@ function subscribeSettings(){
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
     try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -3726,7 +3730,7 @@ $("hrsCopy").onclick=()=>{
   (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast("Hours copied")).catch(()=>{
     const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Hours copied")}catch(_){toast("Couldn't copy")}ta.remove()});
 };
-function startStaffStores(){staffStore.start();shiftStore.start();mgrStore.start();stockStore.start();if(typeof callStore!=="undefined")callStore.start();if(typeof guestStore!=="undefined")guestStore.start()}
+function startStaffStores(){staffStore.start();shiftStore.start();mgrStore.start();stockStore.start();if(typeof callStore!=="undefined")callStore.start();if(typeof guestStore!=="undefined")guestStore.start();if(typeof enqStore!=="undefined")enqStore.start()}
 
 // ---------- tiny PDF writer (A4, standard fonts, no libraries) ----------
 function makePdf(){
@@ -5211,6 +5215,27 @@ function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
     (today.map(t=>{const all=tickets.filter(x=>x.web&&x.pno===t.pno);return `<div class="gprow"><span><b>#${t.pno} · ${esc(t.pname||"")}${t.pat?" · ⏰ "+esc(t.pat):""}</b><small>${t.paid?"Paid by card":"Cash on collection"} · ${money(billOf(all).total)} · ${esc(t.pphone||"")}${t.collected?" · collected":""}</small></span></div>`}).join("")||`<p class="trial">No website orders yet today.</p>`)+
     `<p class="trial">Customers' names, phone numbers and past orders are saved under 👤 Guest profiles.</p>`;
   $("xFoot").innerHTML=`<button class="btn pri" data-xdone>Done</button>`}
+// ---------- large party enquiries (7 to 20 guests, from the website and the app) ----------
+// Sent with t57_web_enquiry (supabase/web-bookings.sql). Nothing goes on the floor plan by itself: staff call the customer,
+// then press ✓ Confirm here (only then does the customer get "Your table is confirmed") or ✕ Decline. Put the party on
+// the floor plan as usual. The orange "Party enquiries" button shows at the bottom while any are waiting.
+let enqSeen=null;
+const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq()},q=>q.where("status","==","enquiry"));enqStore.start();
+function enqList(){return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="enquiry").map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+function renderEnqBadge(){const L=enqList(),b=$("sEnqBtn");if(!b)return;b.hidden=!L.length;$("sEnq").textContent=L.length;
+  const ids=L.map(q=>q.id);if(enqSeen&&ids.some(id=>!enqSeen.has(id)))toast("👥 New large party enquiry: tap Party enquiries at the bottom");enqSeen=new Set(ids)}
+function openEnq(){openX("enq","👥 Large party enquiries","From the website and the app. Call them first, then Confirm or Decline",e=>{
+  const c=e.target.closest("[data-enqok]"),d=e.target.closest("[data-enqno]");const id=(c||d)&&(c||d).dataset[c?"enqok":"enqno"];if(!id)return;
+  const q=enqStore.docs[id];if(!q)return;const who=`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}`;
+  if(c)ask("Confirm this party?",who+". They get a \"Your table is confirmed\" email now (if they gave an email). Remember to put them on the floor plan.",()=>setEnq(id,"confirmed"));
+  else ask("Decline this enquiry?",who+". They get a \"Sorry, we can't fit you in\" email (if they gave an email).",()=>setEnq(id,"declined"))});renderEnq()}
+async function setEnq(id,st){if(readOnly){toast("View only");return}const q=enqStore.docs[id];if(!q)return;
+  try{await enqStore.put(id,{...q,status:st,doneAt:Date.now()});toast(st==="confirmed"?"✓ Confirmed":"Declined")}catch(_){}}
+function renderEnq(){if(xKind!=="enq")return;const L=enqList();
+  $("xBody").innerHTML=L.map(q=>`<div class="gprow"><span><b>${esc(q.name||"Guest")} · ${q.size} guests</b><small>${esc(q.date)} at ${esc(q.time)} · <a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>${q.email?" · "+esc(q.email):""}${q.notes?"<br>"+esc(q.notes):""}<br>${q.from==="app"?"From the app":"From the website"}</small></span><span style="display:flex;gap:6px"><button class="btn sec" data-enqno="${esc(q.id)}">✕ Decline</button><button class="btn pri" data-enqok="${esc(q.id)}">✓ Confirm</button></span></div>`).join("")||`<p class="trial">No enquiries waiting.</p>`;
+  $("xFoot").innerHTML=`<button class="btn pri" data-xdone>Done</button>`}
+$("sEnqBtn").addEventListener("click",openEnq);
+
 // Guests sheet (Staff → Guests): birthdays coming up, search, edit
 let gq="",gEdit=null;
 function openGuests(){gq="";gEdit=null;openX("guests","Guests","Profiles build up automatically from bookings, paid bills and website takeaways",e=>{
@@ -5830,7 +5855,7 @@ const HUB=[
   ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["hours","⏱","Staff hours"]]],
   ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
-  ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"]]],
+  ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
 ];
 function openHub(){
   const m=MODES[devMode]||MODES.manager;
@@ -5855,7 +5880,7 @@ function hubClick(e){
     reset:()=>$("resetBtn").click(),
     train:()=>ask(TRAIN?"Back to live on this device?":"Switch this device to training?",TRAIN?"Real orders and bookings will show again.":"Practice freely: nothing you do will touch real orders, bookings or reports. Printouts are marked TRAINING. Other devices stay live.",()=>setTraining(!TRAIN)),
     trprn:()=>setTrainPrint(!TRAIN_PRINT),
-    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders})[k]();
+    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq})[k]();
 }
 // ---- Kitchen Alexa (Voice Monkey): the tablet/phone that sends the order makes the kitchen Echo say "New order, Table 4" ----
 let alexaCfg=null;
