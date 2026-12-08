@@ -10,6 +10,7 @@
 //   POST {a:"resend",id}      → cash: send the code again
 //   GET  ?a=status&id=…       → the thank-you page asks how the order is doing
 //   POST {a:"card",name,phone,apple?}→ the customer app's loyalty card: one per phone number / Apple ID, never a second one, staff scan it at the till for loyPct % off
+//                               (or the special event % in loyEv while one is on)
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
 //
 // An order reaches the till ONLY after Stripe confirms payment, or after the customer types the right text code.
@@ -110,7 +111,14 @@ async function loadCfg() {
   const [ta, main] = await Promise.all([getDoc("settings", "takeaway"), getDoc("settings", "main")]);
   const c = ta || {};
   const tk = main && main.tkPct !== undefined && main.tkPct !== null && main.tkPct !== "" ? Math.max(0, Math.min(50, Math.round(+main.tkPct) || 0)) : 15;
-  const loy = main && main.loyPct !== undefined && main.loyPct !== null && main.loyPct !== "" ? Math.max(0, Math.min(50, Math.round(+main.loyPct) || 0)) : 5;
+  let loy = main && main.loyPct !== undefined && main.loyPct !== null && main.loyPct !== "" ? Math.max(0, Math.min(50, Math.round(+main.loyPct) || 0)) : 5;
+  // special event loyalty % (⭐ Manager → Settings): a different card % up to and including its last day, then back to normal
+  let loyEv: { name: string; to: string } | null = null;
+  const ev = main && main.loyEv;
+  if (ev && typeof ev === "object" && /^\d{4}-\d{2}-\d{2}$/.test(ev.to) && ymd(ukParts(Date.now())) <= ev.to) {
+    const p = Math.max(0, Math.min(50, Math.round(+ev.pct) || 0));
+    if (p) { loy = p; loyEv = { name: s(ev.name, 30), to: ev.to }; }
+  }
   return {
     on: c.on !== false,                                                     // online ordering switched on
     msg: s(c.msg, 160),                                                    // message shown when switched off
@@ -121,7 +129,8 @@ async function loadCfg() {
     cash: c.cash !== false,                                                // cash on collection allowed (needs the text-code service)
     card: c.card !== false,
     tko: tk,
-    loy,                                                                   // app loyalty card % (⭐ Manager → Settings; 0 = off)
+    loy,                                                                   // app loyalty card % today (⭐ Manager → Settings; 0 = off)
+    loyEv,                                                                 // the special event giving that %, or null
     from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "12:00",    // online orders open at this time of day (owner, 5 Dec: from 12 noon)
   };
 }
@@ -410,7 +419,7 @@ async function menu() {
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 async function order(b: Doc, ip: string) {
