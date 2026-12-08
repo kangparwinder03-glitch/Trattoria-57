@@ -323,7 +323,9 @@ body.r #report{display:block}
 .guests b{font-size:14px}
 .payrow{display:flex;gap:8px;flex:1}
 .payrow .btn{flex:1;max-width:none}
-.btn.card{background:#3f5f86;color:#fff}.btn.cash{background:var(--pine);color:#fff}
+.btn.card{background:#3f5f86;color:#fff}
+.btn.loybtn{display:block;width:100%;max-width:none;margin-top:12px;background:#b8860b;color:#fff;font-size:17px;font-weight:700;min-height:52px}
+.loybig{text-align:center;margin:2px 0 14px}.loybig b{display:block;font-size:40px;line-height:1.1;color:#7a1f2b}.loybig span{font-size:14px;color:#6b6257}.btn.cash{background:var(--pine);color:#fff}
 #staff{display:none;flex:1;overflow:auto;background:linear-gradient(180deg,#F4ECDB,#E9DFC6);padding:14px}
 body.s #staff{display:block}
 .sbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
@@ -1191,6 +1193,19 @@ a[href^="#"]:active{filter:brightness(.9)}
   </div>
 </div>
 
+<div class="overlay" id="loyOv">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="loyH" style="max-width:420px">
+    <div class="sh-head"><div><h2 id="loyH">⭐ Scan loyalty card</h2><div class="sub">Customer's Trattoria 57 app → My 57</div></div><button class="x" id="loyClose" aria-label="Close">×</button></div>
+    <div class="sh-body">
+      <div class="loybig"><b id="loyPctBig"></b><span id="loyEvLine"></span></div>
+      <div class="fld"><label for="lScan">Scan the barcode now, or type the code under it</label><input id="lScan" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. K7QM 4X2P" style="font-size:22px;letter-spacing:3px;text-align:center"></div>
+      <p class="trial" id="lScanMsg" hidden></p>
+      <p class="trial" id="loyWarn" hidden>This bill already has a whole-bill discount. The loyalty card replaces it.</p>
+    </div>
+    <div class="sh-foot"><button class="btn sec" id="loyCancel">Cancel</button><button class="btn pri" id="lScanGo">Check card</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="discOv">
   <div class="sheet" role="dialog" aria-modal="true" style="max-width:460px">
     <div class="sh-head"><div><h2>Discount</h2><div class="sub" id="discSub"></div></div><button class="x" id="discClose" aria-label="Close">×</button></div>
@@ -1287,7 +1302,10 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="fld" style="margin-bottom:12px"><label for="sTa">TripAdvisor link (QR printed on receipts)</label><input id="sTa" maxlength="300" placeholder="https://www.tripadvisor.co.uk/…" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sRcp">Receipts &amp; bills from THIS device print on</label><select id="sRcp"><option value="till">🧾 Till printer</option><option value="bar">🍸 Bar printer</option><option value="kitchen">🍝 Kitchen printer</option></select></div>
       <div class="fld" style="margin-bottom:12px"><label for="sTk">Automatic takeaway discount % (food only, not sides, sauces or deals · 0 = off)</label><input id="sTk" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
-      <div class="fld" style="margin-bottom:12px"><label for="sLoy">App loyalty card discount % (staff scan the card in Discount · 0 = off)</label><input id="sLoy" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sLoy">App loyalty card discount % (staff press ⭐ Scan loyalty card on the bill · 0 = off)</label><input id="sLoy" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
+      <div class="hhbox"><label class="hhon"><input type="checkbox" id="lvOn"> ⭐ <b>Special event loyalty card %</b></label>
+        <div class="row3"><div class="fld"><label for="lvPct">% off</label><input id="lvPct" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="10"></div><div class="fld"><label for="lvTo">Last day</label><input id="lvTo" type="date"></div><div class="fld"><label for="lvName">Event name (optional)</label><input id="lvName" maxlength="30" placeholder="e.g. Christmas week"></div></div>
+        <small style="display:block;color:#6b6257;font-size:12.5px;margin-top:6px">Cards get this % up to and including the last day, then go back to the normal % above. The customer app shows it too.</small></div>
       <div class="fld" style="margin-bottom:12px"><label for="sDep">Deposit policy for large parties (shown in the enquiry emails · blank = none)</label><textarea id="sDep" maxlength="600" rows="3" placeholder="e.g. Parties of 7 or more: £10 a head deposit, taken when we confirm, refundable up to 48 hours before."></textarea></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
@@ -2086,12 +2104,14 @@ const pickPct=v=>v===undefined||v===null||v===""?10:Math.max(0,Math.min(50,+v||0
 // automatic takeaway discount (owner, 26-27 Nov): 15% off food only, not drinks, sauces, sides or deals. 0 = off.
 const cleanTk=v=>v===undefined||v===null||v===""?15:Math.max(0,Math.min(50,Math.round(+v)||0));
 const cleanLoy=v=>v===undefined||v===null||v===""?5:Math.max(0,Math.min(50,Math.round(+v)||0));   // app loyalty card %, 5 unless changed
+// special event loyalty %: {pct, to:"YYYY-MM-DD" (last day, included), name} or null
+const cleanLoyEv=v=>{if(!v||typeof v!=="object")return null;const pct=Math.max(0,Math.min(50,Math.round(+v.pct)||0)),to=/^\d{4}-\d{2}-\d{2}$/.test(v.to)?v.to:"";return pct&&to?{pct,to,name:str(v.name,30)}:null};
 const tkPct=()=>settings.tkPct||0;
 const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discounted (deals keep their own price, owner's choice 26 Nov)
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),depositPolicy:str(v.depositPolicy,600),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),loyEv:cleanLoyEv(v.loyEv),depositPolicy:str(v.depositPolicy,600),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
@@ -2148,18 +2168,19 @@ function fillHH(){const h=settings.hh||cleanHH({});$("hhOn").checked=!!(settings
 function readHH(){return cleanHH({on:$("hhOn").checked,from:$("hhFrom").value,to:$("hhTo").value,pct:$("hhPct").value,
   days:[...$("hhDays").querySelectorAll("input:checked")].map(i=>+i.value),cats:[...$("hhCats").querySelectorAll("input:checked")].map(i=>i.value)})}
 document.addEventListener("click",e=>{if(e.target.closest("#sDevMode")){const ov=document.querySelector(".overlay.show");if(ov)ov.classList.remove("show");openModePicker()}});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;$("sDep").value=settings.depositPolicy||"";$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;fillLoyEv();$("sDep").value=settings.depositPolicy||"";$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
 $("setSave").onclick=async()=>{
   const em=$("sOwner").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
+  if($("lvOn").checked&&!readLoyEv()){toast("Special event: add a % and its last day");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),depositPolicy:str($("sDep").value,600),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),loyEv:readLoyEv(),depositPolicy:str($("sDep").value,600),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,depositPolicy:settings.depositPolicy,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,loyEv:settings.loyEv||null,depositPolicy:settings.depositPolicy,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -2168,7 +2189,7 @@ function subscribeSettings(){
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
     try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),loyEv:cleanLoyEv(d.loyEv),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -3154,6 +3175,7 @@ function receiptHtml(B){
     ${B.disc?`<div class="rc-l rc-disc"><span>Discount (${esc(discLabel(B.disc))})${B.disc.note?`<i>${esc(B.disc.note)}</i>`:""}</span><span>−${money(B.orderDiscAmt)}</span></div>`:""}
     <div class="rc-l rc-tot"><span>TOTAL</span><span>${money(B.total)}</span></div>
     ${B.pays.length?B.pays.map(x=>`<div class="rc-l rc-pay"><span>Paid ${x.m==="cash"?"cash":"card"}${x.who?" · "+esc(x.who):""}</span><span>−${money(x.a)}</span></div>`).join("")+`<div class="rc-l rc-tot"><span>LEFT TO PAY</span><span>${money(B.left)}</span></div>`:""}
+    ${loyNow().pct?`<button class="btn loybtn" data-f="loy">${B.disc&&B.disc.reason==="Loyalty card"?"⭐ Loyalty card on · scan another":"⭐ Scan loyalty card · "+loyNow().pct+"% off"}</button>`:""}
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sec" data-f="disc" style="flex:1">🏷 ${B.disc?"Change whole-bill discount":"Whole-bill discount"}</button><button class="btn sec" data-f="rpdf" style="flex:1">🧾 Receipt PDF</button>${canThermal()?`<button class="btn sec" data-f="tprint" style="flex:1">🧾 Print bill · ${prName(rcpPrinter())}</button>`:""}</div>
     <div class="rc-f">Grazie! · Thank you for dining with us</div></div>`;
 }
@@ -3203,26 +3225,62 @@ $("discApply").onclick=()=>{const v=+$("dVal").value||0;if(!v){toast("Enter an a
   const t=$("dType").value;if(t==="pct"&&v>100){toast("Max 100%");return}
   setDisc({type:t,value:v,reason:$("dReason").value,note:$("dNote").value.trim()})};
 $("discNone").onclick=()=>setDisc({type:"none",value:0,reason:"",note:""});
-// App loyalty card: the customer's app shows a barcode (T57 + 8 letters/digits). A USB/Bluetooth scanner types it into
-// the box and presses Enter; staff can also type the code. The card is looked up in "loyalty" (made by the takeaway
-// function when the customer asks for a card), its name is shown so staff can check it, and the % from Settings goes on the bill.
+// App loyalty card: the customer's app shows a barcode (T57 + 8 letters/digits). Staff press ⭐ Scan loyalty card on the bill
+// (or use the box in Discount); a USB/Bluetooth scanner types the code and presses Enter, or staff type the code under it.
+// The card is looked up in "loyalty" (made by the takeaway function when the customer asks for a card), its name is shown
+// so staff can check it, and today's card % goes on the bill: the special event % while one is on, otherwise the normal %.
 const loyCode=v=>{let c=String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(c.startsWith("T57")&&c.length===11)c=c.slice(3);return c};
-async function checkLoy(){
-  const code=loyCode($("dLoy").value),msg=t=>{$("dLoyMsg").textContent=t;$("dLoyMsg").hidden=false};
+function loyNow(){const e=settings.loyEv;if(e&&e.pct&&e.to&&todayKey()<=e.to)return {pct:e.pct,ev:e};return {pct:settings.loyPct||0,ev:null}}
+const loyEvLabel=e=>(e.name?e.name+" · ":"Special event · ")+"until "+new Date(e.to+"T12:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+function readLoyEv(){if(!$("lvOn").checked)return null;return cleanLoyEv({pct:$("lvPct").value,to:$("lvTo").value,name:$("lvName").value.trim()})}
+function fillLoyEv(){const e=settings.loyEv,live=e&&todayKey()<=e.to;$("lvOn").checked=!!live;$("lvPct").value=live?e.pct:"";$("lvTo").value=live?e.to:"";$("lvName").value=live?e.name||"":""}
+async function checkLoy(box,out,done){
+  const code=loyCode($(box).value),msg=t=>{$(out).textContent=t;$(out).hidden=false};
   if(code.length!==8){msg("That doesn't look like a card code: 8 letters and numbers.");return}
-  if(!settings.loyPct){msg("Loyalty cards are switched off (⭐ Manager → Settings).");return}
+  const L=loyNow();
+  if(!L.pct){msg("Loyalty cards are switched off (⭐ Manager → Settings).");return}
   if(!db){msg("Not connected. Try again in a moment.");return}
   msg("Checking…");
   let c=null;try{const sn=await (db.base||db).doc("loyalty/"+code).get();c=sn&&sn.exists?sn.data():null}catch(e){msg("Couldn't check the card. Try again.");return}
-  if(!c||c.off){msg("Card not found. Check the code, or ask the customer to open their card in the app.");return}
+  if(!c||c.off){msg("Card not found. Check the code, or ask the customer to open their card in the app.");$(box).select();return}
   if(!TRAIN&&!readOnly){try{await (db.base||db).doc("loyalty/"+code).set({...c,uses:(+c.uses||0)+1,last:Date.now()})}catch(e){}}
-  setDisc({type:"pct",value:settings.loyPct,reason:"Loyalty card",note:(str(c.name,40)+" · "+code).slice(0,80)});
+  if(done)done();
+  // the % is set by a manager in Settings, so a card over 10% doesn't ask for a manager PIN again
+  setDisc({type:"pct",value:L.pct,reason:"Loyalty card",note:(str(c.name,40)+" · "+code+(L.ev?" · "+(L.ev.name||"special event"):"")).slice(0,80)},true);
 }
-$("dLoyGo").onclick=checkLoy;
-$("dLoy").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();checkLoy()}});
+$("dLoyGo").onclick=()=>checkLoy("dLoy","dLoyMsg");
+$("dLoy").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();checkLoy("dLoy","dLoyMsg")}});
+function openLoy(){
+  const B=billOf(ordTickets());if(!B.anchor){toast("Send an order first");return}
+  const L=loyNow();if(!L.pct){toast("Loyalty cards are switched off (⭐ Manager → Settings)");return}
+  $("loyPctBig").textContent=L.pct+"% off";$("loyEvLine").textContent=L.ev?"⭐ "+loyEvLabel(L.ev):"Normal loyalty discount";
+  $("loyWarn").hidden=!(B.disc&&B.disc.reason!=="Loyalty card");
+  $("lScan").value="";$("lScanMsg").hidden=true;$("loyOv").classList.add("show");setTimeout(()=>{try{$("lScan").focus()}catch(_){}},60);
+}
+const loyClose=()=>$("loyOv").classList.remove("show");
+$("loyClose").onclick=loyClose;$("loyCancel").onclick=loyClose;
+$("lScanGo").onclick=()=>checkLoy("lScan","lScanMsg",loyClose);
+$("lScan").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();checkLoy("lScan","lScanMsg",loyClose)}});
+// A barcode scanner is a keyboard that types very fast and presses Enter. If a loyalty card is scanned while no box is
+// ready for it (staff didn't press the button first), catch it anyway: on an open bill it goes straight on, elsewhere say what to do.
+let scanBuf="",scanAt=0;
+document.addEventListener("keydown",e=>{
+  const t=e.target,typing=t&&t.matches&&t.matches("input,textarea,select,[contenteditable]");
+  if(typing&&t.id!=="lScan"&&t.id!=="dLoy"&&t.value!==undefined&&!/^T5?7?$/i.test(t.value))return;   // someone is typing in a box
+  if(t&&(t.id==="lScan"||t.id==="dLoy"))return;   // those boxes handle it themselves
+  const now=Date.now();if(now-scanAt>80)scanBuf="";scanAt=now;
+  if(e.key==="Enter"){const c=scanBuf;scanBuf="";
+    if(/^T57[A-Z0-9]{8}$/i.test(c)){e.preventDefault();e.stopPropagation();if(typing)t.value="";
+      if(!ord){toast("⭐ Loyalty card scanned: open the table's bill first, then scan it again",4500);return}
+      if(!billOf(ordTickets()).anchor){toast("Send the order first, then scan the loyalty card",4500);return}
+      openLoy();$("lScan").value=c;checkLoy("lScan","lScanMsg",loyClose)}
+    return}
+  if(e.key&&e.key.length===1)scanBuf=(scanBuf+e.key).slice(-20);
+},true);
 
 $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.openedAt<400){e.stopPropagation();return}
   if(e.target.closest('[data-f="disc"]')){openDisc();return}
+  if(e.target.closest('[data-f="loy"]')){openLoy();return}
   const tc=e.target.closest("[data-tab]");if(tc&&ord){tabChip(tc.dataset.tab);return}
   const rt=e.target.closest("[data-retab]");if(rt&&ord){retab(rt.dataset.retab);return}
   const tp=e.target.closest("[data-tpay]");if(tp&&ord){payTab(tp.dataset.tname,tp.dataset.tpay);return}
@@ -6314,7 +6372,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261208103911";const APP_VER=83;   // both stamped by the publish script
+const APP_BUILD="20261208105000";const APP_VER=84;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
