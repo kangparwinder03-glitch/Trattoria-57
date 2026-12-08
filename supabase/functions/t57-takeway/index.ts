@@ -23,9 +23,10 @@
 //   SITE_URL                optional, defaults to the GitHub Pages website
 //   RESEND_API_KEY          emails for website bookings and takeaway orders (see mail.ts)  (missing → no emails)
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
+//   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { bookingMail, takeawayMail, type MailDeps } from "./mail.ts";
+import { bookingMail, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -551,6 +552,7 @@ Deno.serve(async (req) => {
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);
     if (b.a === "bk") return json({ ok: true, ...(await bookingMail(mailDeps, s(b.d, 10))) });
+    if (b.a === "enq") return json({ ok: true, ...(await enquiryMail(mailDeps, s(b.id, 30))) });
     return fail("unknown", 404);
   } catch (e) {
     console.error(e);

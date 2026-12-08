@@ -168,6 +168,58 @@ end $$;
 revoke all on function public.t57_web_book(jsonb) from public;
 grant execute on function public.t57_web_book(jsonb) to anon, authenticated;
 
+-- ---------- large party enquiries (7 to 20 guests) ----------
+-- A big table can't be booked automatically (it needs tables pushed together and, usually, a deposit), so the website and
+-- the app send it as an enquiry instead. It is only recorded (coll "webbook", status "enquiry") and nothing goes on the
+-- floor plan: the owner gets an email straight away (see t57_enq_mail below and mail.ts), calls the customer, and puts the
+-- booking on the till by hand once it's agreed. The customer gets "We've got your enquiry" with the deposit policy.
+-- Returns true when recorded, false when the details aren't sensible (or too many from one phone number).
+drop function if exists public.t57_web_enquiry(jsonb);
+create or replace function public.t57_web_enquiry(r jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  d date; t text; tm int; n int; nm text; ph text; em text; nt text; digits text;
+  today date := (now() at time zone 'Europe/London')::date;
+  now_m int := extract(hour from now() at time zone 'Europe/London')::int * 60 + extract(minute from now() at time zone 'Europe/London')::int;
+begin
+  if r is null or jsonb_typeof(r) <> 'object' or length(r::text) > 2000 then return false; end if;
+  begin d := (r ->> 'date')::date; exception when others then return false; end;
+  t  := coalesce(r ->> 'time', '');
+  n  := case when (r ->> 'size') ~ '^\d{1,2}$' then (r ->> 'size')::int else 0 end;
+  nm := left(btrim(coalesce(r ->> 'name', '')), 60);
+  ph := left(btrim(coalesce(r ->> 'phone', '')), 30);
+  em := left(btrim(coalesce(r ->> 'email', '')), 80);
+  nt := left(btrim(coalesce(r ->> 'notes', '')), 300);
+  digits := regexp_replace(ph, '\D', '', 'g');
+
+  if d is null or d < today or d > today + 180 then return false; end if;
+  if t !~ '^([01]\d|2[0-3]):[0-5]\d$' then return false; end if;
+  tm := substr(t, 1, 2)::int * 60 + substr(t, 4, 2)::int;
+  if d = today and tm < now_m then return false; end if;
+  if n < 7 or n > 20 or nm = '' or length(digits) < 10 then return false; end if;
+  if em <> '' and em !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then return false; end if;
+
+  -- the same flood limits as bookings (they share the "webbook" record)
+  if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return false; end if;
+  if (select count(*) from t57_docs where coll = 'webbook' and updated_at > now() - interval '1 hour') >= 30 then return false; end if;
+
+  -- the same enquiry sent twice (double tap): already recorded in the last hour
+  if exists (select 1 from t57_docs where coll = 'webbook' and data ->> 'status' = 'enquiry' and data ->> 'digits' = digits
+               and data ->> 'date' = d::text and data ->> 'time' = t and updated_at > now() - interval '1 hour') then return true; end if;
+
+  insert into t57_docs (coll, id, data, updated_at) values ('webbook',
+    to_char(now() at time zone 'Europe/London', 'YYYYMMDD-HH24MISS') || '-' || substr(md5(random()::text), 1, 6),
+    jsonb_build_object('date', d::text, 'time', t, 'size', n, 'name', nm, 'phone', ph, 'digits', digits,
+                       'email', em, 'notes', nt, 'status', 'enquiry', 'auto', false, 'table', '',
+                       'from', case when r ->> 'from' = 'app' then 'app' else 'website' end,
+                       'at', (extract(epoch from now()) * 1000)::bigint),
+    now());
+  return true;
+end $$;
+
+revoke all on function public.t57_web_enquiry(jsonb) from public;
+grant execute on function public.t57_web_enquiry(jsonb) to anon, authenticated;
+
 -- ---------- automatic booking emails ----------
 -- Whenever a day's floor plan (today or later) changes and holds a website booking or a booking with an email, ask the order service to send any
 -- booking emails that are due ("we've got your booking", "your table is confirmed", "your booking has been cancelled",
@@ -200,3 +252,23 @@ create trigger t57_bk_mail after insert or update on public.t57_docs
   for each row when (new.coll = 'plan23') execute function public.t57_bk_mail();
 
 select 'Website bookings ready ✓' as result;
+
+-- a new large party enquiry: ask the order service to email the owner and the customer (once; see mail.ts)
+create or replace function public.t57_enq_mail() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    perform net.http_post(
+      url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
+      body := jsonb_build_object('a', 'enq', 'id', new.id),
+      headers := '{"Content-Type": "application/json"}'::jsonb,
+      timeout_milliseconds := 10000);
+  exception when others then null;   -- an email problem must never stop the enquiry saving
+  end;
+  return new;
+end $$;
+
+revoke all on function public.t57_enq_mail() from public, anon, authenticated;
+drop trigger if exists t57_enq_mail on public.t57_docs;
+create trigger t57_enq_mail after insert on public.t57_docs
+  for each row when (new.coll = 'webbook' and new.data ->> 'status' = 'enquiry') execute function public.t57_enq_mail();

@@ -171,6 +171,49 @@ export async function bookingMail(deps: MailDeps, date: string) {
 }
 
 // ---------- takeaway ----------
+// Large party enquiries (7 to 20 guests, see t57_web_enquiry in supabase/web-bookings.sql): the database calls this
+// (POST {a:"enq", id}) when one is recorded. The owner gets the details to call the customer back; the customer gets
+// "We've got your enquiry", with the deposit policy when one is set on the till (settings "depositPolicy").
+// Only for an enquiry made in the last hour, and only once each.
+export async function enquiryMail(deps: MailDeps, id: string) {
+  if (!/^\d{8}-\d{6}-[0-9a-f]{6}$/.test(id)) return { sent: 0 };
+  const [q, main] = await Promise.all([deps.getDoc("webbook", id), deps.getDoc("settings", "main")]);
+  if (!q || q.status !== "enquiry" || !(Date.now() - (+q.at || 0) < 3600_000)) return { sent: 0 };
+  const live = !!deps.env("RESEND_API_KEY");
+  if (!(await deps.claim("mailed", `enq-${id}`, { kind: "enq", at: Date.now(), live }))) return { sent: 0 };
+  const owner = okEmail(main?.ownerEmail) ? String(main!.ownerEmail).trim() : "";
+  const email = okEmail(q.email) ? String(q.email).trim() : "";
+  const name = String(q.name || "").trim(), first0 = name.split(/\s+/)[0] || "there", first = first0.charAt(0).toUpperCase() + first0.slice(1);
+  const when = `${longDate(String(q.date))} at ${t12(String(q.time))}`;
+  const deposit = typeof main?.depositPolicy === "string" ? main.depositPolicy.trim().slice(0, 600) : "";
+  const tel = `<a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>`;
+  let sent = 0;
+  if (live && owner) {
+    await send(deps, {
+      to: owner, reply: email, subject: `Large party enquiry: ${name || "Guest"}, ${guests(+q.size || 0)}, ${longDate(String(q.date))} ${t12(String(q.time))}`,
+      html: page("Large party enquiry", [
+        box([["When", when], ["Party", guests(+q.size || 0)], ["Name", name], ["Phone", String(q.phone || "")], ["Email", email],
+          ["Notes", String(q.notes || "")], ["From", q.from === "app" ? "The app" : "The website"]]),
+        p("This is <b>not on the till yet</b>. Please call them to arrange it, then add the booking on the till."),
+      ]),
+    }) && sent++;
+  }
+  if (live && email) {
+    await send(deps, {
+      to: email, reply: owner, subject: `We've got your enquiry for ${guests(+q.size || 0)} at Trattoria 57`,
+      html: page(`Grazie, ${first}!`, [
+        p("We've received your enquiry for a larger table:"),
+        box([["When", when], ["Party", guests(+q.size || 0)], ["Name", name]]),
+        p("This isn't a confirmed booking yet. We'll call you to talk it through and confirm, usually within a day."),
+        ...(deposit ? [p(`<b>Deposit:</b> ${esc(deposit)}`)] : []),
+        p(`Questions? Call us on ${tel} or reply to this email.`),
+      ]),
+    }) && sent++;
+  }
+  console.log("enquiry mail", JSON.stringify({ key: live, owner: !!owner, email: !!email, sent }));
+  return { sent };
+}
+
 export async function takeawayMail(deps: MailDeps, o: Doc, email: string) {
   if (!okEmail(email) || !o?.pno) return false;
   if (!(await deps.claim("mailed", `ta-${o.date}-${o.pno}-${String(o.no || "")}`, { kind: "ta", at: Date.now(), live: !!deps.env("RESEND_API_KEY") }))) return false;
