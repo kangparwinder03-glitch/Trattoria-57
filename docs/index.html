@@ -1190,6 +1190,10 @@ a[href^="#"]:active{filter:brightness(.9)}
   <div class="sheet" role="dialog" aria-modal="true" style="max-width:460px">
     <div class="sh-head"><div><h2>Discount</h2><div class="sub" id="discSub"></div></div><button class="x" id="discClose" aria-label="Close">×</button></div>
     <div class="sh-body">
+      <div class="gl-title"><span>App loyalty card</span></div>
+      <div class="row2" style="align-items:end;margin-bottom:12px"><div class="fld"><label for="dLoy">Scan the barcode, or type the code under it</label><input id="dLoy" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. K7QM 4X2P"></div>
+        <div class="fld"><button class="btn pri" id="dLoyGo" type="button">Check card</button></div></div>
+      <p class="trial" id="dLoyMsg" hidden></p>
       <div class="gl-title"><span>Quick</span></div>
       <div class="dchips" id="discQuick"></div>
       <div class="row2"><div class="fld"><label for="dType">Custom</label><select id="dType"><option value="pct">% off</option><option value="amt">£ off</option></select></div>
@@ -1278,6 +1282,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <div class="fld" style="margin-bottom:12px"><label for="sTa">TripAdvisor link (QR printed on receipts)</label><input id="sTa" maxlength="300" placeholder="https://www.tripadvisor.co.uk/…" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sRcp">Receipts &amp; bills from THIS device print on</label><select id="sRcp"><option value="till">🧾 Till printer</option><option value="bar">🍸 Bar printer</option><option value="kitchen">🍝 Kitchen printer</option></select></div>
       <div class="fld" style="margin-bottom:12px"><label for="sTk">Automatic takeaway discount % (food only, not sides, sauces or deals · 0 = off)</label><input id="sTk" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sLoy">App loyalty card discount % (staff scan the card in Discount · 0 = off)</label><input id="sLoy" type="number" min="0" max="50" step="1" inputmode="numeric"></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
@@ -2068,18 +2073,19 @@ const PRE_TIMES=["10:00","11:00","12:00","13:00","14:00","14:30","15:00","15:30"
 function cleanPreAt(v){return PRE_TIMES.includes(v)?v:"15:00"}
 const preAt=()=>cleanPreAt(settings.preAt);
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:120}
-let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
+let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:120,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
 const cleanUrl=u=>{u=str(u,200).trim();if(!u)return "";if(/^@?[A-Za-z0-9._]{2,30}$/.test(u))return "https://www.instagram.com/"+u.replace(/^@/,"")+"/";return /^https?:\/\//.test(u)?u:"https://"+u};
 const pickPct=v=>v===undefined||v===null||v===""?10:Math.max(0,Math.min(50,+v||0));
 // automatic takeaway discount (owner, 26-27 Nov): 15% off food only, not drinks, sauces, sides or deals. 0 = off.
 const cleanTk=v=>v===undefined||v===null||v===""?15:Math.max(0,Math.min(50,Math.round(+v)||0));
+const cleanLoy=v=>v===undefined||v===null||v===""?5:Math.max(0,Math.min(50,Math.round(+v)||0));   // app loyalty card %, 5 unless changed
 const tkPct=()=>settings.tkPct||0;
 const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discounted (deals keep their own price, owner's choice 26 Nov)
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
@@ -2136,7 +2142,7 @@ function fillHH(){const h=settings.hh||cleanHH({});$("hhOn").checked=!!(settings
 function readHH(){return cleanHH({on:$("hhOn").checked,from:$("hhFrom").value,to:$("hhTo").value,pct:$("hhPct").value,
   days:[...$("hhDays").querySelectorAll("input:checked")].map(i=>+i.value),cats:[...$("hhCats").querySelectorAll("input:checked")].map(i=>i.value)})}
 document.addEventListener("click",e=>{if(e.target.closest("#sDevMode")){const ov=document.querySelector(".overlay.show");if(ov)ov.classList.remove("show");openModePicker()}});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
@@ -2144,10 +2150,10 @@ $("setSave").onclick=async()=>{
   const em=$("sOwner").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -2156,7 +2162,7 @@ function subscribeSettings(){
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
     try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -2630,7 +2636,7 @@ function popLine(){const P=ord.pop,c=cart();if(P.cur&&c.includes(P.cur))return P
   L.pc=L.pc||[];L.px=L.px||"";P.cur=L;return L}
 const popNote=L=>(isDeal(L.n)?[Object.keys(L.dl||{}).length?"price only, dishes listed separately":"",L.px.trim()]:[L.dn||"",...exText(L),...L.pc,L.px.trim()]).filter(Boolean).join(", ").slice(0,120);
 const PREP_CHIPS=["No onion","No chilli","Extra hot","Well done","Medium","Rare","Starter size","Halal"];
-const DISC_REASONS=["Takeaway","Friends & family","Promotion","Voucher","Staff meal","Complaint","Other"];
+const DISC_REASONS=["Takeaway","Loyalty card","Friends & family","Promotion","Voucher","Staff meal","Complaint","Other"];
 function cleanIdisc(x){const o={};if(x&&typeof x==="object")Object.keys(x).slice(0,60).forEach(k=>{const d=x[k];if(!d||typeof d!=="object")return;const t=d.t==="amt"?"amt":"pct";const v=Math.max(0,Math.min(t==="pct"?100:9999,+d.v||0));if(v>0)o[str(k,100)]={t,v,r:str(d.r,30),by:str(d.by,40)}});return o}
 function cleanNumMap(x){const o={};if(x&&typeof x==="object")Object.keys(x).slice(0,20).forEach(k=>{const v=+x[k];if(v>0)o[str(k,40)]=Math.round(v*100)/100});return o}
 const idiscLabel=d=>(d.t==="pct"?d.v+"% off":money(d.v)+" off")+(d.r?" · "+d.r:"");
@@ -3165,6 +3171,7 @@ function openDisc(){
   $("discQuick").innerHTML=quick.map(([t,v])=>`<button data-t="${t}" data-v="${v}">${t==="pct"?v+"%":"£"+v+" off"}</button>`).join("");
   $("dReason").innerHTML=DISC_REASONS.map(x=>`<option>${x}</option>`).join("");
   const d=B.disc;$("dType").value=d?d.type:"pct";$("dVal").value=d?d.value:"";$("dReason").value=d&&d.reason?d.reason:(ord.pickup&&!B.autoDisc?"Takeaway":"Friends & family");$("dNote").value=d&&d.note?d.note:"";
+  $("dLoy").value="";$("dLoyMsg").hidden=true;
   discPreview();$("discOv").classList.add("show");
 }
 function discPreview(){
@@ -3190,6 +3197,23 @@ $("discApply").onclick=()=>{const v=+$("dVal").value||0;if(!v){toast("Enter an a
   const t=$("dType").value;if(t==="pct"&&v>100){toast("Max 100%");return}
   setDisc({type:t,value:v,reason:$("dReason").value,note:$("dNote").value.trim()})};
 $("discNone").onclick=()=>setDisc({type:"none",value:0,reason:"",note:""});
+// App loyalty card: the customer's app shows a barcode (T57 + 8 letters/digits). A USB/Bluetooth scanner types it into
+// the box and presses Enter; staff can also type the code. The card is looked up in "loyalty" (made by the takeaway
+// function when the customer asks for a card), its name is shown so staff can check it, and the % from Settings goes on the bill.
+const loyCode=v=>{let c=String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(c.startsWith("T57")&&c.length===11)c=c.slice(3);return c};
+async function checkLoy(){
+  const code=loyCode($("dLoy").value),msg=t=>{$("dLoyMsg").textContent=t;$("dLoyMsg").hidden=false};
+  if(code.length!==8){msg("That doesn't look like a card code: 8 letters and numbers.");return}
+  if(!settings.loyPct){msg("Loyalty cards are switched off (⭐ Manager → Settings).");return}
+  if(!db){msg("Not connected. Try again in a moment.");return}
+  msg("Checking…");
+  let c=null;try{const sn=await (db.base||db).doc("loyalty/"+code).get();c=sn&&sn.exists?sn.data():null}catch(e){msg("Couldn't check the card. Try again.");return}
+  if(!c||c.off){msg("Card not found. Check the code, or ask the customer to open their card in the app.");return}
+  if(!TRAIN&&!readOnly){try{await (db.base||db).doc("loyalty/"+code).set({...c,uses:(+c.uses||0)+1,last:Date.now()})}catch(e){}}
+  setDisc({type:"pct",value:settings.loyPct,reason:"Loyalty card",note:(str(c.name,40)+" · "+code).slice(0,80)});
+}
+$("dLoyGo").onclick=checkLoy;
+$("dLoy").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();checkLoy()}});
 
 $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.openedAt<400){e.stopPropagation();return}
   if(e.target.closest('[data-f="disc"]')){openDisc();return}
