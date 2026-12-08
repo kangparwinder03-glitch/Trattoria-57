@@ -23,6 +23,8 @@ export type MailDeps = {
   today: () => string;        // UK date YYYY-MM-DD
   // was this booking sent from the website in the last few hours? (coll "webbook", written by t57_web_book)
   justBooked: (date: string, time: string, digits: string) => Promise<boolean>;
+  // a push notification to the customer app on that phone number (0 = no app registered)
+  push?: (phone: string, title: string, body: string, data?: Doc) => Promise<number>;
 };
 
 const R = { name: "Trattoria 57", addr: "55/57 Gisburn Road, Barnoldswick, BB18 5HB", tel: "01282 816554", site: "https://trattoria57.co.uk" };
@@ -154,7 +156,14 @@ export async function bookingMail(deps: MailDeps, date: string) {
           ]),
         }) && sent++;
       }
-    } else if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || ((await deps.getDoc("mailed", `bk-${date}-${key}-ok`)) && !(await deps.getDoc("mailed", `bk-${date}-${key}-ok`))?.quiet)) && (await once(key, "cancel"))) {
+      // the app: "Your table is confirmed" as a notification too (website/app bookings that we told about in the first place)
+      if (st === "confirmed" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && (await once(key, "pok"))) {
+        await deps.push(String(b.guests?.[0]?.phone || ""), "Your table is confirmed", `${guests(+b.size || 0)}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
+      }
+    } else if (!x.active && st === "cancelled" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && !(await had(key, "pno")) && (await once(key, "pno"))) {
+      await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been cancelled", `${guests(+b.size || 0)}, ${when}. Please call us if this is a mistake.`, { url: "/book" }).catch(() => 0);
+    }
+    if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || ((await deps.getDoc("mailed", `bk-${date}-${key}-ok`)) && !(await deps.getDoc("mailed", `bk-${date}-${key}-ok`))?.quiet)) && (await once(key, "cancel"))) {
       // only when we told them about the booking in the first place
       if (live) await send(deps, {
         to: email, reply: owner, subject: `Your booking at Trattoria 57 has been cancelled`,
@@ -215,6 +224,12 @@ export async function enquiryMail(deps: MailDeps, id: string) {
         ]),
       }) && sent++;
     }
+  }
+  if (q.status === "confirmed" && deps.push && date >= deps.today() && (await once("pok"))) {
+    await deps.push(String(q.phone || ""), "Your table is confirmed", `${party}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
+  }
+  if (q.status === "declined" && deps.push && date >= deps.today() && (await once("pno"))) {
+    await deps.push(String(q.phone || ""), "About your enquiry", `Sorry, we can't fit ${party} in on ${when}. Please call us to find another time.`, { url: "/book" }).catch(() => 0);
   }
   if (q.status === "confirmed" && email && date >= deps.today() && (await once("ok"))) {
     if (live) await send(deps, {

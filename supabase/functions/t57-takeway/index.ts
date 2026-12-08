@@ -383,6 +383,7 @@ async function saveGuest(o: Doc) {
 // ---------- emails (mail.ts) ----------
 const mailDeps: MailDeps = {
   env, getDoc, claim, today: () => ymd(ukParts(Date.now())),
+  push: (phone, title, body, data) => pushTo({ ph: normPh(phone) }, title, body, data),
   justBooked: async (date, time, digits) => {
     const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "webbook")
       .filter("data->>date", "eq", date).filter("data->>time", "eq", time).filter("data->>digits", "eq", digits)
@@ -392,8 +393,27 @@ const mailDeps: MailDeps = {
 };
 
 // ---------- the handlers ----------
+// what the customer app shows, set on the till (⭐ Manager → App manager), checked again here
+const APP_SEC = ["banner", "offer", "specials", "card", "book", "story", "reviews", "find"];
+const APP_LINK = ["", "/menu", "/book", "/orders", "tel"];
+function appCfg(v: Doc | null) {
+  v = v || {};
+  const b = v.banner || {};
+  const order = (Array.isArray(v.order) ? v.order : []).filter((k: unknown) => APP_SEC.includes(k as string));
+  APP_SEC.forEach((k) => { if (!order.includes(k)) order.push(k); });
+  return {
+    banner: { on: !!b.on && !!(s(b.title, 60) || s(b.text, 200)), title: s(b.title, 60), text: s(b.text, 200), btn: s(b.btn, 30), link: APP_LINK.includes(b.link) ? b.link : "" },
+    offerTitle: s(v.offerTitle, 60), offerText: s(v.offerText, 200),
+    festive: ["auto", "on", "off"].includes(v.festive) ? v.festive : "auto",
+    order, hide: (Array.isArray(v.hide) ? v.hide : []).filter((k: unknown) => APP_SEC.includes(k as string)),
+    story: s(v.story, 1200),
+    reviews: (Array.isArray(v.reviews) ? v.reviews : []).slice(0, 8).map((r: Doc) => ({ t: s(r?.t, 300), who: s(r?.who, 40) })).filter((r: Doc) => r.t),
+    updatedAt: +v.updatedAt || 0,
+  };
+}
+
 async function menu() {
-  const [cfg, m] = await Promise.all([loadCfg(), loadMenu()]);
+  const [cfg, m, appDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app")]);
   const sl = await slotsFor(cfg);
   const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
   const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
@@ -410,7 +430,7 @@ async function menu() {
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, app: appCfg(appDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 async function order(b: Doc, ip: string) {
@@ -567,7 +587,105 @@ async function loyaltyCard(b: Doc, ip: string) {
   return fail("Something went wrong. Please try again.", 500);
 }
 
-const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name };
+const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name, ...(o.stage ? { stage: o.stage } : {}) };
+
+// where a placed order is in the kitchen, read from its tickets on the till:
+// scheduled (waits for its time) → sent (kitchen has it) → cooking → ready (staff tapped Ready) → collected
+async function stageOf(o: Doc): Promise<string> {
+  const ids: string[] = Array.isArray(o.tickets) ? o.tickets.slice(0, 5) : [];
+  if (!ids.length) return "";
+  const ts = (await Promise.all(ids.map((id) => getDoc("tickets", id)))).filter(Boolean) as Doc[];
+  if (!ts.length) return "";
+  if (ts.some((t) => t.rejected)) return "rejected";
+  if (ts.some((t) => t.collected)) return "collected";
+  if (ts.every((t) => t.status === "served")) return "ready";
+  if (ts.some((t) => t.wait)) return "scheduled";
+  if (ts.some((t) => t.status === "preparing" || t.status === "received")) return "cooking";
+  return "sent";
+}
+
+// ---------- push notifications (the customer app) ----------
+// The app registers its Expo push token (POST {a:"push", token, phone?, order?}); kept in coll "push", one per phone.
+// Sent through Expo's push service (no secret needed). Each notification is claimed once in coll "mailed" by its caller.
+const TOKEN_RE = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,80}\]$/;
+async function pushReg(b: Doc, ip: string) {
+  const token = s(b.token, 120);
+  if (!TOKEN_RE.test(token)) return fail("Bad token.");
+  const id = token.replace(/[^A-Za-z0-9_-]/g, "").slice(-60);
+  const had = (await getDoc("push", id)) || {};
+  if (!had.token) {
+    const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "push").filter("data->>ip", "eq", ip).gt("updated_at", new Date(Date.now() - 3600e3).toISOString());
+    if ((count ?? 0) >= 10) return fail("Too many.", 429);
+  }
+  const ph = normPh(s(b.phone, 30)) || had.ph || "";
+  const order = s(b.order, 40);
+  const orders = [...new Set([...(Array.isArray(had.orders) ? had.orders : []), ...(order ? [order] : [])])].slice(-20);
+  await putDoc("push", id, { token, ph, orders, ip, at: had.at || Date.now(), seen: Date.now(), off: b.off === true });
+  return json({ ok: true });
+}
+async function pushSend(tokens: string[], title: string, body: string, data: Doc = {}) {
+  const list = [...new Set(tokens.filter((t) => TOKEN_RE.test(t)))];
+  let sent = 0;
+  for (let i = 0; i < list.length; i += 100) {
+    const batch = list.slice(i, i + 100);
+    try {
+      const r = await fetch("https://exp.host/--/api/v2/push/send", {
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(batch.map((to) => ({ to, title, body, data, sound: "default" }))),
+      });
+      const j = await r.json().catch(() => ({}));
+      (Array.isArray(j.data) ? j.data : []).forEach((x: Doc, k: number) => {
+        if (x.status === "ok") sent++;
+        else if (x.details?.error === "DeviceNotRegistered") {
+          const id = batch[k].replace(/[^A-Za-z0-9_-]/g, "").slice(-60);
+          getDoc("push", id).then((d) => d && putDoc("push", id, { ...d, off: true })).catch(() => {});
+        }
+      });
+    } catch (e) { console.error("push", e); }
+  }
+  return sent;
+}
+// to the phones of one customer: by phone number, or the phone that placed an order
+async function pushTo(who: { ph?: string; order?: string }, title: string, body: string, data: Doc = {}) {
+  const toks = new Set<string>();
+  if (who.ph) {
+    const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "push").filter("data->>ph", "eq", who.ph).limit(10);
+    (rows || []).forEach((r: any) => !r.data?.off && toks.add(r.data.token));
+  }
+  if (who.order) {
+    const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "push").filter("data->orders", "cs", JSON.stringify([who.order])).limit(10);
+    (rows || []).forEach((r: any) => !r.data?.off && toks.add(r.data.token));
+  }
+  return toks.size ? await pushSend([...toks], title, body, data) : 0;
+}
+// the database: a website/app takeaway ticket changed on the till → "Your order is ready" (once)
+async function ticketPush(id: string) {
+  const t = await getDoc("tickets", s(id, 40));
+  if (!t || !t.web || !t.webId) return { sent: 0 };
+  const o = await getDoc("weborders", t.webId);
+  if (!o || o.status !== "placed") return { sent: 0 };
+  const stage = await stageOf(o);
+  if (stage !== o.stage) await putDoc("weborders", t.webId, { ...o, stage });
+  if (stage === "ready" && (await claim("mailed", `push-ready-${t.webId}`, { kind: "push-ready", at: Date.now() }))) {
+    const n = await pushTo({ order: t.webId, ph: normPh(o.phone) }, `Your order #${o.pno} is ready`, o.pay === "card" ? "It's paid. Give your number when you collect." : `Please bring £${(+o.total || 0).toFixed(2)} in cash. Give your number when you collect.`, { url: `/order/${t.webId}` });
+    return { sent: n };
+  }
+  return { sent: 0 };
+}
+// the database: staff sent an offer from the till (⭐ Manager → Send an offer to app users) → to every app that allows it (once)
+async function blastPush(id: string) {
+  const m = await getDoc("pushout", s(id, 40));
+  if (!m || !(Date.now() - (+m.at || 0) < 600e3) || !(await claim("mailed", `push-out-${id}`, { kind: "push-out", at: Date.now() }))) return { sent: 0 };
+  const toks: string[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "push").range(from, from + 999);
+    (rows || []).forEach((r: any) => !r.data?.off && toks.push(r.data.token));
+    if (!rows || rows.length < 1000) break;
+  }
+  const sent = await pushSend(toks, s(m.title, 60) || "Trattoria 57", s(m.body, 180), { url: "/home" });
+  await putDoc("pushout", id, { ...m, sent, done: Date.now() });
+  return { sent };
+}
 
 async function status(id: string) {
   let o = await getDoc("weborders", id);
@@ -580,6 +698,7 @@ async function status(id: string) {
       else if (ses.status === "expired") { o = { ...o, status: "expired" }; await putDoc("weborders", id, o); }
     } catch (_) { /* try again on the next poll */ }
   }
+  if (o && o.status === "placed") o = { ...o, stage: (await stageOf(o).catch(() => "")) || o.stage || "" };
   return json({ ok: true, order: pub(o) });
 }
 
@@ -624,6 +743,9 @@ Deno.serve(async (req) => {
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);
     if (b.a === "card") return await loyaltyCard(b, ip);
+    if (b.a === "push") return await pushReg(b, ip);
+    if (b.a === "tkt") return json({ ok: true, ...(await ticketPush(s(b.id, 40))) });
+    if (b.a === "out") return json({ ok: true, ...(await blastPush(s(b.id, 40))) });
     if (b.a === "bk") return json({ ok: true, ...(await bookingMail(mailDeps, s(b.d, 10))) });
     if (b.a === "enq") return json({ ok: true, ...(await enquiryMail(mailDeps, s(b.id, 30))) });
     return fail("unknown", 404);
