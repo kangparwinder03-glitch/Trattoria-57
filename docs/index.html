@@ -5216,6 +5216,67 @@ function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
     (today.map(t=>{const all=tickets.filter(x=>x.web&&x.pno===t.pno);return `<div class="gprow"><span><b>#${t.pno} · ${esc(t.pname||"")}${t.pat?" · ⏰ "+esc(t.pat):""}</b><small>${t.paid?"Paid by card":"Cash on collection"} · ${money(billOf(all).total)} · ${esc(t.pphone||"")}${t.collected?" · collected":""}</small></span></div>`}).join("")||`<p class="trial">No website orders yet today.</p>`)+
     `<p class="trial">Customers' names, phone numbers and past orders are saved under 👤 Guest profiles.</p>`;
   $("xFoot").innerHTML=`<button class="btn pri" data-xdone>Done</button>`}
+// ---------- ⭐ Manager → 📣 App & website: the till runs the customer app and the website ----------
+// settings/webinfo { theme:"auto"|"christmas"|"valentine"|"none", posts:[{id,t,d,from,until,on}] }: the takeaway function
+// serves it to the app and the website (news + theme), next to the menu, prices, specials and Deals & offers they already get.
+// A notification is saved in "apppush" with status "send"; the database hands it to the function, which sends it to every
+// phone that allowed notifications and writes back how many it reached (supabase/app-push.sql).
+var webInfoDoc={},webInfoUnsub=null,awEdit=null;
+const pushStore=useColl("apppush",()=>{if(xKind==="appweb")renderAppWeb()},q=>q.where("at",">=",Date.now()-60*864e5));
+const AW_THEMES=[["auto","🗓 Auto","Christmas 1 Dec – 3 Jan, Valentine's 7 – 14 Feb"],["christmas","🎄 Christmas","Snow, Santa and Buon Natale"],["valentine","❤️ Valentine's","Falling hearts and Buon San Valentino"],["none","Plain","No seasonal look"]];
+function awAuto(d){const md=(d||ymdLocal(new Date())).slice(5);return md>="12-01"||md<="01-03"?"christmas":md>="02-07"&&md<="02-14"?"valentine":""}
+function ymdLocal(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function awInfo(){const w=webInfoDoc||{};return {theme:["christmas","valentine","none"].includes(w.theme)?w.theme:"auto",posts:Array.isArray(w.posts)?w.posts.filter(x=>x&&x.id):[]}}
+async function saveWebInfo(patch){if(readOnly){toast("View only");return false}if(TRAIN){toast("Training: the app and website weren't changed");return false}
+  if(!db){toast("Not connected — try again");return false}const w=Object.assign(awInfo(),patch);
+  try{await db.doc("settings/webinfo").set(w);webInfoDoc=w}catch(e){toast("Couldn't save — try again");return false}renderAppWeb();return true}
+function openAppWeb(){if(webInfoUnsub){try{webInfoUnsub()}catch(_){}webInfoUnsub=null}awEdit=null;
+  if(db)webInfoUnsub=db.doc("settings/webinfo").onSnapshot(sn=>{webInfoDoc=sn&&sn.exists?sn.data()||{}:{};renderAppWeb()},()=>{});
+  pushStore.start();
+  openX("appweb","📣 App & website","What customers see on the Trattoria 57 app and the website",e=>{
+    const th=e.target.closest("[data-awth]");if(th){saveWebInfo({theme:th.dataset.awth}).then(ok=>ok&&toast("Look saved"));return}
+    if(e.target.closest("[data-awnew]")){awEdit="new";renderAppWeb();return}
+    const ed=e.target.closest("[data-awed]");if(ed){awEdit=ed.dataset.awed;renderAppWeb();return}
+    if(e.target.closest("[data-awcancel]")){awEdit=null;renderAppWeb();return}
+    const tg=e.target.closest("[data-awtog]");if(tg){const L=awInfo().posts.map(x=>x.id===tg.dataset.awtog?{...x,on:x.on===false}:x);saveWebInfo({posts:L});return}
+    const dl=e.target.closest("[data-awdel]");if(dl){const x=awInfo().posts.find(p=>p.id===dl.dataset.awdel);if(!x)return;
+      ask("Delete this post?",`“${x.t}” comes off the app and the website.`,()=>{saveWebInfo({posts:awInfo().posts.filter(p=>p.id!==x.id)}).then(ok=>ok&&toast("Deleted"))});return}
+    if(e.target.closest("[data-awsave]")){const t=($("awT").value||"").trim().slice(0,80),d=($("awD").value||"").trim().slice(0,400),from=$("awFrom").value||"",until=$("awUntil").value||"";
+      if(!t){toast("Give it a title");return}if(from&&until&&until<from){toast("“Until” is before “From”");return}
+      const L=awInfo().posts.slice(),i=L.findIndex(x=>x.id===awEdit),x={id:i>=0?L[i].id:uid(),t,d,from,until,on:i>=0?L[i].on!==false:true};
+      if(i>=0)L[i]=x;else L.unshift(x);saveWebInfo({posts:L.slice(0,20)}).then(ok=>{if(ok){awEdit=null;renderAppWeb();toast("Saved: on the app and website within a minute")}});return}
+    if(e.target.closest("[data-awdeals]")){closeX();openDealsEd();return}
+    if(e.target.closest("[data-awpush]")){const t=($("apT").value||"").trim().slice(0,60),d=($("apD").value||"").trim().slice(0,180);
+      if(!t||!d){toast("Write a title and a message");return}
+      if(TRAIN){toast("Training: nothing was sent");return}if(readOnly){toast("View only");return}
+      const recent=Object.values(pushStore.docs).some(x=>x&&+x.at>Date.now()-864e5);
+      ask("Send to every phone with the app?",`“${t}: ${d}”${recent?" A notification already went out in the last 24 hours, and too many make people switch them off.":""} This can't be taken back.`,async()=>{
+        const id=uid();try{await pushStore.put(id,{t,d,status:"send",at:Date.now()});$("apT").value="";$("apD").value="";toast("🔔 Sending…")}catch(_){}});return}
+  });renderAppWeb()}
+function renderAppWeb(){if(xKind!=="appweb")return;const w=awInfo(),today=ymdLocal(new Date());
+  const now=w.theme==="auto"?awAuto(today):w.theme==="none"?"":w.theme,nowName={christmas:"🎄 Christmas",valentine:"❤️ Valentine's","":"plain"}[now];
+  if(awEdit){const x=awEdit==="new"?{t:"",d:"",from:"",until:""}:w.posts.find(p=>p.id===awEdit)||{t:"",d:"",from:"",until:""};
+    $("xBody").innerHTML=`<div class="gl-title"><span>${awEdit==="new"?"New post":"Edit post"}</span></div>
+      <div class="fld"><label for="awT">Title</label><input id="awT" maxlength="80" value="${esc(x.t)}" placeholder="Mother's Day menu"></div>
+      <div class="fld"><label for="awD">Message</label><textarea id="awD" maxlength="400" rows="4" placeholder="Three courses for £29.95 on Sunday 15 March. Book now!">${esc(x.d||"")}</textarea></div>
+      <div class="pqrow" style="gap:10px"><div class="fld" style="flex:1"><label for="awFrom">Show from (optional)</label><input id="awFrom" type="date" value="${esc(x.from||"")}"></div>
+      <div class="fld" style="flex:1"><label for="awUntil">Until (optional)</label><input id="awUntil" type="date" value="${esc(x.until||"")}"></div></div>
+      <p class="trial">It shows on the app's Home and on the website, in the offers. With an “Until” date it comes off by itself the day after.</p>`;
+    $("xFoot").innerHTML=`<button class="btn sec" data-awcancel>Cancel</button><button class="btn pri" data-awsave>Save</button>`;return}
+  const st=x=>x.on===false?"Off":x.from&&x.from>today?"Starts "+shortDate(x.from):x.until&&x.until<today?"Ended "+shortDate(x.until):"Showing"+(x.until?" until "+shortDate(x.until):"");
+  const sent=Object.entries(pushStore.docs).map(([id,x])=>({id,...x})).filter(x=>x&&x.at).sort((a,b)=>b.at-a.at).slice(0,8);
+  $("xBody").innerHTML=`<div class="gl-title"><span>🎨 Seasonal look</span><em>now ${nowName}</em></div>`+
+    AW_THEMES.map(([k,n,sub])=>`<button class="gprow gbtn" data-awth="${k}"><span><b>${n}</b><small>${sub}</small></span><span class="chev">${w.theme===k?"✅":""}</span></button>`).join("")+
+    `<div class="gl-title" style="margin-top:14px"><span>📣 Posts: offers, news, events</span><em>${w.posts.length}</em></div>`+
+    (w.posts.map(x=>`<div class="gprow"><span><b>${esc(x.t)}</b><small>${st(x)}${x.d?" · "+esc(x.d.slice(0,90))+(x.d.length>90?"…":""):""}</small></span><span style="display:flex;gap:6px"><button class="btn sec" data-awtog="${esc(x.id)}">${x.on===false?"Turn on":"Turn off"}</button><button class="btn sec" data-awed="${esc(x.id)}">Edit</button><button class="btn sec" data-awdel="${esc(x.id)}">🗑</button></span></div>`).join("")||`<p class="trial">No posts yet.</p>`)+
+    `<button class="btn pri" data-awnew style="max-width:none;margin:8px 0">＋ New post</button>`+
+    `<button class="gprow gbtn" data-awdeals><span><b>🏷 Deals & offers</b><small>Deals switched on there (like the Monday Special) show on the app and website by themselves, with the menu, prices and specials.</small></span><span class="chev">›</span></button>`+
+    `<div class="gl-title" style="margin-top:14px"><span>🔔 Notification to app phones</span></div>
+     <div class="fld"><label for="apT">Title</label><input id="apT" maxlength="60" placeholder="Valentine's menu is here ❤️"></div>
+     <div class="fld"><label for="apD">Message</label><div class="pqrow"><input id="apD" maxlength="180" placeholder="3 courses for two, £59.95. Tap to book."><button class="pdone" data-awpush>Send</button></div></div>
+     <p class="trial">Goes to every phone that has the app and allowed notifications. Best kept to one or two a week.</p>`+
+    sent.map(x=>`<div class="gprow"><span><b>${esc(x.t||"")}</b><small>${esc(shortDate(ymdLocal(new Date(x.at))))} · ${x.status==="sent"?`reached ${+x.sent||0} phone${+x.sent===1?"":"s"}`+(+x.failed?` · ${+x.failed} didn't arrive`:""):"sending…"}</small></span></div>`).join("");
+  $("xFoot").innerHTML=`<button class="btn pri" data-xdone>Done</button>`}
 // ---------- large party enquiries (7 to 20 guests, from the website and the app) ----------
 // Sent with t57_web_enquiry (supabase/web-bookings.sql). Nothing goes on the floor plan by itself: staff call the customer,
 // then press ✓ Confirm here (only then does the customer get "Your table is confirmed") or ✕ Decline. Put the party on
@@ -5854,7 +5915,7 @@ function openModePicker(){
 // ---------- Manager hub: everything a manager does, in one place ----------
 const HUB=[
   ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["hours","⏱","Staff hours"]]],
-  ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
+  ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["appweb","📣","App & website"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
   ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
 ];
@@ -5881,7 +5942,7 @@ function hubClick(e){
     reset:()=>$("resetBtn").click(),
     train:()=>ask(TRAIN?"Back to live on this device?":"Switch this device to training?",TRAIN?"Real orders and bookings will show again.":"Practice freely: nothing you do will touch real orders, bookings or reports. Printouts are marked TRAINING. Other devices stay live.",()=>setTraining(!TRAIN)),
     trprn:()=>setTrainPrint(!TRAIN_PRINT),
-    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq})[k]();
+    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq,appweb:openAppWeb})[k]();
 }
 // ---- Kitchen Alexa (Voice Monkey): the tablet/phone that sends the order makes the kitchen Echo say "New order, Table 4" ----
 let alexaCfg=null;
@@ -6282,7 +6343,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261208090140";const APP_VER=82;   // both stamped by the publish script
+const APP_BUILD="20261208104403";const APP_VER=83;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
