@@ -171,8 +171,10 @@ grant execute on function public.t57_web_book(jsonb) to anon, authenticated;
 -- ---------- large party enquiries (7 to 20 guests) ----------
 -- A big table can't be booked automatically (it needs tables pushed together and, usually, a deposit), so the website and
 -- the app send it as an enquiry instead. It is only recorded (coll "webbook", status "enquiry") and nothing goes on the
--- floor plan: the owner gets an email straight away (see t57_enq_mail below and mail.ts), calls the customer, and puts the
--- booking on the till by hand once it's agreed. The customer gets "We've got your enquiry" with the deposit policy.
+-- floor plan. The owner gets an email straight away and it shows on the till (orange "Party enquiries" button). Staff call
+-- the customer, then press Confirm or Decline on the till, and put the party on the floor plan by hand.
+-- The customer gets "We've got your enquiry" (with the deposit policy), then "Your table is confirmed" only when staff
+-- press Confirm, or "Sorry" when they press Decline (see t57_enq_mail below and mail.ts).
 -- Returns true when recorded, false when the details aren't sensible (or too many from one phone number).
 drop function if exists public.t57_web_enquiry(jsonb);
 create or replace function public.t57_web_enquiry(r jsonb) returns boolean
@@ -210,7 +212,7 @@ begin
   insert into t57_docs (coll, id, data, updated_at) values ('webbook',
     to_char(now() at time zone 'Europe/London', 'YYYYMMDD-HH24MISS') || '-' || substr(md5(random()::text), 1, 6),
     jsonb_build_object('date', d::text, 'time', t, 'size', n, 'name', nm, 'phone', ph, 'digits', digits,
-                       'email', em, 'notes', nt, 'status', 'enquiry', 'auto', false, 'table', '',
+                       'email', em, 'notes', nt, 'status', 'enquiry', 'enq', true, 'auto', false, 'table', '',
                        'from', case when r ->> 'from' = 'app' then 'app' else 'website' end,
                        'at', (extract(epoch from now()) * 1000)::bigint),
     now());
@@ -253,14 +255,15 @@ create trigger t57_bk_mail after insert or update on public.t57_docs
 
 select 'Website bookings ready ✓' as result;
 
--- a new large party enquiry: ask the order service to email the owner and the customer (once; see mail.ts)
+-- a large party enquiry was sent, or staff pressed Confirm or Decline on the till: ask the order service to send the
+-- email that's due (each is sent once; see mail.ts)
 create or replace function public.t57_enq_mail() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   begin
     perform net.http_post(
       url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
-      body := jsonb_build_object('a', 'enq', 'id', new.id),
+      body := jsonb_build_object('a', 'enq', 'id', new.id),   -- only the id: the service reads the record itself
       headers := '{"Content-Type": "application/json"}'::jsonb,
       timeout_milliseconds := 10000);
   exception when others then null;   -- an email problem must never stop the enquiry saving
@@ -270,5 +273,6 @@ end $$;
 
 revoke all on function public.t57_enq_mail() from public, anon, authenticated;
 drop trigger if exists t57_enq_mail on public.t57_docs;
-create trigger t57_enq_mail after insert on public.t57_docs
-  for each row when (new.coll = 'webbook' and new.data ->> 'status' = 'enquiry') execute function public.t57_enq_mail();
+create trigger t57_enq_mail after insert or update on public.t57_docs
+  for each row when (new.coll = 'webbook' and new.data ? 'enq' and new.data ->> 'status' in ('enquiry', 'confirmed', 'declined'))
+  execute function public.t57_enq_mail();
