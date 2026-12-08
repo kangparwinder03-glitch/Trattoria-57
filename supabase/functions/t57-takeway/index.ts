@@ -8,7 +8,7 @@
 //   POST {a:"verify",id,code} → cash: right code → the order goes to the till
 //   POST {a:"resend",id}      → cash: send the code again
 //   GET  ?a=status&id=…       → the thank-you page asks how the order is doing
-//   POST {a:"card",name,phone}→ the customer app's loyalty card: one per phone number, staff scan it at the till for loyPct % off
+//   POST {a:"card",name,phone,apple?}→ the customer app's loyalty card: one per phone number / Apple ID, never a second one, staff scan it at the till for loyPct % off
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
 //
 // An order reaches the till ONLY after Stripe confirms payment, or after the customer types the right text code.
@@ -504,23 +504,61 @@ async function resend(b: Doc) {
 // the one first given, so typing someone else's number can't change what staff see when that card is scanned.
 const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O or 1/I, easy to read out and type
 const newCode = () => { const b = crypto.getRandomValues(new Uint8Array(8)); return [...b].map((x) => CODE_ABC[x % 32]).join(""); };
+// Sign in with Apple (the iOS app): check the identity token Apple gave the app, and return Apple's fixed id for this person.
+// The token is signed by Apple (keys at appleid.apple.com) and made for this app's bundle id, so nobody can fake someone else's.
+const APPLE_AUD = "uk.co.trattoria57.app";
+let appleKeys: { at: number; keys: Doc[] } | null = null;
+const b64u = (x: string) => Uint8Array.from(atob(x.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((x.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function appleSub(token: string): Promise<string> {
+  const [h, p, sig] = String(token || "").split(".");
+  if (!h || !p || !sig || token.length > 4000) return "";
+  try {
+    const head = JSON.parse(new TextDecoder().decode(b64u(h))), body = JSON.parse(new TextDecoder().decode(b64u(p)));
+    if (head.alg !== "RS256" || body.iss !== "https://appleid.apple.com" || body.aud !== APPLE_AUD || !(+body.exp * 1000 > Date.now()) || !body.sub) return "";
+    if (!appleKeys || Date.now() - appleKeys.at > 6 * 3600e3 || !appleKeys.keys.some((k) => k.kid === head.kid)) {
+      const r = await fetch("https://appleid.apple.com/auth/keys");
+      if (r.ok) appleKeys = { at: Date.now(), keys: (await r.json()).keys || [] };
+    }
+    const jwk = appleKeys?.keys.find((k) => k.kid === head.kid);
+    if (!jwk) return "";
+    const key = await crypto.subtle.importKey("jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", ext: true }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(sig), new TextEncoder().encode(h + "." + p));
+    return ok ? String(body.sub).slice(0, 100) : "";
+  } catch (_) { return ""; }
+}
+
+// The app loyalty card. One card per person, for good: the first card made for a phone number (or an Apple ID) is the
+// only one it will ever get. Asking again (new phone, app reinstalled, another name typed) returns that same card with
+// the name it was made with, so the barcode never changes and nobody can make themselves a second one.
+// Sign in with Apple: the card is also tied to the Apple ID, so signing in on a new phone brings the same card back.
 async function loyaltyCard(b: Doc, ip: string) {
   const cfg = await loadCfg();
   if (!cfg.loy) return fail("Loyalty cards aren't available right now.");
-  const name = s(b.name, 40), phone = s(b.phone, 30), digits = phone.replace(/\D/g, ""), ph = normPh(phone);
+  const apple = b.apple ? await appleSub(s(b.apple, 4000)) : "";
+  if (b.apple && !apple) return fail("Apple sign-in didn't work. Please try again, or use your phone number.");
+  const name = s(b.name, 40), phone = s(b.phone, 30), digits = phone.replace(/\D/g, ""), ph = digits.length >= 10 ? normPh(phone) : "";
+  const find = async (field: string, v: string) => {
+    const { data } = await sb.from("t57_docs").select("id,data").eq("coll", "loyalty").filter("data->>" + field, "eq", v).order("updated_at", { ascending: true }).limit(1);
+    return data && data[0] && !data[0].data?.off ? data[0] : null;
+  };
+  const give = async (had: { id: string; data: Doc }) => {
+    const d: Doc = { ...had.data, seen: Date.now() };
+    if (apple && !d.apple) d.apple = apple;          // tie an existing phone card to the Apple ID the first time they sign in
+    await putDoc("loyalty", had.id, d);
+    return json({ ok: true, card: { code: had.id, name: d.name || name, pct: cfg.loy } });
+  };
+  const byApple = apple ? await find("apple", apple) : null;
+  if (byApple) return give(byApple);
+  if (!apple && !ph) return fail("Please add your phone number.");
+  const byPhone = ph ? await find("ph", ph) : null;
+  if (byPhone && !(apple && byPhone.data?.apple && byPhone.data.apple !== apple)) return give(byPhone);
+  if (byPhone) return fail("That phone number already has a card on another Apple ID. Please ask us in the restaurant.");
   if (name.length < 2) return fail("Please add your name.");
-  if (digits.length < 10 || !ph) return fail("Please add your phone number.");
-  const { data: mine } = await sb.from("t57_docs").select("id,data").eq("coll", "loyalty").filter("data->>ph", "eq", ph).limit(1);
-  const had = mine && mine[0];
-  if (had && !had.data?.off) {
-    await putDoc("loyalty", had.id, { ...had.data, seen: Date.now() });
-    return json({ ok: true, card: { code: had.id, name, pct: cfg.loy } });
-  }
   const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "loyalty").filter("data->>ip", "eq", ip).gt("updated_at", new Date(Date.now() - 3600e3).toISOString());
   if ((count ?? 0) >= 5) return fail("Too many cards from this device. Please try again later.", 429);
   for (let i = 0; i < 6; i++) {
     const code = newCode();
-    if (await claim("loyalty", code, { code, name, phone, ph, ip, created: Date.now(), uses: 0 })) return json({ ok: true, card: { code, name, pct: cfg.loy } });
+    if (await claim("loyalty", code, { code, name, phone, ph, ip, created: Date.now(), uses: 0, ...(apple ? { apple } : {}) })) return json({ ok: true, card: { code, name, pct: cfg.loy } });
   }
   return fail("Something went wrong. Please try again.", 500);
 }
