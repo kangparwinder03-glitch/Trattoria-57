@@ -2,6 +2,7 @@
 //
 // The website's "Order takeaway" page talks only to this function. It never touches the database itself.
 //   GET  ?a=menu              → the live menu (from the app), today's collection times, what payment is switched on
+//                               + offers: the till's Deals & offers, to show on the website and the app (not orderable online)
 //   POST {a:"order", ...}     → checks the basket against the menu and prices it here (never trusts the browser's prices)
 //                               card: makes a Stripe Checkout page (card, Apple Pay, Google Pay) and returns its link
 //                               cash: texts a 6-digit code to the customer's mobile (Twilio Verify)
@@ -133,8 +134,11 @@ async function loadMenu() {
   const halves: Record<string, string[]> = m?.halves && typeof m.halves === "object" ? m.halves : {};
   // no deals online: the restaurant's offers (e.g. Monday Special) are for the restaurant only
   const deals: Deal[] = [];
+  // …but the website and the app SHOW them, so a deal switched on in ⭐ Manager → Deals & offers appears there by itself
+  const offers = (Array.isArray(m?.deals) ? m!.deals as Deal[] : []).filter((D) => D && typeof D.n === "string" && D.n.trim()).slice(0, 12)
+    .map((D) => ({ n: s(D.n, 60), p: Math.max(0, Math.round(+D.p * 100) / 100 || 0), d: s(D.d, 160), when: s(D.when, 80) }));
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 30) as string[] : []);
-  return { items, by, out, addons, halves, deals, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [], done: strs(m?.done), alg: strs(m?.alg) };
+  return { items, by, out, addons, halves, deals, offers, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [], done: strs(m?.done), alg: strs(m?.alg) };
 }
 // a deal is on at this collection time (days and hours set in ⭐ Manager → Deals & offers)
 const dealOn = (D: Deal, dow: number, min: number) => (!D.days?.length || D.days.includes(dow)) && (!D.from || !D.to || (min >= tMin(D.from) && min <= tMin(D.to)));
@@ -406,7 +410,7 @@ async function menu() {
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 async function order(b: Doc, ip: string) {
