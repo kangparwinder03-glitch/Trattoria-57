@@ -320,3 +320,22 @@ revoke all on function public.t57_out_push() from public, anon, authenticated;
 drop trigger if exists t57_out_push on public.t57_docs;
 create trigger t57_out_push after insert on public.t57_docs
   for each row when (new.coll = 'pushout') execute function public.t57_out_push();
+
+-- "Request a change" from the till's App manager: email it to the developer (once; see appRequestMail).
+create or replace function public.t57_req_mail() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    perform net.http_post(
+      url := 'https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway',
+      body := jsonb_build_object('a', 'req', 'id', new.id),
+      headers := '{"Content-Type": "application/json"}'::jsonb,
+      timeout_milliseconds := 10000);
+  exception when others then null;
+  end;
+  return new;
+end $$;
+revoke all on function public.t57_req_mail() from public, anon, authenticated;
+drop trigger if exists t57_req_mail on public.t57_docs;
+create trigger t57_req_mail after insert on public.t57_docs
+  for each row when (new.coll = 'appreq') execute function public.t57_req_mail();
