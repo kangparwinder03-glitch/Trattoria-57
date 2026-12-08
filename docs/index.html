@@ -605,6 +605,7 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 .bkrow .tm{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:22px;min-width:58px}
 .bkrow .nm{flex:1;min-width:0}.bkrow .nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bkrow .nm small{font-size:12px;color:#6d6448}
 .bkrow .tb{font-weight:800;font-size:13px;text-align:right;white-space:nowrap}
+.bkrow.enqrow{cursor:default;border-color:#e0a75a;background:#fff8ec}.bkrow.enqrow .btn{padding:8px 12px;font-size:13px}
 .bkrow .tb em.turn{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--wine)}
 .bkrow .tb i{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--pine)}
 .bkrow .tb i.p{color:var(--wine)}
@@ -4481,13 +4482,17 @@ async function openBookings(){
       return `<div class="bkrow" data-d="${k}" data-l="${x.L}" data-r="${x.later?x.ref:""}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}${webBkBadge(x.b," sm")}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}</small></div>
         <div class="tb">${esc(gname(x.g))}${turns[leadOf(x.g)]>1?`<em class="turn">${nthTxt(nth[x.ref])} of ${turns[leadOf(x.g)]} here</em>`:""}<i class="${x.b.status==="confirmed"?"":"p"}">${x.b.walkin?"seated":x.b.status==="confirmed"?"confirmed":"pending"}</i></div></div>`}).join("")+`</div>`;}
   $("bkSub").textContent=total?`${total} booking${total===1?"":"s"} from today onwards`:"Today and upcoming";
-  const need=enqNeed();if(need.length)html=`<div class="bkday"><h4><span>⚠ CONFIRMED PARTIES WITH NO TABLE YET</span><span>${need.length}</span></h4>`+need.map(q=>`<div class="bkrow" data-enq="${esc(q.id)}"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · tap to give a table</small></div><div class="tb">No table<i class="p">confirmed</i></div></div>`).join("")+`</div>`+html;
-  $("bkBody").innerHTML=html||`<div class="empty">No upcoming bookings yet.<br>Tap <b>+ New booking</b> to book any day.</div>`;
+  const eh=enqBkHtml();
+  $("bkBody").innerHTML=`<div id="bkEnq">${eh}</div>`+(html||`<div class="empty"${eh?" hidden":""}>No upcoming bookings yet.<br>Tap <b>+ New booking</b> to book any day.</div>`);
 }
 $("bkBtn").onclick=openBookings;
 ["pickBtn","bkBtn"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}}));
 $("bkClose").onclick=()=>$("bkOv").classList.remove("show");
-$("bkBody").addEventListener("click",e=>{const r2=e.target.closest(".bkrow");if(!r2)return;if(r2.dataset.enq){$("bkOv").classList.remove("show");enqToBooking(r2.dataset.enq);return}const k=r2.dataset.d,L=+r2.dataset.l;
+$("bkBody").addEventListener("click",e=>{
+  {const b=e.target.closest("[data-bkenqok],[data-bkenqno],[data-bkenqtbl]");if(b){const d=b.dataset;
+    if(d.bkenqok)enqConfirm(d.bkenqok);else if(d.bkenqno)enqDecline(d.bkenqno);else{$("bkOv").classList.remove("show");enqToBooking(d.bkenqtbl)}return}
+   if(e.target.closest("a,.enqrow"))return}
+  const r2=e.target.closest(".bkrow");if(!r2)return;const k=r2.dataset.d,L=+r2.dataset.l;
   $("bkOv").classList.remove("show");
   const r=r2.dataset.r;const go=()=>{if(r){const b=bkRef(state,r);if(b)openSheet(b.table,r);else if(state.bookings[L])openSheet(L)}else if(state.bookings[L])openSheet(L)};
   if(k!==dateKey){setDate(k);toast("Showing "+dayLabel(k));setTimeout(go,700)}else go()});
@@ -5225,7 +5230,7 @@ function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
 // the floor plan yet stays listed (here, at the top of Bookings, and on the orange button) until it is given a table.
 // The orange "Party enquiries" button shows at the bottom while any are waiting or still need a table.
 let enqSeen=null;
-const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq()},q=>q.where("enq","==",true));enqStore.start();
+const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq();renderBkEnq()},q=>q.where("enq","==",true));enqStore.start();
 function enqList(){return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="enquiry").map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 // confirmed on the till but not put on the floor plan yet (no table): these must not vanish
 function enqNeed(){const t=todayKey();return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="confirmed"&&!q.table&&!q.booked&&String(q.date||"")>=t).map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
@@ -5236,10 +5241,22 @@ function openEnq(){openX("enq","👥 Large party enquiries","From the website an
   const c=e.target.closest("[data-enqok]"),d=e.target.closest("[data-enqno]");const id=(c||d)&&(c||d).dataset[c?"enqok":"enqno"];if(!id)return;
   const q=enqStore.docs[id];if(!q)return;const who=`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}`;
   if(c){if(q.status==="confirmed"){enqToBooking(id);return}
-    ask("Confirm this party?",who+". They get a \"Your table is confirmed\" email now (if they gave an email). Next you pick their table.",async()=>{if(await setEnq(id,"confirmed"))enqToBooking(id)})}
-  else ask("Decline this enquiry?",who+". They get a \"Sorry, we can't fit you in\" email (if they gave an email).",()=>setEnq(id,"declined"))});renderEnq()}
+    enqConfirm(id)}
+  else enqDecline(id)});renderEnq()}
 async function setEnq(id,st){if(readOnly){toast("View only");return false}const q=enqStore.docs[id];if(!q)return false;
   try{await enqStore.put(id,{...q,status:st,doneAt:Date.now()});toast(st==="confirmed"?"✓ Confirmed":"Declined");return true}catch(_){return false}}
+// confirm without a table: it stays at the top of Bookings ("No table yet") until staff join tables on the day and give it one
+function enqConfirm(id){const q=enqStore.docs[id];if(!q)return;
+  ask("Confirm this party?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Your table is confirmed" email now (if they gave an email). It stays at the top of Bookings until you give it a table.`,()=>setEnq(id,"confirmed"))}
+function enqDecline(id){const q=enqStore.docs[id];if(!q)return;
+  ask("Decline this enquiry?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Sorry, we can't fit you in" email (if they gave an email).`,()=>setEnq(id,"declined"))}
+// the large party part at the top of Bookings: enquiries to confirm, and confirmed parties with no table yet
+function enqBkHtml(){const L=enqList(),N=enqNeed();const tel=q=>`<a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>`;let h="";
+  if(L.length)h+=`<div class="bkday"><h4><span>👥 LARGE PARTY ENQUIRIES · CALL, THEN CONFIRM</span><span>${L.length}</span></h4>`+L.map(q=>`<div class="bkrow enqrow"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · ${tel(q)}${q.notes?" · "+esc(q.notes):""}</small></div><div class="tb" style="display:flex;gap:6px"><button class="btn sec" data-bkenqno="${esc(q.id)}">✕ Decline</button><button class="btn pri" data-bkenqok="${esc(q.id)}">✓ Confirm</button></div></div>`).join("")+`</div>`;
+  if(N.length)h+=`<div class="bkday"><h4><span>✓ CONFIRMED PARTIES · NO TABLE YET</span><span>${N.length}</span></h4>`+N.map(q=>`<div class="bkrow enqrow"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · ${tel(q)} · join tables on the day, then give it a table</small></div><div class="tb"><button class="btn pri" data-bkenqtbl="${esc(q.id)}">📍 Give a table</button></div></div>`).join("")+`</div>`;
+  return h}
+function renderBkEnq(){const el=$("bkEnq");if(!el||!$("bkOv").classList.contains("show"))return;el.innerHTML=enqBkHtml();
+  const e=$("bkBody").querySelector(".empty");if(e)e.hidden=!!el.innerHTML}
 // open the new-booking form filled in from a confirmed enquiry; saving it marks the enquiry as on the floor plan
 function enqToBooking(id){const q=enqStore.docs[id];if(!q)return;closeX();openNewBooking();nb.enq=id;
   if(/^\d{4}-\d{2}-\d{2}$/.test(q.date||"")&&q.date>=todayKey())$("nbDate").value=q.date;
