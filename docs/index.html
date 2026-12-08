@@ -3261,6 +3261,22 @@ const loyClose=()=>$("loyOv").classList.remove("show");
 $("loyClose").onclick=loyClose;$("loyCancel").onclick=loyClose;
 $("lScanGo").onclick=()=>checkLoy("lScan","lScanMsg",loyClose);
 $("lScan").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();checkLoy("lScan","lScanMsg",loyClose)}});
+// A barcode scanner is a keyboard that types very fast and presses Enter. If a loyalty card is scanned while no box is
+// ready for it (staff didn't press the button first), catch it anyway: on an open bill it goes straight on, elsewhere say what to do.
+let scanBuf="",scanAt=0;
+document.addEventListener("keydown",e=>{
+  const t=e.target,typing=t&&t.matches&&t.matches("input,textarea,select,[contenteditable]");
+  if(typing&&t.id!=="lScan"&&t.id!=="dLoy"&&t.value!==undefined&&!/^T5?7?$/i.test(t.value))return;   // someone is typing in a box
+  if(t&&(t.id==="lScan"||t.id==="dLoy"))return;   // those boxes handle it themselves
+  const now=Date.now();if(now-scanAt>80)scanBuf="";scanAt=now;
+  if(e.key==="Enter"){const c=scanBuf;scanBuf="";
+    if(/^T57[A-Z0-9]{8}$/i.test(c)){e.preventDefault();e.stopPropagation();if(typing)t.value="";
+      if(!ord){toast("⭐ Loyalty card scanned: open the table's bill first, then scan it again",4500);return}
+      if(!billOf(ordTickets()).anchor){toast("Send the order first, then scan the loyalty card",4500);return}
+      openLoy();$("lScan").value=c;checkLoy("lScan","lScanMsg",loyClose)}
+    return}
+  if(e.key&&e.key.length===1)scanBuf=(scanBuf+e.key).slice(-20);
+},true);
 
 $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.openedAt<400){e.stopPropagation();return}
   if(e.target.closest('[data-f="disc"]')){openDisc();return}
