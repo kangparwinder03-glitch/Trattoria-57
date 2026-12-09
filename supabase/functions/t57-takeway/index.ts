@@ -785,6 +785,17 @@ async function loyaltyCard(b: Doc, ip: string) {
   if (byPhone && !(apple && byPhone.data?.apple && byPhone.data.apple !== apple)) return give(byPhone);
   if (byPhone) return fail("That phone number already has a card on another Apple ID. Please ask us in the restaurant.");
   if (name.length < 2) return fail("Please add your name.");
+  // deleted before? the same Apple ID or phone number gets its old code back, not a new card
+  for (const [kind, v] of [["apple", apple], ["ph", ph]] as const) {
+    const fp = await cardFp(kind, v);
+    if (!fp) continue;
+    const { data: old } = await sb.from("t57_docs").select("id,data").eq("coll", "loyalty").filter("data->>" + (kind === "apple" ? "fpA" : "fpP"), "eq", fp).limit(1);
+    if (old && old[0]) {
+      const o = old[0].data as Doc;
+      await putDoc("loyalty", old[0].id, { code: old[0].id, name, phone, ph, ip, created: o.created || Date.now(), back: Date.now(), uses: o.uses || 0, ...(apple ? { apple } : {}) });
+      return json({ ok: true, card: { code: old[0].id, name, pct: cfg.loy } });
+    }
+  }
   const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "loyalty").filter("data->>ip", "eq", ip).gt("updated_at", new Date(Date.now() - 3600e3).toISOString());
   if ((count ?? 0) >= 5) return fail("Too many cards from this device. Please try again later.", 429);
   for (let i = 0; i < 6; i++) {
@@ -793,6 +804,11 @@ async function loyaltyCard(b: Doc, ip: string) {
   }
   return fail("Something went wrong. Please try again.", 500);
 }
+
+// After "Delete my data" a card keeps only keyed fingerprints of its phone number and Apple ID (not reversible without the
+// server key, no name or number). Signing up again with the same number or Apple ID brings back the same code, so deleting
+// and re-joining never makes a second card.
+const cardFp = async (kind: "ph" | "apple", v: string) => v ? (await hmacHex(env("SUPABASE_SERVICE_ROLE_KEY") || "t57", "card|" + kind + "|" + v)).slice(0, 32) : "";
 
 // ---------- customer accounts (Sign in with Apple) and "Delete my data" ----------
 const sha = async (x: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -840,8 +856,8 @@ async function logout(b: Doc) {
   if (a) await putDoc("accounts", a.id, { ...a.data, keys: (a.data.keys || []).filter((x: string) => x !== a.h) });
   return json({ ok: true });
 }
-// Delete my data: the account, the loyalty card (kept only as a switched-off code with no name or number, so the barcode
-// can't be reused), and this phone's notification sign-up. Orders and bookings stay in the restaurant's records.
+// Delete my data: the account, the loyalty card (kept only as a switched-off code with no name or number, and keyed
+// fingerprints so the same person re-joining gets the same code back, see cardFp), and this phone's notification sign-up. Orders and bookings stay in the restaurant's records.
 async function forget(b: Doc) {
   const a = await acctByKey(b.key);
   const codes = new Set<string>();
@@ -853,7 +869,9 @@ async function forget(b: Doc) {
   }
   for (const c of codes) {
     const d = await getDoc("loyalty", c);
-    if (d) await putDoc("loyalty", c, { code: c, off: true, deleted: Date.now(), uses: d.uses || 0 });
+    if (d) await putDoc("loyalty", c, { code: c, off: true, deleted: Date.now(), uses: d.uses || 0, created: d.created || 0,
+      ...(d.ph ? { fpP: await cardFp("ph", String(d.ph)) } : d.fpP ? { fpP: d.fpP } : {}),
+      ...(d.apple ? { fpA: await cardFp("apple", String(d.apple)) } : d.fpA ? { fpA: d.fpA } : {}) });
   }
   if (a) await sb.from("t57_docs").delete().eq("coll", "accounts").eq("id", a.id);
   const token = s(b.push, 120);
