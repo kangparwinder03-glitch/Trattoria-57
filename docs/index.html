@@ -5643,7 +5643,7 @@ async function promoUse(base,p,code,line,what,where,apply,claimedMsg){
 // someone opens the page. Blank = the website's standard wording. Menu, prices, specials and Deals & offers stay in
 // their own editors (they already reach the website), and the seasonal look is in the App manager.
 const WEB_LINKS=[["","No link"],["book","Book a table"],["menu","The menu"],["find","Find us & hours"],["tel","Call us"]];
-const WEB_STD={tagline:"Authentic Italian Cuisine",intro:"Family-run, with pizza, fresh pasta and Italian classics in the heart of Barnoldswick. Come in for dinner, or book your table online in a minute.",
+const WEB_STD={tagline:"Authentic Italian Cuisine",intro:"An independent, family-run Italian restaurant in the heart of Barnoldswick, serving delicious pizzas, fresh pasta and traditional Italian favourites. Join us for dinner or book your table online.",
   offerLine:"every collection order",offerFine:"Excludes sides and sauces.",menuNote:"Gluten-free pizza bases are available. Prices include VAT.",
   aboutTitle:"Italian restaurant & bar in Barnoldswick",about:"Trattoria 57 is a family-run Italian restaurant on Gisburn Road, in the middle of Barnoldswick. We cook pizza, fresh pasta, risotto, steaks and seafood, with a full bar for a drink before or with dinner.",
   tiles:[["Pizza","Twenty pizzas, from Margherita and Diavola to Calzone and Four Cheese, plus garlic pizzas. Gluten-free bases available."],["Pasta & risotto","Carbonara, Bolognese, seafood linguine, lasagne, tortellini and creamy risotto. Any pasta can be a smaller starter."],
@@ -6759,7 +6759,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209111354";const APP_VER=90;   // both stamped by the publish script
+const APP_BUILD="20261209113500";const APP_VER=91;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
