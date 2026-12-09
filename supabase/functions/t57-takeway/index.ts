@@ -964,6 +964,14 @@ async function blastPush(id: string) {
   return { sent };
 }
 
+// counts only, nothing personal: how many phones can get notifications, and how the last till messages went
+async function pushStat() {
+  const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "push").filter("data->>off", "neq", "true");
+  const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "pushout").order("updated_at", { ascending: false }).limit(3);
+  const last = (rows || []).map((r: any) => ({ at: +r.data?.at || 0, sent: typeof r.data?.sent === "number" ? r.data.sent : null, done: +r.data?.done || 0 }));
+  return json({ ok: true, devices: count ?? 0, last });
+}
+
 async function status(id: string) {
   let o = await getDoc("weborders", id);
   if (!o) return fail("Order not found.", 404);
@@ -1023,6 +1031,7 @@ Deno.serve(async (req) => {
       const a = u.searchParams.get("a");
       if (a === "menu") return await menu();
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
+      if (a === "pushstat") return await pushStat();
       if (a === "pic") return await webPic();
       return fail("unknown", 404);
     }
