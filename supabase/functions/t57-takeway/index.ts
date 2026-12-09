@@ -18,6 +18,9 @@
 //   POST {a:"forget",key?,card?,push?} → "Delete my data" in the app: deletes the account, switches the loyalty card off
 //                               and wipes its name and phone, and removes this phone's notification sign-up
 //   POST {a:"dq",addr}        → delivery quote: is this address in range, how far, what the delivery charge is
+//   POST {a:"hit",me?}        → a page of the website opened: count today's different visitors (see supabase/web-visits.sql).
+//                               No cookies; the internet address is scrambled here and never stored. me:1 = the owner's own
+//                               device (opened trattoria57.co.uk/?notme once): not counted
 //
 // Delivery (the app; switched on and priced in ⭐ Manager → App manager → Delivery, kept in settings/app "del"):
 // card only, no takeaway discount, a delivery charge by distance bands, a minimum order and an optional free-delivery
@@ -998,6 +1001,18 @@ async function webhook(req: Request) {
   return new Response("ok");
 }
 
+// ---------- website visitor numbers (one number per day for the till; nothing about who visited is kept) ----------
+const BOT_UA = /bot|crawl|spider|slurp|preview|scan|monitor|headless|lighthouse|pingdom|facebookexternalhit|whatsapp|python|curl|wget|java\/|go-http|node-fetch|axios|okhttp/i;
+async function hit(b: Doc, req: Request, ip: string) {
+  const ua = (req.headers.get("user-agent") || "").slice(0, 300);
+  if (!ip || !ua || BOT_UA.test(ua)) return json({ ok: true });
+  // the visitor's internet address + browser, scrambled with our own secret key: the database never sees the address
+  const k = await hmacHex(env("SUPABASE_SERVICE_ROLE_KEY") || "t57", ip + "|" + ua + "|" + (req.headers.get("accept-language") || "").slice(0, 60));
+  const { error } = await sb.rpc("t57_visit", { k, me: b.me === 1 || b.me === true });
+  if (error) console.error("visit", error.message);
+  return json({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
@@ -1014,6 +1029,7 @@ Deno.serve(async (req) => {
     const raw = await req.text();
     if (raw.length > 20000) return fail("Too big.");
     const b = JSON.parse(raw || "{}");
+    if (b.a === "hit") return await hit(b, req, ip);
     if (b.a === "order") return await order(b, ip);
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);

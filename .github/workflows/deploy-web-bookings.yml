@@ -1,21 +1,21 @@
 name: Deploy website table bookings
-# Puts supabase/web-bookings.sql and supabase/guest-view.sql live on Supabase whenever it changes on main, so nobody has to paste SQL by hand.
+# Puts supabase/web-bookings.sql, guest-view.sql and web-visits.sql live on Supabase whenever it changes on main, so nobody has to paste SQL by hand.
 # Uses the same repository secret as the takeaway service: SUPABASE_ACCESS_TOKEN.
 on:
   push:
     branches: [main]
-    paths: ["supabase/web-bookings.sql", "supabase/guest-view.sql", ".github/workflows/deploy-web-bookings.yml"]
+    paths: ["supabase/web-bookings.sql", "supabase/guest-view.sql", "supabase/web-visits.sql", ".github/workflows/deploy-web-bookings.yml"]
   workflow_dispatch:
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run web-bookings.sql and guest-view.sql on Supabase
+      - name: Run web-bookings.sql, guest-view.sql and web-visits.sql on Supabase
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          for f in supabase/web-bookings.sql supabase/guest-view.sql; do
+          for f in supabase/web-bookings.sql supabase/guest-view.sql supabase/web-visits.sql; do
             jq -Rs '{query: .}' "$f" > body.json
             code=$(curl -s -o out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/uzrkewizkqdnqpovwune/database/query" \
               -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @body.json)
