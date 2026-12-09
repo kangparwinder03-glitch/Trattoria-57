@@ -537,7 +537,9 @@ function webCfg(v: Doc | null) {
     notice: { on: !!n.on && inDates && !!s(n.text, 160), text: s(n.text, 160), link: WEB_LINK.includes(n.link) ? n.link : "" },
     tagline: s(v.tagline, 40), intro: s(v.intro, 300), offerLine: s(v.offerLine, 60), offerFine: s(v.offerFine, 100),
     menuNote: s(v.menuNote, 200), hoursNote: s(v.hoursNote, 200), bookNote: s(v.bookNote, 200),
-    aboutTitle: s(v.aboutTitle, 80), about: s(v.about, 900),
+    aboutTitle: s(v.aboutTitle, 80),
+    // About us keeps its line breaks (paragraphs); every other control character is removed
+    about: (typeof v.about === "string" ? v.about : "").split(/\r?\n/).map((l: string) => s(l, 2000)).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 2000),
     tiles: [0, 1, 2, 3].map((i) => { const t = (Array.isArray(v.tiles) && v.tiles[i]) || {}; return { t: s(t.t, 30), p: s(t.p, 260) }; }),
     updatedAt: +v.updatedAt || 0,
   };
