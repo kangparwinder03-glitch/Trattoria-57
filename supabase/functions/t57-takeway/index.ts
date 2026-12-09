@@ -538,6 +538,9 @@ function webCfg(v: Doc | null) {
   const n = v.notice || {};
   const today = ymd(ukParts(Date.now())), day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x) ? x : "");
   const inDates = (!day(n.from) || day(n.from) <= today) && (!day(n.until) || day(n.until) >= today);
+  const p = v.pop || {}, l = v.links || {};
+  const popIn = (!day(p.from) || day(p.from) <= today) && (!day(p.until) || day(p.until) >= today);
+  const url = (x: unknown) => { const t = s(x, 300); return /^https:\/\/[^\s"<>]+$/i.test(t) ? t : ""; };
   return {
     notice: { on: !!n.on && inDates && !!s(n.text, 160), text: s(n.text, 160), link: WEB_LINK.includes(n.link) ? n.link : "" },
     tagline: s(v.tagline, 40), intro: s(v.intro, 300), offerLine: s(v.offerLine, 60), offerFine: s(v.offerFine, 100),
@@ -546,8 +549,20 @@ function webCfg(v: Doc | null) {
     // About us keeps its line breaks (paragraphs); every other control character is removed
     about: (typeof v.about === "string" ? v.about : "").split(/\r?\n/).map((l: string) => s(l, 2000)).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 2000),
     tiles: [0, 1, 2, 3].map((i) => { const t = (Array.isArray(v.tiles) && v.tiles[i]) || {}; return { t: s(t.t, 30), p: s(t.p, 260) }; }),
+    pop: { on: !!p.on && popIn && !!s(p.title, 60), title: s(p.title, 60), text: s(p.text, 300), price: s(p.price, 20), btn: s(p.btn, 30),
+      link: WEB_LINK.includes(p.link) ? p.link : "", freq: ["visit", "day", "every"].includes(p.freq) ? p.freq : "visit", v: +p.v > 0 ? +p.v : 0 },
+    links: { ig: url(l.ig), fb: url(l.fb), ta: url(l.ta), maps: url(l.maps) },
     updatedAt: +v.updatedAt || 0,
   };
+}
+
+// the pop-up offer's picture (Website manager), as an image. The website asks for it with ?v=<version>, so it can be cached for good.
+async function webPic() {
+  const d = await getDoc("settings", "webpic");
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof d?.pic === "string" ? d.pic : "");
+  if (!m) return new Response("", { status: 404, headers: cors });
+  const bin = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  return new Response(bin, { headers: { ...cors, "content-type": m[1], "cache-control": "public, max-age=31536000, immutable" } });
 }
 
 async function menu() {
@@ -993,6 +1008,7 @@ Deno.serve(async (req) => {
       const a = u.searchParams.get("a");
       if (a === "menu") return await menu();
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
+      if (a === "pic") return await webPic();
       return fail("unknown", 404);
     }
     const raw = await req.text();
