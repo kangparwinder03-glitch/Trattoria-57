@@ -34,6 +34,8 @@
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   STRIPE_SECRET_KEY       sk_test_… for testing, sk_live_… when going live       (no key → card payment hidden)
+//   STRIPE_PUBLISHABLE_KEY  pk_test_… / pk_live_… (same mode as the secret key): Apple Pay inside the iOS app
+//                           (POST {a:"order", wallet:"apple"} → a PaymentIntent the app pays with the Apple Pay sheet)
 //   STRIPE_WEBHOOK_SECRET   whsec_… from Stripe → Developers → Webhooks
 //   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID                        (missing → cash hidden)
 //   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
@@ -49,7 +51,7 @@ import { appRequestMail, bookingMail, enquiryMail, takeawayMail, type MailDeps }
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
 const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
-const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/, RESEND_API_KEY: /^re_[A-Za-z0-9_]{10,}$/, GOOGLE_MAPS_KEY: /^AIza[0-9A-Za-z_-]{30,}$/ };
+const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_PUBLISHABLE_KEY: /^pk_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/, RESEND_API_KEY: /^re_[A-Za-z0-9_]{10,}$/, GOOGLE_MAPS_KEY: /^AIza[0-9A-Za-z_-]{30,}$/ };
 const env = (k: string): string => {
   const exact = Deno.env.get(k);
   if (exact) return exact.trim();
@@ -383,6 +385,12 @@ async function stripe(path: string, body?: Record<string, string | number>) {
   if (!r.ok) throw new Error(j?.error?.message || "Stripe error " + r.status);
   return j;
 }
+// the app's Apple Pay sheet needs the publishable key, in the same mode (test or live) as the secret key
+const applePk = () => {
+  const sk = env("STRIPE_SECRET_KEY"), pk = env("STRIPE_PUBLISHABLE_KEY");
+  const mode = (k: string) => (/_live_/.test(k) ? "live" : /_test_/.test(k) ? "test" : "");
+  return sk && pk && mode(sk) && mode(sk) === mode(pk) ? pk : "";
+};
 const twilioOn = () => !!(env("TWILIO_ACCOUNT_SID") && env("TWILIO_AUTH_TOKEN") && env("TWILIO_VERIFY_SID"));
 async function twilio(path: string, body: Record<string, string>) {
   const r = await fetch(`https://verify.twilio.com/v2/Services/${env("TWILIO_VERIFY_SID")}/${path}`, {
@@ -597,7 +605,8 @@ async function menu() {
   else if (dsl.why === "late") dwhy = "We've stopped taking delivery orders for today.";
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
-  return json({ ok: true, open: !why, why, del, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  const apay = card ? applePk() : "";
+  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
@@ -678,6 +687,17 @@ async function order(b: Doc, ip: string) {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
   const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, email, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: dlv ? 0 : cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
   if (dlv && dist) Object.assign(o, { kind: "delivery", addr, addrLine: addrLine(addr), miles: dist.mi, via: dist.via, fee: sum.fee || 0 });
+  // Apple Pay in the iOS app: a PaymentIntent, paid in the app's own Apple Pay sheet (no web page)
+  if (pay === "card" && b.wallet === "apple" && applePk()) {
+    const pi = await stripe("payment_intents", {
+      amount: Math.round(sum.total * 100), currency: "gbp", "payment_method_types[]": "card",
+      description: dlv ? `Trattoria 57 delivery · ${name} · ${pat} · ${addr.pc}` : `Trattoria 57 takeaway · ${name} · collect ${pat}`,
+      "metadata[order]": id, ...(email ? { receipt_email: email } : {}),
+    });
+    o.piId = pi.id; o.wallet = "apple";
+    await putDoc("weborders", id, o);
+    return json({ ok: true, id, ci: pi.client_secret, total: sum.total, fee: sum.fee || 0 });
+  }
   if (pay === "card") {
     const list = labels.join(", ");
     const feeLine: Record<string, string | number> = dlv && sum.fee ? {
@@ -986,7 +1006,16 @@ async function status(id: string) {
   let o = await getDoc("weborders", id);
   if (!o) return fail("Order not found.", 404);
   // card: if Stripe's message hasn't arrived yet, ask Stripe directly
-  if (o.status === "pay" && o.session && env("STRIPE_SECRET_KEY")) {
+  if (o.status === "pay" && o.piId && env("STRIPE_SECRET_KEY")) {
+    try {
+      const pi = await stripe("payment_intents/" + encodeURIComponent(o.piId));
+      if (pi.status === "succeeded") o = await place(id, { pay: "card", pi: pi.id, paidVia: "check" });
+      else if (pi.status === "canceled" || (Date.now() - (+o.at || 0) > 35 * 60000 && pi.status === "requires_payment_method")) {
+        if (pi.status !== "canceled") await stripe("payment_intents/" + encodeURIComponent(o.piId) + "/cancel", {}).catch(() => {});
+        o = { ...o, status: "expired" }; await putDoc("weborders", id, o);
+      }
+    } catch (_) { /* try again on the next poll */ }
+  } else if (o.status === "pay" && o.session && env("STRIPE_SECRET_KEY")) {
     try {
       const ses = await stripe("checkout/sessions/" + encodeURIComponent(o.session));
       if (ses.payment_status === "paid") o = await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "check", email: s(ses.customer_details?.email, 80) });
@@ -1010,7 +1039,9 @@ async function webhook(req: Request) {
   const ses = ev?.data?.object || {};
   const id = s(ses.client_reference_id || ses.metadata?.order, 40);
   if (!id) return new Response("ok");
-  if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && ses.payment_status === "paid") {
+  if (ev.type === "payment_intent.succeeded" && ses.object === "payment_intent") {
+    await place(id, { pay: "card", pi: ses.id, paidVia: "webhook", email: s(ses.receipt_email, 80) });
+  } else if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && ses.payment_status === "paid") {
     await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "webhook", email: s(ses.customer_details?.email, 80) });
   } else if (ev.type === "checkout.session.expired") {
     const o = await getDoc("weborders", id);
