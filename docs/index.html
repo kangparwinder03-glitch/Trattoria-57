@@ -5668,6 +5668,22 @@ function cleanPop(p){p=p&&typeof p==="object"?p:{};const bd=x=>typeof x==="strin
     from:bd(p.from),until:bd(p.until),freq:POP_FREQ.some(x=>x[0]===p.freq)?p.freq:"visit",v:+p.v>0?+p.v:0}}
 function cleanWebLinks(l){l=l&&typeof l==="object"?l:{};const u=x=>{x=str(x,300).trim();return /^https:\/\/[^\s"<>]+$/i.test(x)?x:""};return {ig:u(l.ig),fb:u(l.fb),ta:u(l.ta),maps:u(l.maps)}}
 let webPicNew="",webPicDel=false;
+// 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
+// counts them without cookies and keeps only one number per day in webstats/days (see supabase/web-visits.sql).
+let webStats={},webStatsUnsub=null;
+const ukDay=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/London"});
+function visitorsHtml(){const d=webStats&&typeof webStats==="object"?webStats:{},t=ukDay(),n=k=>Math.max(0,+d[k]||0);
+  const keys=Object.keys(d).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort();
+  const head=`<div class="gl-title"><span>👥 Visitors (different people each day)</span><em>Today: ${n(t)}</em></div>`;
+  const tip=`<p class="trial">Your own visits: open <b>trattoria57.co.uk/?notme</b> once on each of your phones and computers (or tap the button below on this one) and they won't be counted. Each person is counted once a day, however many pages they open. No cookies, and nobody's details are kept: just one number a day.</p>`;
+  if(!keys.length)return head+`<p class="trial">No visitors counted yet. Counting starts once it's switched on; numbers show here from then.</p>`+tip+`<button class="btn sec" data-wnotme style="margin:4px 0 12px">🙈 Don't count this device</button>`;
+  const days=[...Array(14)].map((_,i)=>addDays(t,-i)),first=keys[0];
+  const sum=m=>[...Array(m)].reduce((a,_,i)=>a+n(addDays(t,-i)),0),max=Math.max(1,...days.map(n));
+  const wk=sum(7),wkDays=Math.min(7,[...Array(7)].filter((_,i)=>addDays(t,-i)>=first).length)||1;
+  const bars=days.filter(k=>k>=first).map(k=>`<div style="display:flex;align-items:center;gap:10px;margin:3px 0"><span style="width:110px;flex:none;font-size:14px">${esc(dayLabel(k)==="Tomorrow"?k:dayLabel(k))}</span><span style="flex:1;height:14px;background:var(--parch2);border-radius:7px;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(n(k)/max*100)}%;background:var(--wine,#B0432B)"></i></span><b style="width:42px;text-align:right;flex:none">${n(k)}</b></div>`).join("");
+  return head+`<div class="pqrow" style="gap:10px;flex-wrap:wrap;margin:6px 0 10px">`+
+    [["Today",n(t)],["Yesterday",n(addDays(t,-1))],["Average a day (last 7 days)",Math.round(wk/wkDays)],["Last 30 days, added up",sum(30)]].map(([l,v])=>`<div style="flex:1;min-width:120px;border:1px solid var(--parch2);border-radius:12px;padding:8px 12px"><small style="display:block;opacity:.75">${l}</small><b style="font-size:24px">${v}</b></div>`).join("")+
+    `</div>`+bars+tip+`<button class="btn sec" data-wnotme style="margin:4px 0 12px">🙈 Don't count this device</button>`}
 function webPicPick(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");
   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);let q=.82,d=c.toDataURL("image/jpeg",q);
   while(d.length>600000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}webPicNew=d;webPicDel=false;const f2=siteForm();webDoc=f2;renderSiteMgr();toast("Picture added: tap Save changes")};
@@ -5675,6 +5691,8 @@ function webPicPick(f){if(!f)return;const r=new FileReader();r.onload=()=>{const
 function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}catch(_){}webUnsub=null}
   if(db)webUnsub=db.doc("settings/web").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;webDoc=cleanWeb(sn.exists?sn.data():{});renderSiteMgr()},()=>{});
   webDoc=webDoc||cleanWeb({});
+  if(webStatsUnsub){try{webStatsUnsub()}catch(_){}webStatsUnsub=null}
+  if(db)webStatsUnsub=db.doc("webstats/days").onSnapshot(sn=>{if(xKind!=="site"&&webStatsUnsub){try{webStatsUnsub()}catch(_){}webStatsUnsub=null;return}webStats=(sn.exists&&sn.data().d)||{};const v=$("wVisits");if(v&&xKind==="site")v.innerHTML=visitorsHtml()},()=>{});
   openX("site","🌐 Website manager","Everything on trattoria57.co.uk that changes day to day. Saved changes show the next time someone opens the website",e=>{
     const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
@@ -5683,6 +5701,7 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
     if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
     if(e.target.closest("[data-wpicdel]")){webPicNew="";webPicDel=true;const f=siteForm();webDoc=f;renderSiteMgr();return}
     if(e.target.closest("[data-wpopoff]")){const f=siteForm();f.pop.on=false;saveSite(f);return}
+    if(e.target.closest("[data-wnotme]")){try{window.open("https://trattoria57.co.uk/?notme","_blank","noopener")}catch(_){}return}
     if(e.target.closest("[data-wview]")){try{window.open("https://trattoria57.co.uk/?v="+Date.now(),"_blank","noopener")}catch(_){}return}
   });renderSiteMgr()}
 // the form as typed now (unsaved text included)
@@ -5732,6 +5751,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
   const row=(go,ic,t,sub)=>`<button class="gprow gbtn" data-wgo="${go}"><span><b>${ic} ${t}</b><small>${sub}</small></span><span class="chev">›</span></button>`;
   const std=k=>"Standard: "+WEB_STD[k];
   $("xBody").innerHTML=
+    `<div id="wVisits">${visitorsHtml()}</div>`+
     `<p class="trial">Change the words on the website here. Leave a box empty to keep the standard wording (shown in grey). Tap <b>Save changes</b> at the bottom: the website shows it the next time it's opened.</p>`+
     `<div class="gl-title"><span>📢 Notice bar (top of the website)</span><em>${esc(webNoticeState(N))}</em></div>
      <p class="trial">A coloured strip across the top of every visit. For closures, holiday hours, events or news.</p>
@@ -6809,7 +6829,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209121500";const APP_VER=94;   // both stamped by the publish script
+const APP_BUILD="20261209140000";const APP_VER=95;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
