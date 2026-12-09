@@ -12,6 +12,11 @@
 //   POST {a:"card",name,phone,apple?}→ the customer app's loyalty card: one per phone number / Apple ID, never a second one, staff scan it at the till for loyPct % off
 //                               (or the special event % in loyEv while one is on)
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
+//   POST {a:"apple",token,name?} → Sign in with Apple (the app): the customer's account (coll "accounts": name, phone,
+//                               email, delivery address), a sign-in key for this phone, and their loyalty card if they have one
+//   POST {a:"acct",key,p}     → save the signed-in customer's details        POST {a:"logout",key} → forget this phone's key
+//   POST {a:"forget",key?,card?,push?} → "Delete my data" in the app: deletes the account, switches the loyalty card off
+//                               and wipes its name and phone, and removes this phone's notification sign-up
 //   POST {a:"dq",addr}        → delivery quote: is this address in range, how far, what the delivery charge is
 //
 // Delivery (the app; switched on and priced in ⭐ Manager → App manager → Delivery, kept in settings/app "del"):
@@ -740,7 +745,9 @@ async function appleSub(token: string): Promise<string> {
 async function loyaltyCard(b: Doc, ip: string) {
   const cfg = await loadCfg();
   if (!cfg.loy) return fail("Loyalty cards aren't available right now.");
-  const apple = b.apple ? await appleSub(s(b.apple, 4000)) : "";
+  // signed in with Apple: the account's sign-in key stands for the Apple ID
+  const acct = !b.apple && b.key ? await acctByKey(b.key) : null;
+  const apple = acct?.data.apple ? String(acct.data.apple) : b.apple ? await appleSub(s(b.apple, 4000)) : "";
   if (b.apple && !apple) return fail("Apple sign-in didn't work. Please try again, or use your phone number.");
   const name = s(b.name, 40), phone = s(b.phone, 30), digits = phone.replace(/\D/g, ""), ph = digits.length >= 10 ? normPh(phone) : "";
   const find = async (field: string, v: string) => {
@@ -767,6 +774,73 @@ async function loyaltyCard(b: Doc, ip: string) {
     if (await claim("loyalty", code, { code, name, phone, ph, ip, created: Date.now(), uses: 0, ...(apple ? { apple } : {}) })) return json({ ok: true, card: { code, name, pct: cfg.loy } });
   }
   return fail("Something went wrong. Please try again.", 500);
+}
+
+// ---------- customer accounts (Sign in with Apple) and "Delete my data" ----------
+const sha = async (x: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const acctId = async (sub: string) => "a" + (await sha("apple:" + sub)).slice(0, 24);
+function cleanProfile(p: Doc) {
+  p = p && typeof p === "object" ? p : {};
+  const a = p.addr && typeof p.addr === "object" ? cleanAddr(p.addr) : null;
+  return { name: s(p.name, 40), phone: s(p.phone, 30), email: s(p.email, 80), ...(a && (a.l1 || a.pc) ? { addr: { ...a, pc: a.pc || s(p.addr.pc, 10) } } : {}) };
+}
+async function acctByKey(key: unknown) {
+  const k = s(key, 80);
+  if (k.length < 20) return null;
+  const h = await sha(k);
+  const { data } = await sb.from("t57_docs").select("id,data").eq("coll", "accounts").filter("data->keys", "cs", JSON.stringify([h])).limit(1);
+  return data && data[0] ? { id: data[0].id as string, data: data[0].data as Doc, h } : null;
+}
+async function appleIn(b: Doc, ip: string) {
+  const sub = await appleSub(s(b.token, 4000));
+  if (!sub) return fail("Apple sign-in didn't work. Please try again.");
+  const id = await acctId(sub);
+  const had = await getDoc("accounts", id);
+  if (!had) {
+    const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "accounts").filter("data->>ip", "eq", ip).gt("updated_at", new Date(Date.now() - 3600e3).toISOString());
+    if ((count ?? 0) >= 10) return fail("Too many sign-ins from this device. Please try again later.", 429);
+  }
+  const key = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const acct: Doc = had || { apple: sub, created: Date.now(), ip, name: s(b.name, 40), phone: "", email: "" };
+  acct.keys = [...(Array.isArray(acct.keys) ? acct.keys : []), await sha(key)].slice(-5);   // up to 5 phones signed in
+  acct.seen = Date.now();
+  if (!acct.name && s(b.name, 40)) acct.name = s(b.name, 40);
+  await putDoc("accounts", id, acct);
+  const { data: cards } = await sb.from("t57_docs").select("id,data").eq("coll", "loyalty").filter("data->>apple", "eq", sub).limit(1);
+  const cfg = await loadCfg();
+  const c = cards && cards[0] && !cards[0].data?.off && cfg.loy ? { code: cards[0].id, name: cards[0].data.name || acct.name, pct: cfg.loy } : null;
+  return json({ ok: true, key, acct: cleanProfile(acct), card: c });
+}
+async function acctSave(b: Doc) {
+  const a = await acctByKey(b.key);
+  if (!a) return fail("You're signed out. Please sign in again.", 401);
+  await putDoc("accounts", a.id, { ...a.data, ...cleanProfile(b.p), seen: Date.now() });
+  return json({ ok: true });
+}
+async function logout(b: Doc) {
+  const a = await acctByKey(b.key);
+  if (a) await putDoc("accounts", a.id, { ...a.data, keys: (a.data.keys || []).filter((x: string) => x !== a.h) });
+  return json({ ok: true });
+}
+// Delete my data: the account, the loyalty card (kept only as a switched-off code with no name or number, so the barcode
+// can't be reused), and this phone's notification sign-up. Orders and bookings stay in the restaurant's records.
+async function forget(b: Doc) {
+  const a = await acctByKey(b.key);
+  const codes = new Set<string>();
+  const code = s(b.card, 12).toUpperCase();
+  if (/^[A-Z0-9]{8}$/.test(code)) codes.add(code);
+  if (a?.data.apple) {
+    const { data } = await sb.from("t57_docs").select("id").eq("coll", "loyalty").filter("data->>apple", "eq", a.data.apple).limit(5);
+    (data || []).forEach((r: any) => codes.add(r.id));
+  }
+  for (const c of codes) {
+    const d = await getDoc("loyalty", c);
+    if (d) await putDoc("loyalty", c, { code: c, off: true, deleted: Date.now(), uses: d.uses || 0 });
+  }
+  if (a) await sb.from("t57_docs").delete().eq("coll", "accounts").eq("id", a.id);
+  const token = s(b.push, 120);
+  if (TOKEN_RE.test(token)) await sb.from("t57_docs").delete().eq("coll", "push").eq("id", token.replace(/[^A-Za-z0-9_-]/g, "").slice(-60));
+  return json({ ok: true, cards: codes.size, account: !!a });
 }
 
 const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name, ...(o.stage ? { stage: o.stage } : {}),
@@ -929,6 +1003,10 @@ Deno.serve(async (req) => {
     if (b.a === "resend") return await resend(b);
     if (b.a === "card") return await loyaltyCard(b, ip);
     if (b.a === "dq") return await quote(b, ip);
+    if (b.a === "apple") return await appleIn(b, ip);
+    if (b.a === "acct") return await acctSave(b);
+    if (b.a === "logout") return await logout(b);
+    if (b.a === "forget") return await forget(b);
     if (b.a === "push") return await pushReg(b, ip);
     if (b.a === "tkt") return json({ ok: true, ...(await ticketPush(s(b.id, 40))) });
     if (b.a === "out") return json({ ok: true, ...(await blastPush(s(b.id, 40))) });
