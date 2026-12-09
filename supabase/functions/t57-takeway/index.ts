@@ -124,6 +124,7 @@ async function countSince(filter: [string, string] | null, sinceMs: number) {
 }
 
 // ---------- settings (⭐ Manager → 🌐 Website orders in the app) ----------
+const clampMin = (v: unknown, d: number) => { const n = Math.round(+(v as number)); return Number.isFinite(n) && v !== null && v !== "" ? Math.max(600, Math.min(1425, n)) : d; };
 async function loadCfg() {
   const [ta, main] = await Promise.all([getDoc("settings", "takeaway"), getDoc("settings", "main")]);
   const c = ta || {};
@@ -140,7 +141,10 @@ async function loadCfg() {
     on: c.on !== false,                                                     // online ordering switched on
     msg: s(c.msg, 160),                                                    // message shown when switched off
     lead: Math.max(15, Math.min(180, +c.lead || 30)),                      // earliest collection: this many minutes from now
-    first: Math.max(0, Math.min(120, c.first === undefined ? 15 : +c.first || 0)),   // first collection this long after opening
+    // collection times every day (owner, 9 Dec: first collection 4:30pm, last 9pm), in minutes after midnight.
+    // Set on the till: ⭐ Manager → 🌐 Website takeaway orders. Never outside that day's opening hours.
+    at: clampMin(c.at, 990),                                               // first collection (16:30)
+    last: Math.max(clampMin(c.at, 990), clampMin(c.last, 1260)),           // last collection (21:00)
     perSlot: Math.max(1, Math.min(30, +c.perSlot || 4)),                   // orders per 15-minute collection time
     cap: Math.max(20, Math.min(1000, +c.cap || 100)),                      // most a card order can be
     cash: c.cash !== false,                                                // cash on collection allowed (needs the text-code service)
@@ -249,18 +253,18 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
 
 // ---------- today's collection times ----------
 const t12 = (t: string) => { if (t === "12:00") return "12 noon"; let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + pad(m) : "") + ap; };
-const sl0 = (cfg: { first: number }, now = Date.now()) => { const h = HOURS[ukParts(now).dow]; if (!h) return "16:00"; const t = tMin(h[0]) + cfg.first; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
-type SlotCfg = { first: number; lead: number; perSlot: number; from: string };
+const sl0 = (cfg: { at: number }, now = Date.now()) => { const h = HOURS[ukParts(now).dow]; const t = h ? Math.max(tMin(h[0]), cfg.at) : cfg.at; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
+type SlotCfg = { at: number; last: number; lead: number; perSlot: number; from: string };
 // collection and delivery have their own times: delivery has its own lead time and its own number of orders per time
 async function slotsFor(cfg: SlotCfg, now = Date.now(), kind: "collect" | "delivery" = "collect") {
   const q = ukParts(now), h = HOURS[q.dow];
   if (!h) return { slots: [] as { t: string; full: boolean }[], why: "closed" };
-  const open = tMin(h[0]) + cfg.first, close = tMin(h[1]);
+  const open = Math.max(tMin(h[0]), cfg.at), close = Math.min(tMin(h[1]), cfg.last);
   const nowMin = q.h * 60 + q.mi + cfg.lead;
   let t = Math.max(open, Math.ceil(nowMin / STEP) * STEP);
   const times: string[] = [];
   for (; t <= close; t += STEP) times.push(pad(Math.floor(t / 60)) + ":" + pad(t % 60));
-  if (!times.length) return { slots: [], why: q.h * 60 + q.mi > close ? "late" : "closed" };
+  if (!times.length) return { slots: [], why: nowMin > close ? "late" : "closed" };
   if (q.h * 60 + q.mi < tMin(cfg.from)) return { slots: [], why: "early" };
   // how many orders already want each time
   const { data } = await sb.from("t57_docs").select("data").eq("coll", "weborders").filter("data->>date", "eq", ymd(ukParts(now))).filter("data->>status", "eq", "placed");
