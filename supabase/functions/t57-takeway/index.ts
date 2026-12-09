@@ -525,8 +525,26 @@ function appCfg(v: Doc | null) {
   };
 }
 
+// the website's own words, set on the till (⭐ Manager → Website manager, settings/web), checked again here.
+// Blank = the website keeps its standard wording. The notice only shows between its optional dates (UK).
+const WEB_LINK = ["", "book", "menu", "find", "tel"];
+function webCfg(v: Doc | null) {
+  v = v || {};
+  const n = v.notice || {};
+  const today = ymd(ukParts(Date.now())), day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x) ? x : "");
+  const inDates = (!day(n.from) || day(n.from) <= today) && (!day(n.until) || day(n.until) >= today);
+  return {
+    notice: { on: !!n.on && inDates && !!s(n.text, 160), text: s(n.text, 160), link: WEB_LINK.includes(n.link) ? n.link : "" },
+    tagline: s(v.tagline, 40), intro: s(v.intro, 300), offerLine: s(v.offerLine, 60), offerFine: s(v.offerFine, 100),
+    menuNote: s(v.menuNote, 200), hoursNote: s(v.hoursNote, 200), bookNote: s(v.bookNote, 200),
+    aboutTitle: s(v.aboutTitle, 80), about: s(v.about, 900),
+    tiles: [0, 1, 2, 3].map((i) => { const t = (Array.isArray(v.tiles) && v.tiles[i]) || {}; return { t: s(t.t, 30), p: s(t.p, 260) }; }),
+    updatedAt: +v.updatedAt || 0,
+  };
+}
+
 async function menu() {
-  const [cfg, m, appDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app")]);
+  const [cfg, m, appDoc, webDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app"), getDoc("settings", "web")]);
   const dc = delCfg(appDoc);
   const [sl, dsl] = await Promise.all([slotsFor(cfg), dc.on ? slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : null]);
   const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
@@ -554,7 +572,7 @@ async function menu() {
   else if (dsl.why === "late") dwhy = "We've stopped taking delivery orders for today.";
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
-  return json({ ok: true, open: !why, why, del, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, del, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
