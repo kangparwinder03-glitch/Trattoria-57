@@ -5645,14 +5645,14 @@ async function promoUse(base,p,code,line,what,where,apply,claimedMsg){
 const WEB_LINKS=[["","No link"],["book","Book a table"],["menu","The menu"],["find","Find us & hours"],["tel","Call us"]];
 const WEB_STD={tagline:"Authentic Italian Cuisine",intro:"An independent, family-run Italian restaurant in the heart of Barnoldswick, serving delicious pizzas, fresh pasta and traditional Italian favourites. Join us for dinner or book your table online.",
   offerLine:"every collection order",offerFine:"Excludes sides and sauces.",menuNote:"Gluten-free pizza bases are available. Prices include VAT.",
-  aboutTitle:"Italian restaurant & bar in Barnoldswick",about:"Trattoria 57 is a family-run Italian restaurant on Gisburn Road, in the middle of Barnoldswick. We cook pizza, fresh pasta, risotto, steaks and seafood, with a full bar for a drink before or with dinner.",
+  aboutTitle:"Welcome to Trattoria 57",about:"Located in the heart of Barnoldswick, Trattoria 57 is a family-run Italian restaurant bringing together delicious food, warm hospitality and great company. (The full About us text from the website: type here only to replace all of it. Leave a blank line between paragraphs.)",
   tiles:[["Pizza","Twenty pizzas, from Margherita and Diavola to Calzone and Four Cheese, plus garlic pizzas. Gluten-free bases available."],["Pasta & risotto","Carbonara, Bolognese, seafood linguine, lasagne, tortellini and creamy risotto. Any pasta can be a smaller starter."],
     ["Beer, wine & bar","Peroni on draught, Birra Moretti, Italian wine by the glass or carafe, Prosecco, Aperol Spritz and gin."],["Takeaway","Pizza and pasta to collect, with money off every collection order. Call 01282 816554. Halal and gluten-free options available."]]};
 let webDoc=null,webUnsub=null;
 function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)?x:"";
   return {notice:{on:!!n.on,text:str(n.text,160),from:bd(n.from),until:bd(n.until),link:WEB_LINKS.some(x=>x[0]===n.link)?n.link:""},
     tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
-    hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,900),
+    hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,2000),
     tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
     updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
 function openSiteMgr(){if(webUnsub){try{webUnsub()}catch(_){}webUnsub=null}
@@ -5704,8 +5704,8 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     fld("w_menuNote","Note under the menu",w.menuNote,200,true,WEB_STD.menuNote)+
     fld("w_hoursNote","Note above the opening hours (blank = none)",w.hoursNote,200,true,"Christmas Eve: open 12 noon to 8pm.")+
     fld("w_bookNote","Note above the booking form (blank = none)",w.bookNote,200,true,"Saturdays in December are nearly full: book early or call us.")+
-    `<div class="gl-title"><span>📖 About section (bottom of the page)</span></div>`+
-    fld("w_aboutTitle","Heading",w.aboutTitle,80,false,WEB_STD.aboutTitle)+fld("w_about","Text",w.about,900,true,WEB_STD.about)+
+    `<div class="gl-title"><span>📖 About us (bottom of the page)</span></div>`+
+    fld("w_aboutTitle","Heading",w.aboutTitle,80,false,WEB_STD.aboutTitle)+fld("w_about","Text (blank line between paragraphs)",w.about,2000,true,WEB_STD.about)+
     w.tiles.map((t,i)=>`<div style="border-top:1px dashed var(--parch2);padding-top:6px">`+fld("wTt"+i,"Box "+(i+1)+" heading",t.t,30,false,WEB_STD.tiles[i][0])+fld("wTp"+i,"Box "+(i+1)+" text",t.p,260,true,WEB_STD.tiles[i][1])+`</div>`).join("")+
     `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
     row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+
@@ -6759,7 +6759,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209113500";const APP_VER=91;   // both stamped by the publish script
+const APP_BUILD="20261209114500";const APP_VER=92;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
