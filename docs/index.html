@@ -5657,25 +5657,51 @@ function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>ty
     tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
     hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,2000),
     tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
+    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),
     updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
-function openSiteMgr(){if(webUnsub){try{webUnsub()}catch(_){}webUnsub=null}
+// 🎁 Pop-up offer: a box with a picture, title, description and price that shows when someone opens the website.
+// The picture is kept on its own (settings/webpic) so the rest stays small; the website loads it by its version number.
+const WEB_FN="https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway";
+const POP_FREQ=[["visit","Once per visit (until they close the browser)"],["day","Once a day"],["every","Every time the page opens"]];
+function cleanPop(p){p=p&&typeof p==="object"?p:{};const bd=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)?x:"";
+  return {on:!!p.on,title:str(p.title,60),text:str(p.text,300),price:str(p.price,20),btn:str(p.btn,30),link:WEB_LINKS.some(x=>x[0]===p.link)?p.link:"",
+    from:bd(p.from),until:bd(p.until),freq:POP_FREQ.some(x=>x[0]===p.freq)?p.freq:"visit",v:+p.v>0?+p.v:0}}
+function cleanWebLinks(l){l=l&&typeof l==="object"?l:{};const u=x=>{x=str(x,300).trim();return /^https:\/\/[^\s"<>]+$/i.test(x)?x:""};return {ig:u(l.ig),fb:u(l.fb),ta:u(l.ta),maps:u(l.maps)}}
+let webPicNew="",webPicDel=false;
+function webPicPick(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");
+  c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);let q=.82,d=c.toDataURL("image/jpeg",q);
+  while(d.length>600000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}webPicNew=d;webPicDel=false;const f2=siteForm();webDoc=f2;renderSiteMgr();toast("Picture added: tap Save changes")};
+  im.onerror=()=>toast("That file isn't a picture we can use");im.src=r.result};r.readAsDataURL(f)}
+function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}catch(_){}webUnsub=null}
   if(db)webUnsub=db.doc("settings/web").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;webDoc=cleanWeb(sn.exists?sn.data():{});renderSiteMgr()},()=>{});
   webDoc=webDoc||cleanWeb({});
-  openX("site","🌐 Website manager","The words on trattoria57.co.uk. Saved changes show the next time someone opens the website",e=>{
+  openX("site","🌐 Website manager","Everything on trattoria57.co.uk that changes day to day. Saved changes show the next time someone opens the website",e=>{
     const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
     if(e.target.closest("[data-wpush]")){sendSitePush();return}
     if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
+    if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
+    if(e.target.closest("[data-wpicdel]")){webPicNew="";webPicDel=true;const f=siteForm();webDoc=f;renderSiteMgr();return}
+    if(e.target.closest("[data-wpopoff]")){const f=siteForm();f.pop.on=false;saveSite(f);return}
     if(e.target.closest("[data-wview]")){try{window.open("https://trattoria57.co.uk/?v="+Date.now(),"_blank","noopener")}catch(_){}return}
   });renderSiteMgr()}
 // the form as typed now (unsaved text included)
 function siteForm(){const f=cleanWeb(webDoc),v=id=>(($(id)||{}).value||"").trim();if(!$("wNotOn"))return f;
   f.notice={on:$("wNotOn").checked,text:str(v("wNotX"),160),from:v("wNotF"),until:v("wNotU"),link:v("wNotL")};
   ["tagline","intro","offerLine","offerFine","menuNote","hoursNote","bookNote","aboutTitle","about"].forEach(k=>{f[k]=v("w_"+k)});
-  f.tiles=[0,1,2,3].map(i=>({t:v("wTt"+i),p:v("wTp"+i)}));return cleanWeb(f)}
+  f.tiles=[0,1,2,3].map(i=>({t:v("wTt"+i),p:v("wTp"+i)}));
+  if($("wPopOn"))f.pop=cleanPop({on:$("wPopOn").checked,title:v("wPopT"),text:v("wPopX"),price:v("wPopP"),btn:v("wPopB"),link:v("wPopL"),from:v("wPopF"),until:v("wPopU"),freq:v("wPopQ"),v:f.pop.v});
+  if($("wLkIg"))f.links=cleanWebLinks({ig:v("wLkIg"),fb:v("wLkFb"),ta:v("wLkTa"),maps:v("wLkMaps")});
+  return cleanWeb(f)}
 async function saveSite(d){if(readOnly){toast("View only");return}if(!db){toast("Not connected — try again");return}
   if(d.notice.on&&!d.notice.text){toast("Write the notice first, or untick it");return}
   if(d.notice.from&&d.notice.until&&d.notice.until<d.notice.from){toast("The notice's Until date is before its From date");return}
+  if(d.pop.on&&!d.pop.title){toast("Give the pop-up offer a title, or untick it");return}
+  if(d.pop.from&&d.pop.until&&d.pop.until<d.pop.from){toast("The pop-up's Until date is before its From date");return}
+  const bad=Object.entries(d.links).find(([k,u])=>{const t=(($({ig:"wLkIg",fb:"wLkFb",ta:"wLkTa",maps:"wLkMaps"}[k])||{}).value||"").trim();return t&&!u});
+  if(bad){toast("Links must be full web addresses starting https://");return}
+  if(webPicNew){const pv=Date.now();try{await db.doc("settings/webpic").set({pic:webPicNew,v:pv})}catch(e){toast("Couldn't save the picture — try a smaller one");return}d.pop.v=pv;webPicNew=""}
+  else if(webPicDel){d.pop.v=0;webPicDel=false}
   d={...cleanWeb(d),updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
   try{await db.doc("settings/web").set(d);toast("Saved: on the website now")}catch(e){toast("Couldn't save — try again");return}renderSiteMgr()}
 // the notice, sent to the customer app as well (same route as the App manager's "Send a notification")
@@ -5685,6 +5711,22 @@ function sendSitePush(){const b=str((($("wNotX")||{}).value||"").trim(),180);
     try{await (db.base||db).doc("pushout/"+uid()).set({title:"Trattoria 57",body:b,at:Date.now(),by:(typeof myName==="function"?myName():"")||"Manager"});toast("📣 Sent to app users")}catch(e){toast("Couldn't send — try again")}})}
 function webNoticeState(n){if(!n.on)return "Off";const t=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/London"});
   if(n.from&&n.from>t)return "Starts "+dayLabel(n.from);if(n.until&&n.until<t)return "Finished (its Until date has passed)";return "Showing now"+(n.until?" until "+dayLabel(n.until):"")}
+function popState(p){if(!p.on)return "Off";const t=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/London"});
+  if(p.from&&p.from>t)return "Starts "+dayLabel(p.from);if(p.until&&p.until<t)return "Finished (its Until date has passed)";return "Showing now"+(p.until?" until "+dayLabel(p.until):"")}
+function popHtml(P,fld){const pic=webPicNew||(!webPicDel&&P.v?WEB_FN+"?a=pic&v="+P.v:"");
+  return `<div class="gl-title"><span>🎁 Pop-up offer (when someone opens the website)</span><em>${esc(popState(P))}</em></div>
+   <p class="trial">A box over the page with a picture, title, description and price, e.g. a Christmas menu or a deal of the week. Customers close it with ✕.</p>
+   <label class="gprow" style="justify-content:flex-start;gap:14px"><input type="checkbox" id="wPopOn" ${P.on?"checked":""} style="width:22px;height:22px;flex:none"> <span><b>Show the pop-up on the website</b><small>Untick and save to take it off</small></span></label>
+   <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin:8px 0">
+     <div style="width:180px;flex:none">${pic?`<img src="${esc(pic)}" alt="Pop-up picture" style="width:180px;height:135px;object-fit:cover;border-radius:10px;display:block">`:`<div style="width:180px;height:135px;border-radius:10px;border:2px dashed var(--parch2);display:grid;place-items:center;text-align:center;font-size:13px;opacity:.7">No picture<br>(optional)</div>`}
+       <input type="file" id="wPicF" accept="image/*" hidden><div class="pqrow" style="gap:6px;margin-top:6px"><button class="btn sec" data-wpic>📷 ${pic?"Change":"Add a picture"}</button>${pic?`<button class="btn sec" data-wpicdel aria-label="Remove the picture">Remove</button>`:""}</div></div>
+     <div style="flex:1;min-width:220px">`+fld("wPopT","Title",P.title,60,false,"Christmas Menu")+fld("wPopP","Price (optional, as it should show)",P.price,20,false,"£29.95 per person")+`</div></div>`+
+   fld("wPopX","Description",P.text,300,true,"Three courses with a glass of Prosecco, 1 to 24 December. Book now, tables are going fast.")+
+   `<div class="pqrow" style="gap:10px;flex-wrap:wrap">`+fld("wPopB","Button text (optional)",P.btn,30,false,"Book a table")+
+   `<div class="fld" style="flex:1;margin:8px 0"><label for="wPopL">Button goes to</label><select id="wPopL">${WEB_LINKS.map(([k,t])=>`<option value="${k}" ${P.link===k?"selected":""}>${t}</option>`).join("")}</select></div></div>`+
+   `<div class="pqrow" style="gap:10px"><div class="fld" style="flex:1;margin:8px 0"><label for="wPopF">Show from (optional)</label><input id="wPopF" type="date" value="${esc(P.from)}"></div><div class="fld" style="flex:1;margin:8px 0"><label for="wPopU">Until (optional, comes off by itself after)</label><input id="wPopU" type="date" value="${esc(P.until)}"></div></div>`+
+   `<div class="fld" style="margin:8px 0"><label for="wPopQ">How often each customer sees it</label><select id="wPopQ">${POP_FREQ.map(([k,t])=>`<option value="${k}" ${P.freq===k?"selected":""}>${t}</option>`).join("")}</select></div>`+
+   (P.on?`<button class="btn sec" data-wpopoff style="margin:4px 0 12px">Take the pop-up off now</button>`:"")}
 function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.notice;
   const fld=(id,label,val,max,area,ph)=>`<div class="fld" style="margin:8px 0"><label for="${id}">${label}</label>${area?`<textarea id="${id}" maxlength="${max}" rows="3" placeholder="${esc(ph||"")}">${esc(val)}</textarea>`:`<input id="${id}" maxlength="${max}" value="${esc(val)}" placeholder="${esc(ph||"")}">`}</div>`;
   const row=(go,ic,t,sub)=>`<button class="gprow gbtn" data-wgo="${go}"><span><b>${ic} ${t}</b><small>${sub}</small></span><span class="chev">›</span></button>`;
@@ -5698,6 +5740,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="pqrow" style="gap:10px"><div class="fld" style="flex:1;margin:8px 0"><label for="wNotF">Show from (optional)</label><input id="wNotF" type="date" value="${esc(N.from)}"></div><div class="fld" style="flex:1;margin:8px 0"><label for="wNotU">Until (optional, comes off by itself after)</label><input id="wNotU" type="date" value="${esc(N.until)}"></div></div>`+
     `<div class="fld" style="margin:8px 0"><label for="wNotL">Tapping the notice goes to</label><select id="wNotL">${WEB_LINKS.map(([k,t])=>`<option value="${k}" ${N.link===k?"selected":""}>${t}</option>`).join("")}</select></div>`+
     `<div class="pqrow" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap"><button class="btn sec" data-wpush>📣 Also send it to app users</button>${N.on?`<button class="btn sec" data-woff>Take the notice off now</button>`:""}</div>`+
+    popHtml(w.pop,fld)+
     `<div class="gl-title"><span>🏠 Top of the home page</span></div>`+
     fld("w_tagline","Tagline under the logo (at Christmas and Valentine's the seasonal greeting shows instead)",w.tagline,40,false,WEB_STD.tagline)+
     fld("w_intro","Welcome text (computers and tablets)",w.intro,300,true,WEB_STD.intro)+
@@ -5710,11 +5753,15 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="gl-title"><span>📖 About us (bottom of the page)</span></div>`+
     fld("w_aboutTitle","Heading",w.aboutTitle,80,false,WEB_STD.aboutTitle)+fld("w_about","Text (blank line between paragraphs)",w.about,2000,true,WEB_STD.about)+
     w.tiles.map((t,i)=>`<div style="border-top:1px dashed var(--parch2);padding-top:6px">`+fld("wTt"+i,"Box "+(i+1)+" heading",t.t,30,false,WEB_STD.tiles[i][0])+fld("wTp"+i,"Box "+(i+1)+" text",t.p,260,true,WEB_STD.tiles[i][1])+`</div>`).join("")+
+    `<div class="gl-title"><span>🔗 Find us buttons</span></div><p class="trial">Full web addresses (https://…). Blank = the standard link; Facebook shows only when it has a link.</p>`+
+    fld("wLkMaps","Google Maps",w.links.maps,300,false,"https://maps.app.goo.gl/sYsLiAabsE6TCct89")+fld("wLkIg","Instagram",w.links.ig,300,false,"https://www.instagram.com/trattoria_57/")+
+    fld("wLkTa","Tripadvisor",w.links.ta,300,false,"https://www.tripadvisor.co.uk/Restaurant_Review-…")+fld("wLkFb","Facebook (blank = no Facebook button)",w.links.fb,300,false,"https://www.facebook.com/…")+
     `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
     row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+
     row("orders","🛒","Website takeaway orders","Switch online orders on or off")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
-    `<p class="trial">Opening hours, colours, photos and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
-  $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`}
+    `<p class="trial">Opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`;
+  const pf=$("wPicF");if(pf)pf.onchange=()=>{webPicPick(pf.files&&pf.files[0]);pf.value=""}}
 
 // Guests sheet (Staff → Guests): birthdays coming up, search, edit
 let gq="",gEdit=null;
@@ -6762,7 +6809,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209115000";const APP_VER=93;   // both stamped by the publish script
+const APP_BUILD="20261209121500";const APP_VER=94;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
