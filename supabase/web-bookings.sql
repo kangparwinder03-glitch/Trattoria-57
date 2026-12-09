@@ -5,7 +5,7 @@
 -- When a customer books on the website, this looks at the till's floor plan for that day and puts the booking
 -- on the smallest free DINING ROOM table (or joined table) that fits, as "Pending", with "Website" in the notes.
 -- A table can hold several bookings in a day, like on the tablets (v68): it counts as free at the asked time when
--- every other booking on it is at least one sitting away (Settings → sitting length, 2 hours unless changed).
+-- every other booking on it is at least one sitting away (Settings → sitting length, 1h30 unless changed).
 -- On a table that already has a booking, the website one goes in as a later booking ("Next 19:00" on the floor plan)
 -- and moves up by itself when the table frees, exactly as when staff add a later booking.
 -- Today, a table with an open order counts as taken for one sitting from now. Bar tables are kept for walk-ins.
@@ -52,10 +52,10 @@ begin
   if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return false; end if;
   if (select count(*) from t57_docs where coll = 'webbook' and updated_at > now() - interval '1 hour') >= 30 then return false; end if;
 
-  -- one sitting, as set on the tablets (Settings), 2 hours unless changed
-  select case when (data ->> 'turn') in ('60','90','120','150','180') then (data ->> 'turn')::int else 120 end
+  -- one sitting, as set on the tablets (Settings), 1h30 unless changed
+  select case when (data ->> 'turn') in ('60','90','120','150','180') then (data ->> 'turn')::int else 90 end
     into turn from t57_docs where coll = 'settings' and id = 'main';
-  turn := coalesce(turn, 120);
+  turn := coalesce(turn, 90);
 
   -- that day's floor plan, locked so two website bookings can't take the same table at once
   insert into t57_docs (coll, id, data, updated_at) values ('plan23', d::text, '{}'::jsonb, now()) on conflict do nothing;
