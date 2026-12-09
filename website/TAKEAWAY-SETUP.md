@@ -71,3 +71,16 @@ Sent by Resend (free up to 3,000 a month) from bookings@trattoria57.co.uk. Code:
 Switching it on: resend.com → Domains → add `trattoria57.co.uk` (Ireland), copy its DNS records into GoDaddy, Verify.
 Then API Keys → Create (sending access) and add it in Supabase → Edge Functions → Secrets as `RESEND_API_KEY`.
 No key → nothing is sent.
+
+## Delivery (the app)
+
+Switched on, priced and switched off in the till: ⭐ Manager → 📱 App manager → **What the app offers** (Collection orders,
+Delivery orders) and **Delivery charges** (charge by miles, minimum order, free delivery amount, earliest delivery, deliveries
+per 15 minutes). A feature that is off is hidden in the app. Delivery is paid by card only and has no takeaway discount.
+
+Customers type their address; the order service checks the postcode (postcodes.io, free) and works out the distance.
+For exact driving distances add a Google Maps key: Google Cloud → APIs & Services → enable **Routes API** → Credentials →
+Create API key (restrict it to the Routes API), then Supabase → Edge Functions → Secrets: `GOOGLE_MAPS_KEY`.
+Without a key the distance is the straight line between the postcodes × 1.3.
+
+Delivery orders arrive on the till as 🛵 **Delivery #**, already paid, with the address on the ticket and a "Delivery charge" line on the bill.

@@ -1,4 +1,4 @@
-// Trattoria 57 — website takeaway orders (collection only).
+// Trattoria 57 — website and app takeaway orders: collection, and (app) delivery.
 //
 // The website's "Order takeaway" page talks only to this function. It never touches the database itself.
 //   GET  ?a=menu              → the live menu (from the app), today's collection times, what payment is switched on
@@ -12,6 +12,12 @@
 //   POST {a:"card",name,phone,apple?}→ the customer app's loyalty card: one per phone number / Apple ID, never a second one, staff scan it at the till for loyPct % off
 //                               (or the special event % in loyEv while one is on)
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
+//   POST {a:"dq",addr}        → delivery quote: is this address in range, how far, what the delivery charge is
+//
+// Delivery (the app; switched on and priced in ⭐ Manager → App manager → Delivery, kept in settings/app "del"):
+// card only, no takeaway discount, a delivery charge by distance bands, a minimum order and an optional free-delivery
+// amount. The distance is the driving distance from Google Maps (secret GOOGLE_MAPS_KEY, Routes API) or, without a
+// key, the straight-line distance between the postcodes (postcodes.io, free) × 1.3. The ticket says DELIVERY and the address.
 //
 // An order reaches the till ONLY after Stripe confirms payment, or after the customer types the right text code.
 // It arrives exactly like a takeaway taken on a tablet: same "Takeaway #" number, kitchen ticket, collection time,
@@ -25,6 +31,7 @@
 //   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
 //   SITE_URL                optional, defaults to the GitHub Pages website
 //   RESEND_API_KEY          emails for website bookings and takeaway orders (see mail.ts)  (missing → no emails)
+//   GOOGLE_MAPS_KEY         optional: driving distances for delivery (Routes API). Missing → postcode distance × 1.3
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
@@ -34,7 +41,7 @@ import { appRequestMail, bookingMail, enquiryMail, takeawayMail, type MailDeps }
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
 const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
-const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/, RESEND_API_KEY: /^re_[A-Za-z0-9_]{10,}$/ };
+const PREFIX: Record<string, RegExp> = { STRIPE_SECRET_KEY: /^(sk|rk)_(test|live)_/, STRIPE_WEBHOOK_SECRET: /^whsec_/, RESEND_API_KEY: /^re_[A-Za-z0-9_]{10,}$/, GOOGLE_MAPS_KEY: /^AIza[0-9A-Za-z_-]{30,}$/ };
 const env = (k: string): string => {
   const exact = Deno.env.get(k);
   if (exact) return exact.trim();
@@ -233,7 +240,9 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
 // ---------- today's collection times ----------
 const t12 = (t: string) => { if (t === "12:00") return "12 noon"; let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + pad(m) : "") + ap; };
 const sl0 = (cfg: { first: number }, now = Date.now()) => { const h = HOURS[ukParts(now).dow]; if (!h) return "16:00"; const t = tMin(h[0]) + cfg.first; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
-async function slotsFor(cfg: Awaited<ReturnType<typeof loadCfg>>, now = Date.now()) {
+type SlotCfg = { first: number; lead: number; perSlot: number; from: string };
+// collection and delivery have their own times: delivery has its own lead time and its own number of orders per time
+async function slotsFor(cfg: SlotCfg, now = Date.now(), kind: "collect" | "delivery" = "collect") {
   const q = ukParts(now), h = HOURS[q.dow];
   if (!h) return { slots: [] as { t: string; full: boolean }[], why: "closed" };
   const open = tMin(h[0]) + cfg.first, close = tMin(h[1]);
@@ -246,7 +255,7 @@ async function slotsFor(cfg: Awaited<ReturnType<typeof loadCfg>>, now = Date.now
   // how many orders already want each time
   const { data } = await sb.from("t57_docs").select("data").eq("coll", "weborders").filter("data->>date", "eq", ymd(ukParts(now))).filter("data->>status", "eq", "placed");
   const used: Record<string, number> = {};
-  (data || []).forEach((r: any) => { const p = r.data?.pat; if (p) used[p] = (used[p] || 0) + 1; });
+  (data || []).forEach((r: any) => { const p = r.data?.pat; if (p && (r.data?.kind === "delivery") === (kind === "delivery")) used[p] = (used[p] || 0) + 1; });
   return { slots: times.map((x) => ({ t: x, full: (used[x] || 0) >= cfg.perSlot })), why: "" };
 }
 
@@ -273,6 +282,86 @@ function ukMobile(ph: string) {
   return /^07\d{9}$/.test(d) ? "+44" + d.slice(1) : "";
 }
 const normPh = (p: string) => { const d = String(p || "").replace(/\D/g, ""); return d.length >= 7 ? d.slice(-10) : ""; };   // same key as the app's guest profiles
+
+// ---------- delivery (settings/app "del", edited in ⭐ Manager → App manager → Delivery) ----------
+const HOME = "55 Gisburn Road, Barnoldswick BB18 5HB, UK", HOME_PC = "BB18 5HB";
+type Band = { mi: number; fee: number };
+function delCfg(app: Doc | null) {
+  const d = (app && typeof app.del === "object" && app.del) || {};
+  const num = (v: unknown, lo: number, hi: number, def: number) => { const n = +(v as number); return v === "" || v === undefined || v === null || !isFinite(n) ? def : Math.max(lo, Math.min(hi, n)); };
+  let bands: Band[] = (Array.isArray(d.bands) ? d.bands : []).slice(0, 6).map((b: Doc) => ({ mi: Math.round(num(b?.mi, 0, 30, 0) * 10) / 10, fee: r2(num(b?.fee, 0, 50, 0)) })).filter((b: Band) => b.mi > 0);
+  if (!bands.length) bands = [{ mi: 2, fee: 2 }, { mi: 4, fee: 3 }, { mi: 6, fee: 4 }];
+  bands.sort((a, b) => a.mi - b.mi);
+  return {
+    on: d.on === true,                                   // off until switched on in the App manager
+    bands, radius: bands[bands.length - 1].mi,           // furthest we deliver = the last band
+    min: r2(num(d.min, 0, 200, 15)),                     // minimum food order for delivery
+    free: r2(num(d.free, 0, 500, 0)),                    // free delivery when food comes to this much (0 = never)
+    lead: Math.round(num(d.lead, 20, 180, 45)),          // earliest delivery: this many minutes from now
+    perSlot: Math.round(num(d.perSlot, 1, 30, 3)),       // deliveries per 15-minute time
+  };
+}
+type DelCfg = ReturnType<typeof delCfg>;
+const feeFor = (dc: DelCfg, miles: number, sub: number) => {
+  const b = dc.bands.find((x) => miles <= x.mi);
+  if (!b) return null;
+  return dc.free && sub >= dc.free ? 0 : b.fee;
+};
+const ukPc = (v: unknown) => { const c = s(v, 10).toUpperCase().replace(/[^A-Z0-9]/g, ""); return /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(c) ? c.slice(0, -3) + " " + c.slice(-3) : ""; };
+function cleanAddr(a: Doc) {
+  a = a && typeof a === "object" ? a : {};
+  return { l1: s(a.l1, 60), l2: s(a.l2, 60), town: s(a.town, 40), pc: ukPc(a.pc), info: s(a.info, 120) };
+}
+type Addr = ReturnType<typeof cleanAddr>;
+const addrLine = (a: Addr) => [a.l1, a.l2, a.town, a.pc].filter(Boolean).join(", ");
+const geoCache = new Map<string, { at: number; v: { lat: number; lon: number } | null }>();
+async function pcGeo(pc: string) {
+  const hit = geoCache.get(pc);
+  if (hit && Date.now() - hit.at < 864e5) return hit.v;
+  const r = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(pc.replace(/\s/g, "")));
+  if (r.status !== 200 && r.status !== 404) throw new Error("postcodes.io " + r.status);
+  const j = await r.json().catch(() => ({}));
+  const v = j?.result && isFinite(j.result.latitude) ? { lat: +j.result.latitude, lon: +j.result.longitude } : null;
+  geoCache.set(pc, { at: Date.now(), v });
+  return v;
+}
+const crow = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const R = 3958.8, rad = Math.PI / 180, dLa = (b.lat - a.lat) * rad, dLo = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+const distCache = new Map<string, { at: number; mi: number; via: string }>();
+// miles from the restaurant to this address: Google driving distance when there's a key, else postcode distance × 1.3
+async function milesTo(a: Addr): Promise<{ mi: number; via: string } | string> {
+  if (!a.pc) return "Please enter a full UK postcode, like BB18 5HB.";
+  if (a.l1.length < 3) return "Please add your house number and street.";
+  const key = addrLine(a).toLowerCase();
+  const hit = distCache.get(key);
+  if (hit && Date.now() - hit.at < 6 * 3600e3) return hit;
+  const [home, there] = await Promise.all([pcGeo(HOME_PC), pcGeo(a.pc)]);
+  if (!there) return "We couldn't find that postcode. Please check it.";
+  let out: { mi: number; via: string } | null = null;
+  const gk = env("GOOGLE_MAPS_KEY");
+  if (gk) {
+    try {
+      const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": gk, "X-Goog-FieldMask": "routes.distanceMeters,routes.duration" },
+        body: JSON.stringify({ origin: { address: HOME }, destination: { address: addrLine(a) + ", UK" }, travelMode: "DRIVE", regionCode: "GB", units: "IMPERIAL" }),
+      });
+      const j = await r.json().catch(() => ({}));
+      const m = +j?.routes?.[0]?.distanceMeters;
+      if (r.ok && m > 0) out = { mi: Math.round((m / 1609.344) * 10) / 10, via: "google" };
+      else console.error("routes", r.status, JSON.stringify(j).slice(0, 300));
+    } catch (e) { console.error("routes", e); }
+  }
+  // a road distance far off the postcode's distance means Google matched the wrong place: use the postcode then
+  if (out && home) { const c = crow(home, there); if (out.mi < c * 0.8 || out.mi > c * 3 + 3) out = null; }
+  if (!out && home) out = { mi: Math.round(crow(home, there) * 1.3 * 10) / 10, via: "postcode" };
+  if (!out) return "We couldn't work out the distance right now. Please try again, or call us.";
+  distCache.set(key, { at: Date.now(), ...out });
+  return out;
+}
 
 // ---------- outside services ----------
 const form = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
@@ -338,17 +427,20 @@ async function place(id: string, how: Doc) {
   let no = no0;
   for (let i = 0; i < 40; i++) if (await claim("claims", `no-${date}-${no0 + i}`, { kind: "no", n: no0 + i, date, at: now, by: "Website" })) { no = no0 + i; break; }
 
-  const paid = how.pay === "card";
+  const paid = how.pay === "card", dlv = o.kind === "delivery";
   const fire = o.pat ? ukToday(o.pat, now) : 0;
-  const head = paid ? `🌐 WEBSITE · PAID BY CARD` : `🌐 WEBSITE · CASH ON COLLECTION £${o.total.toFixed(2)}`;
+  const head = dlv ? `🛵 DELIVERY · PAID BY CARD · ${o.addrLine || ""}${o.addr?.info ? " (" + o.addr.info + ")" : ""} · ${o.miles} mi`
+    : paid ? `🌐 WEBSITE · PAID BY CARD` : `🌐 WEBSITE · CASH ON COLLECTION £${o.total.toFixed(2)}`;
   const made: string[] = [];
-  const items: TI[] = Array.isArray(o.items) ? o.items : [];
+  const items: TI[] = [...(Array.isArray(o.items) ? o.items : [])];
+  if (dlv && o.fee > 0) items.push({ n: "Delivery charge", q: 1, p: o.fee, note: `${o.miles} miles`, tk: false });
   {
     const st = "kitchen";
-    const wait = !!fire && fire - PICK_LEAD * 60000 > now + 60000;     // later collection: the kitchen gets it 20 minutes before
+    const lead = (dlv ? PICK_LEAD + 15 : PICK_LEAD) * 60000;          // later times: the kitchen gets it 20 minutes before (35 for delivery)
+    const wait = !!fire && fire - lead > now + 60000;
     const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "wk";
     const t: Doc = {
-      id: tid, date, tables: [], station: st, label: "Takeaway #" + pno,
+      id: tid, date, tables: [], station: st, label: (dlv ? "Delivery #" : "Takeaway #") + pno,
       items: items.map((l) => {
         const x: Doc = { n: l.n, q: l.q, p: l.p || 0, note: l.note, c: "" };
         if (l.kn && l.kn !== l.n) x.en = l.kn;
@@ -357,11 +449,12 @@ async function place(id: string, how: Doc) {
         return x;
       }),
       note: [head, o.note].filter(Boolean).join(" · ").slice(0, 200),
+      ...(dlv ? { dlv: (o.addrLine || "").slice(0, 160), dmi: o.miles, dfee: o.fee } : {}),
       status: "new", createdAt: now, updatedAt: now, closed: false, no, covers: 0, by: "", byName: "Website",
       pickup: true, walk: false, pno, pname: o.name, pphone: o.phone, pat: o.pat || "", web: true, webId: id,
     };
-    if (o.tko) t.tko = o.tko;
-    if (wait) { t.wait = true; t.fireAt = fire - PICK_LEAD * 60000; }
+    if (o.tko && !dlv) t.tko = o.tko;
+    if (wait) { t.wait = true; t.fireAt = fire - lead; }
     if (paid) { t.closed = true; t.paid = "card"; t.paidAt = now; }
     await putDoc("tickets", tid, t);
     made.push(tid);
@@ -381,11 +474,12 @@ async function saveGuest(o: Doc) {
   const items: Record<string, number> = { ...(cur.items || {}) };
   (o.items || []).forEach((l: TI) => { if (!l.of || !l.p) items[l.n] = (items[l.n] || 0) + l.q; });   // dishes, not the extras
   const top = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 30);
-  const ord = { d: o.date, at: Date.now(), pno: o.pno, t: o.total, pay: o.pay, pat: o.pat || "", list: (o.labels || []).join(", ").slice(0, 200) };
+  const ord = { d: o.date, at: Date.now(), pno: o.pno, t: o.total, pay: o.pay, pat: o.pat || "", list: (o.labels || []).join(", ").slice(0, 200), ...(o.kind === "delivery" ? { dlv: o.addrLine || "" } : {}) };
   await putDoc("guests", k, {
     ...cur, name: cur.name || o.name, phone: cur.phone || o.phone, items: Object.fromEntries(top),
     ta: (cur.ta || 0) + 1, taSpend: r2((cur.taSpend || 0) + o.total), lastTa: o.date, last: o.date > (cur.last || "") ? o.date : cur.last,
     taOrders: [ord, ...(Array.isArray(cur.taOrders) ? cur.taOrders : [])].slice(0, 40), web: true, updated: Date.now(),
+    ...(o.kind === "delivery" ? { addr: o.addr } : {}),
   });
 }
 
@@ -422,6 +516,8 @@ function appCfg(v: Doc | null) {
     offerTitle: s(v.offerTitle, 60), offerText: s(v.offerText, 200),
     festive: festive === "valentine" ? (theme ? "on" : "off") : festive,   // older apps know only auto / on / off
     theme,                                                                  // "christmas", "valentine" or "": what to show today
+    // features switched on or off in the App manager: off = the app hides it completely
+    feat: { collect: !(v.feat && v.feat.collect === false), delivery: delCfg(v).on },
     order, hide: (Array.isArray(v.hide) ? v.hide : []).filter((k: unknown) => APP_SEC.includes(k as string)),
     story: s(v.story, 1200),
     reviews: (Array.isArray(v.reviews) ? v.reviews : []).slice(0, 8).map((r: Doc) => ({ t: s(r?.t, 300), who: s(r?.who, 40) })).filter((r: Doc) => r.t),
@@ -431,7 +527,8 @@ function appCfg(v: Doc | null) {
 
 async function menu() {
   const [cfg, m, appDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app")]);
-  const sl = await slotsFor(cfg);
+  const dc = delCfg(appDoc);
+  const [sl, dsl] = await Promise.all([slotsFor(cfg), dc.on ? slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : null]);
   const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
   const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
   const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
@@ -447,7 +544,34 @@ async function menu() {
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
-  return json({ ok: true, open: !why, why, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  // delivery: its own switch in the App manager (not the website's online-orders switch), card only, its own times
+  let dwhy = "";
+  if (!dc.on) dwhy = "We're not delivering through the app right now.";
+  else if (!m.items.length) dwhy = "Delivery opens soon. Please call us to order.";
+  else if (!card) dwhy = "Delivery isn't available right now. Please call us to order.";
+  else if (!dsl || dsl.why === "closed") dwhy = "We're closed today. You can see the menu and order on a day we're open.";
+  else if (dsl.why === "early") dwhy = `Delivery orders open at ${t12(cfg.from)} today. You can look at the menu now.`;
+  else if (dsl.why === "late") dwhy = "We've stopped taking delivery orders for today.";
+  else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
+  const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
+  return json({ ok: true, open: !why, why, del, cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+}
+
+// delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
+const quoteHits = new Map<string, number[]>();
+async function quote(b: Doc, ip: string) {
+  const hits = (quoteHits.get(ip) || []).filter((t) => Date.now() - t < 3600e3);
+  if (hits.length >= 40) return fail("Too many address checks. Please try again later, or call us.", 429);
+  hits.push(Date.now()); quoteHits.set(ip, hits);
+  const dc = delCfg(await getDoc("settings", "app"));
+  if (!dc.on) return fail("We're not delivering through the app yet.");
+  const a = cleanAddr(b.addr);
+  const d = await milesTo(a);
+  if (typeof d === "string") return fail(d);
+  const sub = Math.max(0, +b.sub || 0);
+  const fee = feeFor(dc, d.mi, sub);
+  if (fee === null) return json({ ok: true, inRange: false, mi: d.mi, radius: dc.radius, msg: `Sorry, that's about ${d.mi} miles away. We deliver up to ${dc.radius} miles. You can still order for collection.` });
+  return json({ ok: true, inRange: true, mi: d.mi, fee, pc: a.pc, min: dc.min, free: dc.free });
 }
 
 async function order(b: Doc, ip: string) {
@@ -456,22 +580,29 @@ async function order(b: Doc, ip: string) {
   if (!(+b.ms > 4000)) return fail("Please check your order and try again.");
   if (!(await botOk(s(b.bot, 2048), ip))) return fail("Please tick the box to show you're not a robot.");
   const cfg = await loadCfg();
-  if (!cfg.on) return fail(cfg.msg || "We're not taking online orders right now. Please call us.");
+  if (!cfg.on && b.kind !== "delivery") return fail(cfg.msg || "We're not taking online orders right now. Please call us.");
   // flood limits: per device, per phone number, and in total
   if ((await countSince(["ip", ip], Date.now() - 3600e3)) >= 10) return fail("Too many orders from this device. Please call us.", 429);
   if ((await countSince(null, Date.now() - 3600e3)) >= 120) return fail("We're very busy right now. Please call us to order.", 429);
 
-  const name = s(b.name, 40), phone = s(b.phone, 30), note = s(b.note, 160), pay = b.pay === "cash" ? "cash" : "card", email = s(b.email, 80);
+  const dlv = b.kind === "delivery";
+  const name = s(b.name, 40), phone = s(b.phone, 30), note = s(b.note, 160), pay = b.pay === "cash" && !dlv ? "cash" : "card", email = s(b.email, 80);
   const digits = phone.replace(/\D/g, "");
   if (name.length < 2) return fail("Please add your name.");
   if (digits.length < 10) return fail("Please add a phone number we can call.");
   if ((await countSince(["digits", digits], Date.now() - 864e5)) >= 8) return fail("Too many orders for this phone number today. Please call us.", 429);
 
-  const sl = await slotsFor(cfg);
+  const appDoc = dlv || b.app ? await getDoc("settings", "app") : null, dc = delCfg(appDoc);
+  if (dlv && !dc.on) return fail("We're not delivering through the app right now.");
+  if (!dlv && b.app && appDoc?.feat?.collect === false) return fail("Collection orders aren't available in the app right now. Please call us to order.");
+  const addr = cleanAddr(b.addr);
+  const dist = dlv ? await milesTo(addr) : null;
+  if (typeof dist === "string") return fail(dist);
+  const sl = dlv ? await slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : await slotsFor(cfg);
   const pat = s(b.pat, 5);
   const slot = sl.slots.find((x) => x.t === pat);
   if (sl.why === "early") return fail(`Online orders open at ${t12(cfg.from)}. Please come back then.`);
-  if (!slot) return fail("Please pick a collection time.");
+  if (!slot) return fail(dlv ? "Please pick a delivery time." : "Please pick a collection time.");
   if (slot.full) return fail(`${pat} is now full. Please pick another time.`);
 
   const m = await loadMenu();
@@ -482,8 +613,15 @@ async function order(b: Doc, ip: string) {
     const dow = ukParts(Date.now()).dow, patMin = tMin(pat);
     for (const raw of b.lines) { const e = expand(raw, m, dow, patMin); items.push(...e.items); labels.push(`${e.items[0].q}× ${e.label}`); }
   } catch (e) { if (e instanceof Bad) return fail(e.message); throw e; }
-  const sum = price(items, cfg.tko);
+  // delivery: no takeaway discount, plus the delivery charge for the distance
+  const sum: { sub: number; disc: number; total: number; fee?: number } = price(items, dlv ? 0 : cfg.tko);
   if (sum.total < 1) return fail("Please add something to your basket.");
+  if (dlv && dist) {
+    if (sum.sub < dc.min) return fail(`The minimum order for delivery is £${dc.min.toFixed(2)}. Please add a little more, or collect instead.`);
+    const fee = feeFor(dc, dist.mi, sum.sub);
+    if (fee === null) return fail(`Sorry, that address is about ${dist.mi} miles away. We deliver up to ${dc.radius} miles. You can still order for collection.`);
+    sum.fee = fee; sum.total = r2(sum.total + fee);
+  }
 
   if (pay === "card") {
     if (!cfg.card || !env("STRIPE_SECRET_KEY")) return fail("Card payment isn't available right now.");
@@ -495,17 +633,24 @@ async function order(b: Doc, ip: string) {
   if (pay === "cash") { mobile = ukMobile(phone); if (!mobile) return fail("For cash on collection we text you a code, so please use a UK mobile number (07…)."); }
 
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
-  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, email, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
+  const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, email, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: dlv ? 0 : cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
+  if (dlv && dist) Object.assign(o, { kind: "delivery", addr, addrLine: addrLine(addr), miles: dist.mi, via: dist.via, fee: sum.fee || 0 });
   if (pay === "card") {
     const list = labels.join(", ");
+    const feeLine: Record<string, string | number> = dlv && sum.fee ? {
+      "line_items[1][quantity]": 1, "line_items[1][price_data][currency]": "gbp", "line_items[1][price_data][unit_amount]": Math.round(sum.fee * 100),
+      "line_items[1][price_data][product_data][name]": `Delivery (${dist!.mi} miles)`,
+    } : {};
+    const food = r2(sum.total - (sum.fee || 0));
     const ses = await stripe("checkout/sessions", {
       mode: "payment", locale: "en-GB", client_reference_id: id, "metadata[order]": id,
       success_url: SITE + "takeaway.html?order=" + id, cancel_url: SITE + "takeaway.html?cancelled=" + id,
       expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
-      "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": "gbp", "line_items[0][price_data][unit_amount]": Math.round(sum.total * 100),
-      "line_items[0][price_data][product_data][name]": `Takeaway for collection at ${pat}`,
+      "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": "gbp", "line_items[0][price_data][unit_amount]": Math.round(food * 100),
+      "line_items[0][price_data][product_data][name]": dlv ? `Food for delivery at ${pat} to ${addr.pc}` : `Takeaway for collection at ${pat}`,
       "line_items[0][price_data][product_data][description]": (list + (sum.disc ? ` (includes ${cfg.tko}% takeaway discount)` : "")).slice(0, 480),
-      "payment_intent_data[description]": `Trattoria 57 takeaway · ${name} · collect ${pat}`, "payment_intent_data[metadata][order]": id,
+      ...feeLine,
+      "payment_intent_data[description]": dlv ? `Trattoria 57 delivery · ${name} · ${pat} · ${addr.pc}` : `Trattoria 57 takeaway · ${name} · collect ${pat}`, "payment_intent_data[metadata][order]": id,
     });
     o.session = ses.id;
     await putDoc("weborders", id, o);
@@ -604,7 +749,8 @@ async function loyaltyCard(b: Doc, ip: string) {
   return fail("Something went wrong. Please try again.", 500);
 }
 
-const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name, ...(o.stage ? { stage: o.stage } : {}) };
+const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name, ...(o.stage ? { stage: o.stage } : {}),
+  ...(o.kind === "delivery" ? { kind: "delivery", addr: o.addrLine || "", fee: o.fee || 0 } : {}) };
 
 // where a placed order is in the kitchen, read from its tickets on the till:
 // scheduled (waits for its time) → sent (kitchen has it) → cooking → ready (staff tapped Ready) → collected
@@ -684,7 +830,9 @@ async function ticketPush(id: string) {
   const stage = await stageOf(o);
   if (stage !== o.stage) await putDoc("weborders", t.webId, { ...o, stage });
   if (stage === "ready" && (await claim("mailed", `push-ready-${t.webId}`, { kind: "push-ready", at: Date.now() }))) {
-    const n = await pushTo({ order: t.webId, ph: normPh(o.phone) }, `Your order #${o.pno} is ready`, o.pay === "card" ? "It's paid. Give your number when you collect." : `Please bring £${(+o.total || 0).toFixed(2)} in cash. Give your number when you collect.`, { url: `/order/${t.webId}` });
+    const n = o.kind === "delivery"
+      ? await pushTo({ order: t.webId, ph: normPh(o.phone) }, `Your order #${o.pno} is on its way`, "It's left the kitchen and will be with you soon.", { url: `/order/${t.webId}` })
+      : await pushTo({ order: t.webId, ph: normPh(o.phone) }, `Your order #${o.pno} is ready`, o.pay === "card" ? "It's paid. Give your number when you collect." : `Please bring £${(+o.total || 0).toFixed(2)} in cash. Give your number when you collect.`, { url: `/order/${t.webId}` });
     return { sent: n };
   }
   return { sent: 0 };
@@ -760,6 +908,7 @@ Deno.serve(async (req) => {
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);
     if (b.a === "card") return await loyaltyCard(b, ip);
+    if (b.a === "dq") return await quote(b, ip);
     if (b.a === "push") return await pushReg(b, ip);
     if (b.a === "tkt") return json({ ok: true, ...(await ticketPush(s(b.id, 40))) });
     if (b.a === "out") return json({ ok: true, ...(await blastPush(s(b.id, 40))) });

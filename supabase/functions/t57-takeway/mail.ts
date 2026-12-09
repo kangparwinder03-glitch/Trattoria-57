@@ -282,6 +282,14 @@ export async function takeawayMail(deps: MailDeps, o: Doc, email: string) {
   const owner = okEmail(main?.ownerEmail) ? String(main!.ownerEmail).trim() : "";
   const first = String(o.name || "").trim().split(/\s+/)[0] || "there";
   const items = (Array.isArray(o.labels) ? o.labels : []).map((l: string) => `<li style="margin:0 0 4px">${esc(l)}</li>`).join("");
+  if (o.kind === "delivery") return await send(deps, {
+    to: email, reply: owner, subject: `Your Trattoria 57 delivery: #${o.pno}, around ${t12(o.pat)}`,
+    html: page(`Grazie, ${first}! Your order is with the kitchen`, [
+      box([["Order", "Delivery #" + o.pno], ["Delivery around", `${t12(o.pat)} today`], ["To", String(o.addrLine || "")], ["Total", `£${(+o.total || 0).toFixed(2)} (paid by card${o.fee ? `, includes £${(+o.fee).toFixed(2)} delivery` : ""})`]]),
+      items ? `<ul style="font-size:15px;line-height:1.4;padding-left:20px;margin:0 0 12px">${items}</ul>` : "",
+      p(`Anything wrong? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>.`),
+    ]),
+  });
   return await send(deps, {
     to: email, reply: owner, subject: `Your Trattoria 57 takeaway: #${o.pno}, collect at ${t12(o.pat)}`,
     html: page(`Grazie, ${first}! Your order is with the kitchen`, [
