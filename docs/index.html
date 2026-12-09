@@ -5454,6 +5454,83 @@ function renderAppMgr(){if(xKind!=="app")return;const a=cleanApp(appDoc);
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn pri" data-asave>Save changes</button>`;
   const fi=$("aReqF");if(fi)fi.onchange=()=>appReqPick(fi.files&&fi.files[0]);if(appReqPhoto&&$("aReqP")){$("aReqP").src=appReqPhoto;$("aReqP").hidden=false}}
 
+// ---------- 🌐 Website manager (⭐ Manager → Website manager) ----------
+// The words on trattoria57.co.uk, changed here without code: a notice bar at the top (closures, events, news), the
+// hero tagline and intro, the takeaway card's small print, notes on the menu, hours and booking form, and the About
+// section. Kept in settings/web; the order service sends it to the website with the menu, so it shows the next time
+// someone opens the page. Blank = the website's standard wording. Menu, prices, specials and Deals & offers stay in
+// their own editors (they already reach the website), and the seasonal look is in the App manager.
+const WEB_LINKS=[["","No link"],["book","Book a table"],["menu","The menu"],["find","Find us & hours"],["tel","Call us"]];
+const WEB_STD={tagline:"Authentic Italian Cuisine",intro:"Family-run, with pizza, fresh pasta and Italian classics in the heart of Barnoldswick. Come in for dinner, or book your table online in a minute.",
+  offerLine:"every collection order",offerFine:"Excludes sides and sauces.",menuNote:"Gluten-free pizza bases are available. Prices include VAT.",
+  aboutTitle:"Italian restaurant & bar in Barnoldswick",about:"Trattoria 57 is a family-run Italian restaurant on Gisburn Road, in the middle of Barnoldswick. We cook pizza, fresh pasta, risotto, steaks and seafood, with a full bar for a drink before or with dinner.",
+  tiles:[["Pizza","Twenty pizzas, from Margherita and Diavola to Calzone and Four Cheese, plus garlic pizzas. Gluten-free bases available."],["Pasta & risotto","Carbonara, Bolognese, seafood linguine, lasagne, tortellini and creamy risotto. Any pasta can be a smaller starter."],
+    ["Beer, wine & bar","Peroni on draught, Birra Moretti, Italian wine by the glass or carafe, Prosecco, Aperol Spritz and gin."],["Takeaway","Pizza and pasta to collect, with money off every collection order. Call 01282 816554. Halal and gluten-free options available."]]};
+let webDoc=null,webUnsub=null;
+function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)?x:"";
+  return {notice:{on:!!n.on,text:str(n.text,160),from:bd(n.from),until:bd(n.until),link:WEB_LINKS.some(x=>x[0]===n.link)?n.link:""},
+    tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
+    hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,900),
+    tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
+    updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
+function openSiteMgr(){if(webUnsub){try{webUnsub()}catch(_){}webUnsub=null}
+  if(db)webUnsub=db.doc("settings/web").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;webDoc=cleanWeb(sn.exists?sn.data():{});renderSiteMgr()},()=>{});
+  webDoc=webDoc||cleanWeb({});
+  openX("site","🌐 Website manager","The words on trattoria57.co.uk. Saved changes show the next time someone opens the website",e=>{
+    const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
+    if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
+    if(e.target.closest("[data-wpush]")){sendSitePush();return}
+    if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
+    if(e.target.closest("[data-wview]")){try{window.open("https://trattoria57.co.uk/?v="+Date.now(),"_blank","noopener")}catch(_){}return}
+  });renderSiteMgr()}
+// the form as typed now (unsaved text included)
+function siteForm(){const f=cleanWeb(webDoc),v=id=>(($(id)||{}).value||"").trim();if(!$("wNotOn"))return f;
+  f.notice={on:$("wNotOn").checked,text:str(v("wNotX"),160),from:v("wNotF"),until:v("wNotU"),link:v("wNotL")};
+  ["tagline","intro","offerLine","offerFine","menuNote","hoursNote","bookNote","aboutTitle","about"].forEach(k=>{f[k]=v("w_"+k)});
+  f.tiles=[0,1,2,3].map(i=>({t:v("wTt"+i),p:v("wTp"+i)}));return cleanWeb(f)}
+async function saveSite(d){if(readOnly){toast("View only");return}if(!db){toast("Not connected — try again");return}
+  if(d.notice.on&&!d.notice.text){toast("Write the notice first, or untick it");return}
+  if(d.notice.from&&d.notice.until&&d.notice.until<d.notice.from){toast("The notice's Until date is before its From date");return}
+  d={...cleanWeb(d),updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
+  try{await db.doc("settings/web").set(d);toast("Saved: on the website now")}catch(e){toast("Couldn't save — try again");return}renderSiteMgr()}
+// the notice, sent to the customer app as well (same route as the App manager's "Send a notification")
+function sendSitePush(){const b=str((($("wNotX")||{}).value||"").trim(),180);
+  if(!b){toast("Write the notice first");return}if(TRAIN){toast("Training: nothing was sent");return}if(!db){toast("Not connected — try again");return}
+  ask("Send this notice to everyone with the app?",b+"\n\nIt goes to every phone that allows notifications from Trattoria 57. This can't be undone.",async()=>{
+    try{await (db.base||db).doc("pushout/"+uid()).set({title:"Trattoria 57",body:b,at:Date.now(),by:(typeof myName==="function"?myName():"")||"Manager"});toast("📣 Sent to app users")}catch(e){toast("Couldn't send — try again")}})}
+function webNoticeState(n){if(!n.on)return "Off";const t=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/London"});
+  if(n.from&&n.from>t)return "Starts "+dayLabel(n.from);if(n.until&&n.until<t)return "Finished (its Until date has passed)";return "Showing now"+(n.until?" until "+dayLabel(n.until):"")}
+function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.notice;
+  const fld=(id,label,val,max,area,ph)=>`<div class="fld" style="margin:8px 0"><label for="${id}">${label}</label>${area?`<textarea id="${id}" maxlength="${max}" rows="3" placeholder="${esc(ph||"")}">${esc(val)}</textarea>`:`<input id="${id}" maxlength="${max}" value="${esc(val)}" placeholder="${esc(ph||"")}">`}</div>`;
+  const row=(go,ic,t,sub)=>`<button class="gprow gbtn" data-wgo="${go}"><span><b>${ic} ${t}</b><small>${sub}</small></span><span class="chev">›</span></button>`;
+  const std=k=>"Standard: "+WEB_STD[k];
+  $("xBody").innerHTML=
+    `<p class="trial">Change the words on the website here. Leave a box empty to keep the standard wording (shown in grey). Tap <b>Save changes</b> at the bottom: the website shows it the next time it's opened.</p>`+
+    `<div class="gl-title"><span>📢 Notice bar (top of the website)</span><em>${esc(webNoticeState(N))}</em></div>
+     <p class="trial">A coloured strip across the top of every visit. For closures, holiday hours, events or news.</p>
+     <label class="gprow" style="justify-content:flex-start;gap:14px"><input type="checkbox" id="wNotOn" ${N.on?"checked":""} style="width:22px;height:22px;flex:none"> <span><b>Show the notice on the website</b><small>Untick and save to take it off</small></span></label>`+
+    fld("wNotX","Notice",N.text,160,true,"Closed Christmas Day and Boxing Day. Open again Saturday 27th from 4pm.")+
+    `<div class="pqrow" style="gap:10px"><div class="fld" style="flex:1;margin:8px 0"><label for="wNotF">Show from (optional)</label><input id="wNotF" type="date" value="${esc(N.from)}"></div><div class="fld" style="flex:1;margin:8px 0"><label for="wNotU">Until (optional, comes off by itself after)</label><input id="wNotU" type="date" value="${esc(N.until)}"></div></div>`+
+    `<div class="fld" style="margin:8px 0"><label for="wNotL">Tapping the notice goes to</label><select id="wNotL">${WEB_LINKS.map(([k,t])=>`<option value="${k}" ${N.link===k?"selected":""}>${t}</option>`).join("")}</select></div>`+
+    `<div class="pqrow" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap"><button class="btn sec" data-wpush>📣 Also send it to app users</button>${N.on?`<button class="btn sec" data-woff>Take the notice off now</button>`:""}</div>`+
+    `<div class="gl-title"><span>🏠 Top of the home page</span></div>`+
+    fld("w_tagline","Tagline under the logo (at Christmas and Valentine's the seasonal greeting shows instead)",w.tagline,40,false,WEB_STD.tagline)+
+    fld("w_intro","Welcome text (computers and tablets)",w.intro,300,true,WEB_STD.intro)+
+    `<div class="gl-title"><span>🍕 Takeaway offer card</span></div><p class="trial">The % comes from Settings (now ${settings.tkPct}% off).</p>`+
+    fld("w_offerLine","Line under the %",w.offerLine,60,false,WEB_STD.offerLine)+fld("w_offerFine","Small print",w.offerFine,100,false,WEB_STD.offerFine)+
+    `<div class="gl-title"><span>📝 Notes on the page</span></div>`+
+    fld("w_menuNote","Note under the menu",w.menuNote,200,true,WEB_STD.menuNote)+
+    fld("w_hoursNote","Note above the opening hours (blank = none)",w.hoursNote,200,true,"Christmas Eve: open 12 noon to 8pm.")+
+    fld("w_bookNote","Note above the booking form (blank = none)",w.bookNote,200,true,"Saturdays in December are nearly full: book early or call us.")+
+    `<div class="gl-title"><span>📖 About section (bottom of the page)</span></div>`+
+    fld("w_aboutTitle","Heading",w.aboutTitle,80,false,WEB_STD.aboutTitle)+fld("w_about","Text",w.about,900,true,WEB_STD.about)+
+    w.tiles.map((t,i)=>`<div style="border-top:1px dashed var(--parch2);padding-top:6px">`+fld("wTt"+i,"Box "+(i+1)+" heading",t.t,30,false,WEB_STD.tiles[i][0])+fld("wTp"+i,"Box "+(i+1)+" text",t.p,260,true,WEB_STD.tiles[i][1])+`</div>`).join("")+
+    `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
+    row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+
+    row("orders","🛒","Website takeaway orders","Switch online orders on or off")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
+    `<p class="trial">Opening hours, colours, photos and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`}
+
 // Guests sheet (Staff → Guests): birthdays coming up, search, edit
 let gq="",gEdit=null;
 function openGuests(){gq="";gEdit=null;openX("guests","Guests","Profiles build up automatically from bookings, paid bills and website takeaways",e=>{
@@ -6074,7 +6151,7 @@ const HUB=[
   ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
   ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
-  ["📱 Customer app",[["app","📱","App manager"]]],
+  ["🌐 Website & app",[["site","🌐","Website manager"],["app","📱","App manager"]]],
 ];
 function openHub(){
   const m=MODES[devMode]||MODES.manager;
@@ -6099,7 +6176,7 @@ function hubClick(e){
     reset:()=>$("resetBtn").click(),
     train:()=>ask(TRAIN?"Back to live on this device?":"Switch this device to training?",TRAIN?"Real orders and bookings will show again.":"Practice freely: nothing you do will touch real orders, bookings or reports. Printouts are marked TRAINING. Other devices stay live.",()=>setTraining(!TRAIN)),
     trprn:()=>setTrainPrint(!TRAIN_PRINT),
-    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq,app:openAppMgr})[k]();
+    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq,app:openAppMgr,site:openSiteMgr})[k]();
 }
 // ---- Kitchen Alexa (Voice Monkey): the tablet/phone that sends the order makes the kitchen Echo say "New order, Table 4" ----
 let alexaCfg=null;
@@ -6500,7 +6577,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209004500";const APP_VER=88;   // both stamped by the publish script
+const APP_BUILD="20261209100000";const APP_VER=89;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
