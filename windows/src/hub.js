@@ -147,10 +147,10 @@ class Online {
     const j = JSON.parse(r.text); this.token = j.access_token; this.tokenExp = Date.now() + (j.expires_in || 3600) * 1000;
     return this.token;
   }
-  async call(p, method = "GET", body = null, prefer = "") {
+  async call(p, method = "GET", body = null, prefer = "", timeout = 30000) {
     const headers = { apikey: KEY, Authorization: "Bearer " + await this.bearer(), "Content-Type": "application/json", Accept: "application/json" };
     if (prefer) headers.Prefer = prefer;
-    const r = await request(BASE + p, { method, headers, body: body ? JSON.stringify(body) : null, timeout: 30000 });
+    const r = await request(BASE + p, { method, headers, body: body ? JSON.stringify(body) : null, timeout });
     if (r.headers && r.headers.date) { const s = Date.parse(r.headers.date); if (s) this.skew = Date.now() - s; }
     if (r.status === 401) this.token = null;
     if (r.status < 200 || r.status > 299) throw new Error(`HTTP ${r.status} ${r.text.slice(0, 120)}`);
@@ -244,7 +244,10 @@ class Online {
         if (t === "") dels.push([k, t, c, id]);
         else { const r = this.store.colls.get(c)?.get(id); if (r) ups.push({ coll: c, id, data: r.data, updated_at: r.t }); else dels.push([k, t, c, id]); }
       }
-      if (ups.length) await this.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", ups, "resolution=merge-duplicates,return=minimal");
+      // numbers handed out here while offline (claims): never overwrite one the website/app took online meanwhile
+      const cl = ups.filter(r => r.coll === "claims"), rest = ups.filter(r => r.coll !== "claims");
+      if (rest.length) await this.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", rest, "resolution=merge-duplicates,return=minimal");
+      if (cl.length) await this.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", cl, "resolution=ignore-duplicates,return=minimal");
       for (const [, , c, id] of dels) await this.call(`/rest/v1/t57_docs?coll=eq.${encodeURIComponent(c)}&id=eq.${encodeURIComponent(id)}`, "DELETE", null, "return=minimal");
       this.store.cleaned(batch);
       this.lastPush = Date.now();
@@ -335,12 +338,32 @@ class Hub {
       case "set": return { t: S.put(q.coll, q.id, q.data || {}) };
       case "merge": return { t: S.merge(q.coll, q.id, q.patch || {}) };
       case "del": S.remove(q.coll, q.id); return {};
-      case "claim": return { ok: S.claim(q.coll, q.id, q.data) };
+      case "claim": return this.claim(q.coll, q.id, q.data);
       case "since": return S.since(q.coll, q.since);
       case "newest": return { t: S.newest() };
       case "pullnow": return this.online.cycle().then(() => ({ ok: this.online.ok }));
       default: throw new Error("unknown op " + q.op);
     }
+  }
+  /** a number handed out once (takeaway #, order #): the website and the app hand out numbers online, so the online
+   *  database decides first. Only when it can't be reached (no internet) does this computer decide on its own, as before. */
+  async claim(c, i, data) {
+    const S = this.store;
+    if (S.coll(c).has(i)) return { ok: false };
+    if (this.online.creds && this.online.ok) {
+      try {
+        await this.online.call("/rest/v1/t57_docs", "POST", [{ coll: c, id: i, data: data || {}, updated_at: new Date().toISOString() }], "return=minimal", 3000);
+        if (S.coll(c).has(i)) return { ok: false };          // another tablet got it here in the meantime
+        S.put(c, i, data || {}, { local: false });             // already online: nothing to send up
+        return { ok: true };
+      } catch (e) {
+        if (/HTTP 409|23505/.test(e.message)) {               // taken online (a website or app order)
+          if (!S.coll(c).has(i)) S.put(c, i, Object.assign({}, data, { by: "online" }), { local: false });
+          return { ok: false };
+        }
+      }
+    }
+    return { ok: S.claim(c, i, data) };
   }
   /** for the printers on this computer: same filters as the online query */
   printList(coll, filters, { unprinted = false, since = 0 } = {}) {

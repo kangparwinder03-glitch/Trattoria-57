@@ -3584,11 +3584,35 @@ function useColl(name,onChange,query){
   return st;
 }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+// PINs are kept as SHA-256. Tablets working from the till computer (http://<till>:5757) aren't a "secure" page, so the
+// browser hides crypto.subtle there: sha256() below gives exactly the same answer without it, so a PIN set on any device
+// works on every device.
+function sha256(str){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const b=new TextEncoder().encode(str),l=b.length,n=((l+9+63)>>6)<<6,m=new Uint8Array(n);m.set(b);m[l]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(n-8,Math.floor(l/0x20000000));dv.setUint32(n-4,(l<<3)>>>0);
+  const H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19],W=new Array(64),r=(x,k)=>(x>>>k)|(x<<(32-k));
+  for(let o=0;o<n;o+=64){
+    for(let i=0;i<16;i++)W[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<64;i++){const a=W[i-15],c=W[i-2];W[i]=(W[i-16]+(r(a,7)^r(a,18)^(a>>>3))+W[i-7]+(r(c,17)^r(c,19)^(c>>>10)))|0}
+    let [a,bb,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+W[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&bb)^(a&c)^(bb&c)))|0;
+      h=g;g=f;f=e;e=(d+t1)|0;d=c;c=bb;bb=a;a=(t1+t2)|0}
+    H[0]=(H[0]+a)|0;H[1]=(H[1]+bb)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0}
+  return H.map(x=>(x>>>0).toString(16).padStart(8,"0")).join("")}
 async function hashPin(pin,salt){
   const txt="t57|"+salt+"|"+pin;
-  try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-  catch(e){let h=5381;for(const c of txt)h=((h<<5)+h+c.charCodeAt(0))|0;return "x"+(h>>>0).toString(16)}
+  try{if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}}catch(e){}
+  return sha256(txt)
 }
+// does this PIN match the saved one? (also the older "x…" kind a tablet without crypto.subtle used to save)
+async function pinOk(v,salt,saved){
+  if(!saved)return false;if(await hashPin(v,salt)===saved)return true;
+  if(String(saved)[0]==="x"){const txt="t57|"+salt+"|"+v;let h=5381;for(const c of txt)h=((h<<5)+h+c.charCodeAt(0))|0;return "x"+(h>>>0).toString(16)===saved}
+  return false}
 const staffStore=useColl("staff",renderStaff);
 const SHIFT_WINDOW=60*864e5; // keep ~2 months of shifts live
 const shiftStore=useColl("shifts",()=>{dedupeShifts();renderStaff()},q=>q.where("in",">=",Date.now()-SHIFT_WINDOW));
@@ -3654,7 +3678,7 @@ $("staff").addEventListener("click",e=>{
   const t=e.target.closest(".stile");if(!t)return;
   const p=staffList().find(x=>x.id===t.dataset.id);if(!p)return;
   askPin(p.name,"Enter your PIN",async v=>{
-    if(await hashPin(v,p.id)!==p.pin)return false;
+    if(!await pinOk(v,p.id,p.pin))return false;
     showClockActions(p);return true});
 });
 function showClockActions(p){
@@ -3711,7 +3735,7 @@ async function managerGate(then,why){
     return;
   }
   askPin("Manager PIN",why||"Needed to manage staff and hours",async v=>{
-    if(await hashPin(v,"manager")!==cfg.pin)return false;closePad();then();return true});
+    if(!await pinOk(v,"manager",cfg.pin))return false;closePad();then();return true});
 }
 $("sManage").onclick=()=>managerGate(openManage);
 $("sHours").onclick=()=>managerGate(openHours);
@@ -4687,7 +4711,7 @@ function pickWaiter(then,title){
   openX("waiter",title||(location.hash==="#bar"?"Who's on the bar?":"Who's serving?"),waiter?"Logged in: "+waiter.name:"Tap your name, then your PIN",e=>{
     const b=e.target.closest("[data-w]");
     if(b){const p=list.find(x=>x.id===b.dataset.w);if(!p)return;closeX();
-      askPin(p.name,"Enter your PIN",async v=>{if(await hashPin(v,p.id)!==p.pin)return false;closePad();setWaiter({id:p.id,name:p.name});toast("👤 "+p.name+(location.hash==="#bar"?" is on the bar":" is serving"));if(then)then();return true});return}
+      askPin(p.name,"Enter your PIN",async v=>{if(!await pinOk(v,p.id,p.pin))return false;closePad();setWaiter({id:p.id,name:p.name});toast("👤 "+p.name+(location.hash==="#bar"?" is on the bar":" is serving"));if(then)then();return true});return}
     if(e.target.closest("[data-wout]")){setWaiter(null);closeX();toast("Logged out")}});
   $("xBody").innerHTML=`<div class="wgrid">${list.map((p,i)=>`<button data-w="${p.id}" class="${waiter&&waiter.id===p.id?"on":""}"><span class="av" style="background:${COLORS[i%COLORS.length]}">${esc(p.name[0].toUpperCase())}</span><b>${esc(p.name)}</b><small>${esc(p.role||"Staff")}</small></button>`).join("")}</div>
     <p class="trial">Orders, voids and discounts are saved under your name and show on the day report. This device remembers you until someone else logs in.</p>`;
@@ -6762,7 +6786,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209115000";const APP_VER=93;   // both stamped by the publish script
+const APP_BUILD="20261209113600";const APP_VER=94;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
