@@ -1014,6 +1014,8 @@ a[href^="#"]:active{filter:brightness(.9)}
 .mi:active{background-color:#f6efdc}
 .btn.needpat{opacity:.5}
 .patrow.need{outline:3px solid #c0392b;outline-offset:3px;border-radius:12px}
+/* computer with a mouse: the sideways rows (guest names, categories…) get a thin scroll bar; tablets don't change */
+@media (any-pointer:fine){.tabchips,.cats,.gcats,#oCats .catrow{scrollbar-width:thin!important;scrollbar-color:#c9bb98 transparent}}
 </style>
 </head>
 <body>
@@ -7098,7 +7100,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261210131646";const APP_VER=102;   // both stamped by the publish script
+const APP_BUILD="20261210162235";const APP_VER=103;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
@@ -7281,6 +7283,30 @@ if(window.claude&&typeof window.claude.use==="function"){
 document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest('[data-f="send"],[data-f="close"],[data-pay],#confYes,[data-cuadd],[data-xlmake],[data-tpay],[data-pdone],.add');
   if(b&&!b.disabled&&navigator.vibrate)try{navigator.vibrate(b.classList.contains("add")?6:12)}catch(err){}},{passive:true,capture:true});
 document.addEventListener("contextmenu",e=>{if(!(e.target.closest&&e.target.closest("input,textarea")))e.preventDefault()});
+})();
+
+// ---------- computer with a mouse: sideways-scrolling rows (guest names, categories, buttons) ----------
+// A tablet swipes these sideways; a mouse can't, so here the wheel moves them sideways and you can click-and-drag them.
+// Only the mouse is handled: touch and pen work exactly as before.
+(function(){
+  const scrolls=(cs,o,a,b)=>/auto|scroll/.test(cs[o])&&a>b+1;
+  // the nearest thing under the mouse that scrolls; it counts only if it scrolls sideways and not up/down
+  function rowAt(t){for(let el=t&&t.nodeType===1?t:t&&t.parentElement;el&&el!==document.body&&el!==document.documentElement;el=el.parentElement){
+    const cs=getComputedStyle(el),x=scrolls(cs,"overflowX",el.scrollWidth,el.clientWidth),y=scrolls(cs,"overflowY",el.scrollHeight,el.clientHeight);
+    if(y)return null;if(x)return el}return null}
+  addEventListener("wheel",e=>{if(e.ctrlKey||e.shiftKey||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
+    const r=rowAt(e.target);if(!r)return;e.stopPropagation();
+    const max=r.scrollWidth-r.clientWidth;if((e.deltaY<0&&r.scrollLeft<=0)||(e.deltaY>0&&r.scrollLeft>=max-1))return;
+    r.scrollLeft+=e.deltaY*(e.deltaMode===1?40:e.deltaMode===2?r.clientWidth:1);e.preventDefault()},{passive:false,capture:true});
+  // click and drag sideways (a plain click still presses the button)
+  let drag=null,eat=false;
+  addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button!==0||e.target.closest("input,textarea,select"))return;
+    const r=rowAt(e.target);if(r)drag={r,x:e.clientX,l:r.scrollLeft,on:false}},true);
+  addEventListener("pointermove",e=>{if(!drag)return;if(!(e.buttons&1)){drag=null;return}const dx=e.clientX-drag.x;
+    if(!drag.on&&Math.abs(dx)>6){drag.on=true;drag.r.style.cursor="grabbing"}if(drag.on){drag.r.scrollLeft=drag.l-dx;e.preventDefault()}},true);
+  const end=()=>{if(drag&&drag.on){eat=true;drag.r.style.cursor="";setTimeout(()=>eat=false,0)}drag=null};
+  addEventListener("pointerup",end,true);addEventListener("pointercancel",end,true);
+  addEventListener("click",e=>{if(eat){eat=false;e.stopPropagation();e.preventDefault()}},true);
 })();
 </script>
 </body>
