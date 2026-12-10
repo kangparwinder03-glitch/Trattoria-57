@@ -1752,7 +1752,7 @@ function renderTiles(){
     if(fk==="call"){cls="call";const f=Object.values(flashes).find(x=>x.kind==="call"&&x.tables.some(i=>g.includes(i)));tag=f&&f.what==="bill"?"💷 Bill":f&&f.what==="ready"?"🔔 Food ready":"🙋 Waiter"}
     const bill=act.length?money(billOf(act).total):"";
     const pre=b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
-    const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭ Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
+    const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭${nq.some(x=>x.pre&&!x.pre.sent)?"📋":""} Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
     sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}${webBk(b)?" webta":""}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b>${webBkBadge(b," in")||`<span>${cap} seats</span>`}</div>
       <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
   }
@@ -2002,7 +2002,7 @@ function openSheet(id,slot){
     (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>Add a later booking</span></button>`)+`</div></div>`:"";
   $("fSize").innerHTML=sizeOpts(partyOf(b));
   $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(base,2));
-  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&!later?"":"none";$("shOrder").textContent=dateKey>todayKey()?(b&&b.pre?`📋 Pre-order (${preCount(b.pre)} dishes)`:"📋 Pre-order food"):"🍽 Order";$("shSave").style.display=sheetSlot==="first"?"none":"";
+  $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&(!later||dateKey>=todayKey())?"":"none";$("shOrder").textContent=later||dateKey>todayKey()?(b&&b.pre?`📋 Pre-order (${preCount(b.pre)} dishes)`:"📋 Pre-order food"):"🍽 Order";$("shSave").style.display=sheetSlot==="first"?"none":"";
   $("fEmail").value=b?b.email:"";setSeg(b?b.status:"pending");$("shMail").style.display=b?"":"none";
   const guests=b?b.guests:[];const rows=Math.max(cap,guests.length);
   let h="";for(let i=0;i<rows;i++){const gu=guests[i]||{name:"",phone:""};
@@ -3081,16 +3081,17 @@ function ticketsChanged(){
 }
 
 // ---- order sheet ----
-function openOrder(id,tab){
+function openOrder(id,tab,preRef){   // preRef "q:<id>": pre-order food for a later booking on this table
   const g=groupFor(id),L=leadOf(g);
   ackGroup(g);
   {const k=partyKey(L);if(carts[L])carts[L]=carts[L].filter(x=>x&&ITEMS[x.n]);
    if(carts[L]&&carts[L].length&&cartOwner[L]!==k){delete carts[L];toast("Cleared items a previous party never sent")}cartOwner[L]=k}
   ord={lead:L,tab:tab||"menu",cat:CATS[0],review:false,openedAt:Date.now()};
-  {const b=state.bookings[L],seen=new Set(),gs=[];(b&&b.guests||[]).forEach(x=>{const n=str(x&&x.name||"",20).trim();const k=n.toLowerCase();
+  {const b=preRef?bkRef(state,preRef):state.bookings[L],seen=new Set(),gs=[];(b&&b.guests||[]).forEach(x=>{const n=str(x&&x.name||"",20).trim();const k=n.toLowerCase();
      if(n&&!/^(walk-?in|guest|table)\b/i.test(n)&&!seen.has(k)){seen.add(k);gs.push(n)}});
    if(gs.length>=2)ord.guests=gs}   // 2+ names on the booking: each gets a tab ("Food for: 👤 Anna") so they can pay separately
-  {const b=state.bookings[L];if(b&&!b.walkin&&dateKey>todayKey())startPre(L)}   // a booking on a later day: the order is a pre-order
+  if(preRef&&bkRef(state,preRef))startPre(preRef);
+  else{const b=state.bookings[L];if(b&&!b.walkin&&dateKey>todayKey())startPre("b:"+L)}   // a booking on a later day: the order is a pre-order
   sheetGroup=g;render();
   $("ordOv").classList.add("show");renderOrder();
 }
@@ -3117,13 +3118,13 @@ function openPickup(pno,tab){
     if(ord===o){renderOrder();toast(`Takeaway number is #${n} (another tablet took #${p})`,4000)}})}
 }
 function cart(){if(ord.pre)return ord.pre.cart;return carts[ord.lead]||(carts[ord.lead]=[])}
-function startPre(L){const b=state.bookings[L],p=b&&b.pre;ord.pre={L,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu"}
+function startPre(ref){const b=bkRef(state,ref),p=b&&b.pre;ord.pre={ref,L:ord.lead,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p&&dateKey>todayKey()?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu"}
 function closeOrder(){$("ordOv").classList.remove("show");ord=null;sheetGroup=null;render();applySnapshotLater()}
 $("oClose").onclick=closeOrder;
 $("ordOv").addEventListener("pointerdown",e=>{if(e.target===$("ordOv"))closeOrder()});
 document.querySelector("#ordOv .otabs").addEventListener("click",e=>{
   const bt=e.target.closest("button");if(!bt||!ord)return;
-  if(bt.dataset.t==="booking"){const L=ord.lead;$("ordOv").classList.remove("show");ord=null;openSheet(L);return}
+  if(bt.dataset.t==="booking"){const L=ord.lead,q=ord.pre&&String(ord.pre.ref).startsWith("q:")?ord.pre.ref:null;$("ordOv").classList.remove("show");ord=null;openSheet(L,q);return}
   ord.tab=bt.dataset.t;ord.review=false;renderOrder();
 });
 $("oCats").addEventListener("click",e=>{const bt=e.target.closest("button");if(!bt)return;
@@ -3137,7 +3138,7 @@ $("oCats").addEventListener("click",e=>{if(e.target.closest("[data-mq]")&&ord){o
 function renderOrder(){
   $("ordOv").classList.toggle("barmode",!!(ord&&ord.barMode));   // bar staff: big, bold, full-screen drinks screen
   if(!ord)return;ord._sig=ordSig();syncMixers(cart());
-  const g=curGroup(),ids=g.slice().sort((a,b)=>a-b),b=ord.pickup?null:state.bookings[leadOf(g)];
+  const g=curGroup(),ids=g.slice().sort((a,b)=>a-b),b=ord.pickup?null:(ord.pre&&bkRef(state,ord.pre.ref))||state.bookings[leadOf(g)];
   if(ord.pickup){$("oTitle").innerHTML=ord.walk?`🍸 Bar walk-up <span style="color:var(--wine)">#${ord.pno}</span>`:`🍕 Takeaway <span style="color:var(--wine)">#${ord.pno}</span><span class="chip" style="background:#3f5f86">No table</span>`;
     $("oSub").textContent=ord.walk?(ord.pname?ord.pname+" · ":"")+"Served and paid at the bar":(ord.pname?ord.pname+(ord.pphone?" · "+ord.pphone:""):"Collection order")+(ord.pat?" · ⏰ ready for "+ord.pat:ord.patOk?" · ASAP":" · ⏰ pick Now or a time")+" · tell the customer their number";}
   else{$("oTitle").innerHTML=esc(gnameLong(g))+`<span class="chip">${capOf(g)} seats</span>`;
@@ -3148,7 +3149,7 @@ function renderOrder(){
    const bal=(!ord.pickup&&b&&isAlg(b.notes)?`<div class="ostrip alg"><b>⚠ Booking note: ${esc(b.notes)}</b></div>`:"")+(!ord.pickup&&b?profStrip(b):"");
    $("oStrip").innerHTML=bal+(waiting?`<div class="ostrip"><b>⏳ Waiting for ${esc(lead||"guests")}${b.time?" · "+esc(b.time):""}</b><button class="ns" data-end="noshow">🚫 No-show</button><button class="cx" data-end="cancelled">Cancel booking</button><button class="wf" data-wf="1">🚶 Walk-in first</button></div>`:"")+
      (()=>{if(ord.pickup)return "";const q=laterFor(state,g);if(!q.length)return "";const n=q[0],nm=(n.guests[0]&&n.guests[0].name)||"Guest";
-       return `<div class="ostrip nxt"><b>⏭ Next booking on this table: ${esc(n.time||"later")} · ${esc(nm)} · ${partyOf(n)}${q.length>1?` (+${q.length-1} more)`:""}</b></div>`})()+
+       return `<div class="ostrip nxt"><b>⏭ Next booking on this table: ${esc(n.time||"later")} · ${esc(nm)} · ${partyOf(n)}${q.length>1?` (+${q.length-1} more)`:""}${n.pre&&!n.pre.sent?` · 📋 pre-ordered ${preCount(n.pre)} dishes`:""}</b></div>`})()+
      (()=>{if(!ord.pickup||ord.walk)return "";const live=ordTickets().filter(t=>!t.closed&&t.pat);if(!live.length)return "";const held=live.filter(t=>t.wait&&t.fireAt);
        return `<div class="ostrip pat"><b>⏰ Collection ${esc(live[0].pat)}${held.length?" · goes to the kitchen at "+timeOf(Math.min(...held.map(t=>t.fireAt))):" · in the kitchen"}</b><button data-pat="change">Change time</button>${held.length?`<button class="cx" data-pat="now">🔥 Send now</button>`:""}</div>`})()+
      (!ord.pickup&&b&&b.pre&&dateKey===todayKey()?preTodayStrip(b):"")+
@@ -3715,7 +3716,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     askPay(`Paid ${money(part?B.left:B.total)} by ${pay}?`,(part?`Rest of the bill (${money(B.paidSoFar)} already paid). `:"")+(isP?`This closes takeaway #${pno}.`:"This closes the bill and clears the table on the floor."),part?B.left:B.total,pay,tip=>finishBill(pay,tip));
   }
 });
-$("shOrder").onclick=()=>{const L=leadOf(groupFor(sheetGroup[0]));closeSheet();openOrder(L)};
+$("shOrder").onclick=()=>{const L=leadOf(groupFor(sheetGroup[0])),slot=sheetSlot;closeSheet();openOrder(L,null,String(slot).startsWith("q:")?slot:null)};   // a later booking: pre-order its food
 
 // ---- kitchen board ----
 const kFilter={kitchen:"todo",bar:"todo"};
@@ -6464,28 +6465,29 @@ const PL={t:(t,a,b,s)=>({t:String(t),a:a||"l",b:b?1:0,s:s||1}),lr:(l,r,b,s)=>Obj
 const preCount=p=>p&&Array.isArray(p.items)?p.items.filter(x=>!isDeal(x.n)).reduce((a,x)=>a+(x.q||1),0):0;   // a set menu / deal line is only its price: its dishes are counted
 const preDay=(key,p)=>p.when==="before"?addDays(key,-1):key;
 const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt()+":00").getTime();
+const preWhenSay=(key,p)=>Date.now()>=preDue(key,p)?"straight away":preWhenTxt(key,p);   // print time already passed: the next check prints it
 function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt()}
 function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
   return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}</b>
-    <button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>
+    ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>`:""}
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
-    <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenTxt(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+    <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
 function preTodayStrip(b){const p=b.pre;
   if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
   return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
     <small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small></div>`}
-async function savePre(){const P=ord.pre,b=state.bookings[P.L];
+async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
   if(readOnly){toast("View only — you can't save bookings");return}
   if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
   const items=JSON.parse(JSON.stringify(P.cart)),old=b.pre;
   if(!items.length){toast("Add some food first, or tap Remove pre-order");return}
   b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||""});
-  save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenTxt(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
+  save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenSay(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
 $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
   const w=e.target.closest("[data-prew]");if(w&&ord.pre){ord.pre.when=w.dataset.prew;renderOrder();return}
-  if(e.target.closest("[data-predel]")&&ord.pre){const L=ord.pre.L;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=state.bookings[L];if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
-  if(e.target.closest("[data-preedit]")){startPre(ord.lead);renderOrder();return}
+  if(e.target.closest("[data-predel]")&&ord.pre){const ref=ord.pre.ref;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=bkRef(state,ref);if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
+  if(e.target.closest("[data-preedit]")){startPre("b:"+ord.lead);renderOrder();return}
   if(e.target.closest("[data-prego]")){const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
     carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).concat(carts[ord.lead]||[]);keepCarts();
     ord.note=["PRE-ORDER",b.pre.note].filter(Boolean).join(" · ");ord.fromPre=b.pre.ver;ord.tab="menu";ord.review=true;ord.covers=Math.max(1,partyOf(b));renderOrder();
@@ -7100,7 +7102,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261210162235";const APP_VER=103;   // both stamped by the publish script
+const APP_BUILD="20261210204443";const APP_VER=104;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
