@@ -12,7 +12,8 @@
     "test": "node test/run-local.js",
     "dist": "electron-builder --win nsis --x64 --publish never",
     "test:hub": "node test/hub-test.js",
-    "test:tablets": "node test/tablets-test.js"
+    "test:tablets": "node test/tablets-test.js",
+    "test:loyalty": "node test/loyalty-test.js"
   },
   "devDependencies": {
     "electron": "33.2.1",

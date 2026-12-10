@@ -12,6 +12,8 @@
 //   POST {a:"card",name,phone,apple?}→ the customer app's loyalty card: one per phone number / Apple ID, never a second one, staff scan it at the till for loyPct % off
 //                               (or the special event % in loyEv while one is on)
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
+//   POST {a:"pts",code}       → the app card's loyalty points (when ⭐ Loyalty points is on in the App manager): balance,
+//                               whether the welcome offer is used, the rewards and the card's history. Points are added at the till.
 //   POST {a:"apple",token,name?} → Sign in with Apple (the app): the customer's account (coll "accounts": name, phone,
 //                               email, delivery address), a sign-in key for this phone, and their loyalty card if they have one
 //   POST {a:"acct",key,p}     → save the signed-in customer's details        POST {a:"logout",key} → forget this phone's key
@@ -612,7 +614,7 @@ async function menu() {
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
@@ -787,8 +789,8 @@ async function appleSub(token: string): Promise<string> {
 // the name it was made with, so the barcode never changes and nobody can make themselves a second one.
 // Sign in with Apple: the card is also tied to the Apple ID, so signing in on a new phone brings the same card back.
 async function loyaltyCard(b: Doc, ip: string) {
-  const cfg = await loadCfg();
-  if (!cfg.loy) return fail("Loyalty cards aren't available right now.");
+  const [cfg, appDoc] = await Promise.all([loadCfg(), getDoc("settings", "app")]);
+  if (!cfg.loy && !ptsCfg(appDoc).on) return fail("Loyalty cards aren't available right now.");
   // signed in with Apple: the account's sign-in key stands for the Apple ID
   const acct = !b.apple && b.key ? await acctByKey(b.key) : null;
   const apple = acct?.data.apple ? String(acct.data.apple) : b.apple ? await appleSub(s(b.apple, 4000)) : "";
@@ -867,8 +869,8 @@ async function appleIn(b: Doc, ip: string) {
   if (!acct.name && s(b.name, 40)) acct.name = s(b.name, 40);
   await putDoc("accounts", id, acct);
   const { data: cards } = await sb.from("t57_docs").select("id,data").eq("coll", "loyalty").filter("data->>apple", "eq", sub).limit(1);
-  const cfg = await loadCfg();
-  const c = cards && cards[0] && !cards[0].data?.off && cfg.loy ? { code: cards[0].id, name: cards[0].data.name || acct.name, pct: cfg.loy } : null;
+  const [cfg, appDoc] = await Promise.all([loadCfg(), getDoc("settings", "app")]);
+  const c = cards && cards[0] && !cards[0].data?.off && (cfg.loy || ptsCfg(appDoc).on) ? { code: cards[0].id, name: cards[0].data.name || acct.name, pct: cfg.loy } : null;
   return json({ ok: true, key, acct: cleanProfile(acct), card: c });
 }
 async function acctSave(b: Doc) {
@@ -899,10 +901,45 @@ async function forget(b: Doc) {
       ...(d.ph ? { fpP: await cardFp("ph", String(d.ph)) } : d.fpP ? { fpP: d.fpP } : {}),
       ...(d.apple ? { fpA: await cardFp("apple", String(d.apple)) } : d.fpA ? { fpA: d.fpA } : {}) });
   }
+  // the points record keeps the scans and points, without the name
+  for (const c of codes) {
+    for (const coll of ["loylog", "loybill"]) {
+      const { data: rows } = await sb.from("t57_docs").select("id,data").eq("coll", coll).filter("data->>code", "eq", c).limit(1000);
+      for (const r of rows || []) if (r.data?.name) { const { name: _n, ...rest } = r.data; await putDoc(coll, r.id, rest); }
+    }
+  }
   if (a) await sb.from("t57_docs").delete().eq("coll", "accounts").eq("id", a.id);
   const token = s(b.push, 120);
   if (TOKEN_RE.test(token)) await sb.from("t57_docs").delete().eq("coll", "push").eq("id", token.replace(/[^A-Za-z0-9_-]/g, "").slice(-60));
   return json({ ok: true, cards: codes.size, account: !!a });
+}
+
+// ---------- ⭐ Loyalty points (switched on in ⭐ Manager → App manager; kept in settings/app "pts") ----------
+// The till does all the counting: the card's first scan is the welcome offer (the loyalty % in Settings), then every bill
+// paid with the card adds points (loypts/<code>), and rewards (a free dish for so many points) are used at the till.
+// Every scan, welcome offer, points earned and reward used is recorded in loylog. Here the app only reads them.
+function ptsCfg(v: Doc | null) {
+  const p = v && typeof v.pts === "object" && v.pts ? v.pts : {};
+  const per = Math.max(1, Math.min(100, Math.round(+p.per) || 10));
+  const def = [{ pts: 500, t: "Free garlic pizza" }, { pts: 1000, t: "Free dessert (any one)" }];
+  const rw = (Array.isArray(p.rw) ? p.rw : def).slice(0, 10).map((r: Doc) => ({ pts: Math.max(0, Math.round(+r?.pts) || 0), t: s(r?.t, 60) || "A free dish" }))
+    .filter((r: Doc) => r.pts > 0).sort((a: Doc, b: Doc) => a.pts - b.pts);
+  return { on: p.on === true, per, rw };
+}
+const PTS_WHAT: Record<string, string> = { welcome: "Welcome offer", earn: "Points earned", redeem: "Reward used", adjust: "Points changed by the restaurant" };
+async function loyPoints(b: Doc) {
+  const code = s(b.code, 12).toUpperCase();
+  if (!/^[A-Z0-9]{8}$/.test(code)) return fail("That card isn't right.");
+  const [card, p, appDoc, cfg] = await Promise.all([getDoc("loyalty", code), getDoc("loypts", code), getDoc("settings", "app"), loadCfg()]);
+  if (!card || card.off) return fail("We couldn't find your card.", 404);
+  const pc = ptsCfg(appDoc);
+  if (!pc.on) return json({ ok: true, on: false });
+  const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "loylog").filter("data->>code", "eq", code).order("updated_at", { ascending: false }).limit(60);
+  const hist = (rows || []).map((r: any) => r.data || {}).filter((d: Doc) => PTS_WHAT[d.k])
+    .sort((x: Doc, y: Doc) => (+y.at || 0) - (+x.at || 0)).slice(0, 30)
+    .map((d: Doc) => ({ at: +d.at || 0, k: d.k, pts: Math.round(+d.pts || 0), what: d.k === "earn" ? `£${(+d.amt || 0).toFixed(2)} spent` : d.k === "redeem" ? s(d.rw, 60) || "Free dish" : d.k === "welcome" ? s(d.what, 60) : "" }));
+  const bal = Math.max(0, Math.round(+(p?.bal) || 0));
+  return json({ ok: true, on: true, bal, per: pc.per, rw: pc.rw, wel: !!(p?.wel) || +card.uses > 0, welPct: cfg.loy, hist });
 }
 
 const pub = (o: Doc | null) => o && { status: o.status, pno: o.pno || 0, pat: o.pat, total: o.total, pay: o.pay, name: o.name, ...(o.stage ? { stage: o.stage } : {}),
@@ -1139,6 +1176,7 @@ Deno.serve(async (req) => {
     if (b.a === "verify") return await verify(b);
     if (b.a === "resend") return await resend(b);
     if (b.a === "card") return await loyaltyCard(b, ip);
+    if (b.a === "pts") return await loyPoints(b);
     if (b.a === "dq") return await quote(b, ip);
     if (b.a === "apple") return await appleIn(b, ip);
     if (b.a === "acct") return await acctSave(b);
