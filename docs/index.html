@@ -1564,6 +1564,15 @@ function layoutFrom(groups){
           if(sp?hit(core,oc):hit(box,fp(o,pos[o].x,pos[o].y))||hit(core,fp(o,pos[o].x,pos[o].y))){clash=true;break}}
         if(!clash){got=c;break}
       }
+      // Dec 2026: no tidy spot left — staff can still join any tables they choose (they move them by hand).
+      // Next best: a spot where only the table tops must stay clear (chairs get shuffled round)…
+      if(!got&&!isSpare(m))for(const c of cands){const core={x:c.x,y:c.y,w:t.w,h:t.h};
+        if(!ZONES.some(z=>inside(core,z))||WALLS.some(w=>hit(core,{x:w[0],y:w[1],w:w[2],h:w[3]})))continue;
+        let clash=false;for(let o=1;o<=N;o++){if(o===m||(g.includes(o)&&g.indexOf(o)>k))continue;
+          if(hit(core,{x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h})){clash=true;break}}
+        if(!clash){got=c;break}}
+      // …otherwise it stays where it stands on the plan and is simply joined to the party
+      if(!got&&!isSpare(m))got={x:pos[m].x,y:pos[m].y};
       if(!got){ok=false;break}
       pos[m]=got;placed.push(m);
     }
@@ -1749,8 +1758,10 @@ function render(){
     const ord=g.slice().sort((a,c)=>state.tables[a].x-state.tables[c].x);
     ord.forEach((id,ix)=>{
       const p=state.tables[id];
-      const flushL=ix>0&&Math.abs(state.tables[ord[ix-1]].x+T[ord[ix-1]].w-p.x)<1;
-      const flushR=ix<ord.length-1&&Math.abs(p.x+T[id].w-state.tables[ord[ix+1]].x)<1;
+      // squared-off sides only where a joined table really touches it in the same row (a party can spread over rows)
+      const sameRow=o=>Math.min(p.y+T[id].h,state.tables[o].y+T[o].h)-Math.max(p.y,state.tables[o].y)>T[id].h/3;
+      const flushL=g.some(o=>o!==id&&sameRow(o)&&Math.abs(state.tables[o].x+T[o].w-p.x)<1);
+      const flushR=g.some(o=>o!==id&&sameRow(o)&&Math.abs(p.x+T[id].w-state.tables[o].x)<1);
       const cls=["tbl",effArea()!=="all"&&T[id].zone!==effArea()?"dim":"",isBar(id)?"bart":"",fl?"fl-"+fl:"",b?"booked":"",!b&&os?"seated":"",b&&b.status!=="confirmed"?"pending":"",flushL?"jl":"",flushR?"jr":"",sheetGroup&&sheetGroup.includes(id)?"sel":""].join(" ");
       const nch=seatsAt(id,g)+xShare(id);tHtml+=tableHtml(id,p,cls,b?party:0,seat,g,nch);seat+=nch;
     });
@@ -1762,7 +1773,7 @@ function render(){
     const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
     const top=b||os?short:"";
     let bw=x1-x0,bh=a.h,lx=x0,ly=p0.y;
-    if(comboIn(g)){ly=Math.min(...g.map(id=>state.tables[id].y));bh=Math.max(...g.map(id=>state.tables[id].y+T[id].h))-ly}   // 6+7 stand one above the other
+    {const y0=Math.min(...g.map(id=>state.tables[id].y)),y1=Math.max(...g.map(id=>state.tables[id].y+T[id].h));if(comboIn(g)||y0<p0.y-a.h/2||y1>p0.y+a.h*1.5){ly=y0;bh=y1-y0}}   // 6+7 stand one above the other; a party spread over rows gets one label over all of it
     if(rot){lx=x0+bw/2-bh/2;ly=p0.y+bh/2-bw/2;[bw,bh]=[bh,bw]}
     lHtml+=`<div class="glabel${b?" booked":""}${rot?" rot":""}${effArea()!=="all"&&a.zone!==effArea()?" dim":""}" data-g="${g.join(",")}" style="left:${lx}px;top:${ly}px;width:${bw}px;height:${bh}px">
       ${top?`<div class="n">${esc(top)}</div>`:""}<div class="m${b||os?"":" big"}">${esc(main)}</div>${sub?`<div class="s">${sub}</div>`:""}${nx?`<div class="nx">Next ${esc(nx.time||"later")}${nxt.length>1?" +"+(nxt.length-1):""}</div>`:""}${(()=>{const tm=os&&tableTimer(activeFor(g));return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${os?`<div class="ord ${os.st}${fl?" flash":""}">${fl==="srv"?"🔔 Ready":fl==="qr"?"📱 QR order":fl==="call"?"🙋 Waiter":ST_LABEL[os.st]}</div>`:b?`${webBk(b)?`<div class="wbk">ONLINE BOOKING</div>`:""}<div class="st${b.status==="confirmed"?" c":""}">${b.status==="confirmed"?"✓ Confirmed":"Pending"}</div>`:""}</div>`;
@@ -2077,7 +2088,7 @@ $("shJoin").onclick=()=>{
   const g=groupFor(sheetGroup[0]),L=leadOf(g),z=T[L].zone,hp=homePos(L);
   const fits=o=>layoutFrom(state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)])).ok;   // only offer tables that can really go next to this one
   const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&T[o[0]].zone===z&&o.every(i=>T[i].join)&&!state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
-    .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,8);
+    .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,12);
   // spare tables still in storage that can stand next to this table go at the top
   const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(fits)).filter(Boolean);
   const noRoom=!spares.length&&SPARES.some(i=>!inUse.has(i))?`<div class="note">No room on the plan for an extra table next to ${esc(gname(g))}. Add it to a table nearby, or move this party to a table with more space.</div>`:"";
