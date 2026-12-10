@@ -5648,7 +5648,7 @@ async function promoUse(base,p,code,line,what,where,apply,claimedMsg){
 // section. Kept in settings/web; the order service sends it to the website with the menu, so it shows the next time
 // someone opens the page. Blank = the website's standard wording. Menu, prices, specials and Deals & offers stay in
 // their own editors (they already reach the website), and the seasonal look is in the App manager.
-const WEB_LINKS=[["","No link"],["book","Book a table"],["menu","The menu"],["find","Find us & hours"],["tel","Call us"]];
+const WEB_LINKS=[["","No link"],["book","Book a table"],["menu","The menu"],["find","Find us & hours"],["about","About us"],["tel","Call us"]];
 const WEB_STD={tagline:"Authentic Italian Cuisine",intro:"An independent, family-run Italian restaurant in the heart of Barnoldswick, serving delicious pizzas, fresh pasta and traditional Italian favourites. Join us for dinner or book your table online.",
   offerLine:"every collection order",offerFine:"Excludes sides and sauces.",menuNote:"Gluten-free pizza bases are available. Prices include VAT.",
   aboutTitle:"Welcome to Trattoria 57",about:"Located in the heart of Barnoldswick, Trattoria 57 is a family-run Italian restaurant bringing together delicious food, warm hospitality and great company. (The full About us text from the website: type here only to replace all of it. Leave a blank line between paragraphs.)",
@@ -5764,24 +5764,24 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="fld" style="margin:8px 0"><label for="wNotL">Tapping the notice goes to</label><select id="wNotL">${WEB_LINKS.map(([k,t])=>`<option value="${k}" ${N.link===k?"selected":""}>${t}</option>`).join("")}</select></div>`+
     `<div class="pqrow" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap"><button class="btn sec" data-wpush>📣 Also send it to app users</button>${N.on?`<button class="btn sec" data-woff>Take the notice off now</button>`:""}</div>`+
     popHtml(w.pop,fld)+
-    `<div class="gl-title"><span>🏠 Top of the home page</span></div>`+
+    `<div class="gl-title"><span>🏠 Home page: top</span></div>`+
     fld("w_tagline","Tagline under the logo (at Christmas and Valentine's the seasonal greeting shows instead)",w.tagline,40,false,WEB_STD.tagline)+
-    fld("w_intro","Welcome text (computers and tablets)",w.intro,300,true,WEB_STD.intro)+
-    `<div class="gl-title"><span>🍕 Takeaway offer card</span></div><p class="trial">The % comes from Settings (now ${settings.tkPct}% off).</p>`+
+    fld("w_intro","Welcome text under the logo",w.intro,300,true,WEB_STD.intro)+
+    `<div class="gl-title"><span>🍕 Home page: takeaway offer banner</span></div><p class="trial">The % comes from Settings (now ${settings.tkPct}% off).</p>`+
     fld("w_offerLine","Line under the %",w.offerLine,60,false,WEB_STD.offerLine)+fld("w_offerFine","Small print",w.offerFine,100,false,WEB_STD.offerFine)+
-    `<div class="gl-title"><span>📝 Notes on the page</span></div>`+
-    fld("w_menuNote","Note under the menu",w.menuNote,200,true,WEB_STD.menuNote)+
-    fld("w_hoursNote","Note above the opening hours (blank = none)",w.hoursNote,200,true,"Christmas Eve: open 12 noon to 8pm.")+
-    fld("w_bookNote","Note above the booking form (blank = none)",w.bookNote,200,true,"Saturdays in December are nearly full: book early or call us.")+
-    `<div class="gl-title"><span>📖 About us (bottom of the page)</span></div>`+
+    `<div class="gl-title"><span>📝 Notes on the other pages</span></div>`+
+    fld("w_menuNote","Menu page: note under the menu",w.menuNote,200,true,WEB_STD.menuNote)+
+    fld("w_hoursNote","Book a table and Find us pages: note above the opening hours (blank = none)",w.hoursNote,200,true,"Christmas Eve: open 12 noon to 8pm.")+
+    fld("w_bookNote","Book a table page: note above the booking form (blank = none)",w.bookNote,200,true,"Saturdays in December are nearly full: book early or call us.")+
+    `<div class="gl-title"><span>📖 About us page</span></div>`+
     fld("w_aboutTitle","Heading",w.aboutTitle,80,false,WEB_STD.aboutTitle)+fld("w_about","Text (blank line between paragraphs)",w.about,2000,true,WEB_STD.about)+
-    w.tiles.map((t,i)=>`<div style="border-top:1px dashed var(--parch2);padding-top:6px">`+fld("wTt"+i,"Box "+(i+1)+" heading",t.t,30,false,WEB_STD.tiles[i][0])+fld("wTp"+i,"Box "+(i+1)+" text",t.p,260,true,WEB_STD.tiles[i][1])+`</div>`).join("")+
-    `<div class="gl-title"><span>🔗 Find us buttons</span></div><p class="trial">Full web addresses (https://…). Blank = the standard link; Facebook shows only when it has a link.</p>`+
+    w.tiles.map((t,i)=>`<div style="border-top:1px dashed var(--parch2);padding-top:6px">`+fld("wTt"+i,"About us box "+(i+1)+" heading",t.t,30,false,WEB_STD.tiles[i][0])+fld("wTp"+i,"About us box "+(i+1)+" text",t.p,260,true,WEB_STD.tiles[i][1])+`</div>`).join("")+
+    `<div class="gl-title"><span>🔗 Find us page and footer buttons</span></div><p class="trial">Full web addresses (https://…). Blank = the standard link; Facebook shows only when it has a link.</p>`+
     fld("wLkMaps","Google Maps",w.links.maps,300,false,"https://maps.app.goo.gl/sYsLiAabsE6TCct89")+fld("wLkIg","Instagram",w.links.ig,300,false,"https://www.instagram.com/trattoria_57/")+
     fld("wLkTa","Tripadvisor",w.links.ta,300,false,"https://www.tripadvisor.co.uk/Restaurant_Review-…")+fld("wLkFb","Facebook (blank = no Facebook button)",w.links.fb,300,false,"https://www.facebook.com/…")+
     `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
-    row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+
-    row("orders","🛒","Website takeaway orders","Switch online orders on or off")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
+    row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+`<p class="trial">📄 The download PDF menu on the Menu page updates itself from the till menu every hour.</p>`+
+    row("orders","🛒","Website takeaway orders","Switch online orders on or off, and the collection times")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
     `<p class="trial">Opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`;
   const pf=$("wPicF");if(pf)pf.onchange=()=>{webPicPick(pf.files&&pf.files[0]);pf.value=""}}
@@ -6832,7 +6832,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209200000";const APP_VER=96;   // both stamped by the publish script
+const APP_BUILD="20261209233000";const APP_VER=97;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
