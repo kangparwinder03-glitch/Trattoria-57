@@ -549,7 +549,7 @@ function appCfg(v: Doc | null) {
 
 // the website's own words, set on the till (⭐ Manager → Website manager, settings/web), checked again here.
 // Blank = the website keeps its standard wording. The notice only shows between its optional dates (UK).
-const WEB_LINK = ["", "book", "menu", "find", "tel"];
+const WEB_LINK = ["", "book", "menu", "find", "about", "tel"];
 function webCfg(v: Doc | null) {
   v = v || {};
   const n = v.notice || {};
