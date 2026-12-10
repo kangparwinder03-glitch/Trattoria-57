@@ -3332,8 +3332,9 @@ let ptsCfg=cleanPts(null);const ptsCache={},ptsAsk={};
 const ptsFor=total=>Math.max(0,Math.floor((+total||0)*ptsCfg.per+1e-6));
 const ptsBase=()=>db?(db.base||db):null;
 function cleanPtsDoc(v){v=v&&typeof v==="object"?v:{};const n=x=>Math.max(0,Math.round(+x||0));return {bal:n(v.bal),earned:n(v.earned),spent:n(v.spent),wel:+v.wel||0,at:+v.at||0}}
-async function ptsGet(code){const sn=await ptsBase().doc("loypts/"+code).get();const p=cleanPtsDoc(sn&&sn.exists?sn.data():null);ptsCache[code]=p;return p}
-async function ptsPut(code,p){p=Object.assign(cleanPtsDoc(p),{at:Date.now()});await ptsBase().doc("loypts/"+code).set(p);ptsCache[code]=p;return p}
+// 🎓 Training: points are kept on this tablet only until it reloads, so a test behaves like the real thing and saves nothing
+async function ptsGet(code){if(TRAIN&&ptsCache[code])return Object.assign({},ptsCache[code]);const sn=await ptsBase().doc("loypts/"+code).get();const p=cleanPtsDoc(sn&&sn.exists?sn.data():null);ptsCache[code]=p;return p}
+async function ptsPut(code,p){p=Object.assign(cleanPtsDoc(p),{at:Date.now()});if(TRAIN){ptsCache[code]=p;return p}await ptsBase().doc("loypts/"+code).set(p);ptsCache[code]=p;return p}
 async function ptsLog(e){if(TRAIN||readOnly)return;try{await ptsBase().doc("loylog/"+uid()).set(Object.assign({by:waiter?waiter.name:"",at:Date.now()},e))}catch(_){}}
 // which card is on a bill: loyBills[first ticket id] = {code,name} or null (none); unknown = look it up
 const loyBills={},loyAsk={};
@@ -3368,7 +3369,7 @@ async function ptsScan(code,c){
   const first=!p.wel&&!(+c.uses>0)&&L.pct>0;
   try{await ptsTimeout(loyBillSet(B.anchor.id,{code,name}))}catch(e){delete loyBills[B.anchor.id];toast("Couldn't save the card on this bill. Try again");return}
   if(first){
-    if(!TRAIN&&!readOnly){try{await ptsPut(code,Object.assign(p,{wel:Date.now()}))}catch(e){toast("Couldn't save the card. Try again");loyBillSet(B.anchor.id,null).catch(()=>{});return}}
+    if(!readOnly){try{await ptsPut(code,Object.assign(p,{wel:Date.now()}))}catch(e){toast("Couldn't save the card. Try again");loyBillSet(B.anchor.id,null).catch(()=>{});return}}
     await ptsLog({k:"welcome",code,name,pct:L.pct,where,what:L.pct+"% welcome offer"+(L.ev?" · "+(L.ev.name||"special event"):"")});
     await setDisc({type:"pct",value:L.pct,reason:"Loyalty card",note:("Welcome offer · "+name+(L.ev?" · "+(L.ev.name||"special event"):"")).slice(0,80)},true);
   }else{await ptsLog({k:"scan",code,name,where,bal:p.bal});ticketsChanged()}
@@ -3409,16 +3410,16 @@ async function ptsRedeem(i){const S=ptsSheet,r=ptsCfg.rw[i];if(!S||!r||ptsBusy)r
       if(p.bal<r.pts){S.msg="Not enough points any more ("+p.bal+").";renderPts();return}
       const B2=billOf(ordTickets()),l2=ptsLine(B2,r);if(!B2.anchor||!l2){renderPts();return}
       const apply=()=>patchTicket(B2.anchor,{idisc:{...B2.idisc,[l2.k]:{t:"amt",v:l2.p,r:"Reward "+r.pts+" pts",by:waiter?waiter.name:""}}});
-      if(TRAIN){await apply();ticketsChanged();renderOrder();S.msg="🎓 Training: "+l2.n+" is free on this bill. Points are NOT taken off in training.";renderPts();return}
       const bal=p.bal-r.pts;
       try{await ptsPut(S.code,Object.assign(p,{bal,spent:p.spent+r.pts}))}catch(e){S.msg="Couldn't save. Nothing has been used. Try again.";renderPts();return}
       try{await apply()}catch(e){try{await ptsPut(S.code,Object.assign(p,{bal:bal+r.pts,spent:p.spent-r.pts}))}catch(_){}S.msg="Couldn't put the reward on the bill. The points are back. Try again.";renderPts();return}
       await ptsLog({k:"redeem",code:S.code,name:S.name,pts:-r.pts,bal,rw:r.t,what:"1 × "+l2.n+" free (−"+money(l2.p)+")",amt:l2.p,where:ptsWhere()});
-      ticketsChanged();renderOrder();S.msg="✅ "+l2.n+" is free on this bill. "+r.pts+" points used, "+bal+" left.";renderPts()}
+      ticketsChanged();renderOrder();S.msg="✅ "+l2.n+" is free on this bill. "+r.pts+" points used, "+bal+" left."+(TRAIN?" (🎓 Training: not saved)":"");renderPts()}
     finally{ptsBusy=false}})}
 // the bill was paid: add its points to the card, once (the record "loylog/e-<bill>" can only ever be made once)
 async function ptsEarn(billId,c,total,where){const n=ptsFor(total);if(!billId||!c||!ptsCfg.on||n<=0)return;
-  if(TRAIN){setTimeout(()=>toast("🎓 Training: "+c.name+" would get +"+n+" points (not saved)",4500),2500);return}
+  if(TRAIN){const p=await ptsGet(c.code).catch(()=>cleanPtsDoc(null));if(ptsAsk["e-"+billId])return;ptsAsk["e-"+billId]=1;await ptsPut(c.code,Object.assign(p,{bal:p.bal+n,earned:p.earned+n}));
+    setTimeout(()=>toast("🎓 Training: "+c.name+" +"+n+" points · "+(p.bal)+" in total (not saved)",4500),2500);return}
   const base=ptsBase();if(!base||typeof base.claim!=="function")return;
   try{const p=await ptsTimeout(ptsGet(c.code)),bal=p.bal+n;
     const won=await ptsTimeout(base.claim("loylog","e-"+billId,{k:"earn",code:c.code,name:c.name,pts:n,bal,amt:Math.round(total*100)/100,where,by:waiter?waiter.name:"",at:Date.now()}));
@@ -7061,7 +7062,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261210110000";const APP_VER=99;   // both stamped by the publish script
+const APP_BUILD="20261210113000";const APP_VER=100;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

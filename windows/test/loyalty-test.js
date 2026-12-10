@@ -115,6 +115,19 @@ const ev = (pg, s) => pg.evaluate(s => window.__ev(s), s);
   await ev(pg, "closeX();openAppMgr()"); await wait(500);
   check("App manager has the switch", await ev(pg, `!!$("aPtsOn")&&$("aPtsOn").checked`));
   await pg.screenshot({ path: path.join(out, "5-appmgr.png") });
+  // 🎓 training: behaves like the real thing on this tablet, saves nothing
+  await ev(pg, `${base}.doc("loyalty/TRAINCD4").set({code:"TRAINCD4",name:"Test Card",uses:0})`);
+  await ev(pg, `localStorage.setItem("t57-train","1")`); await pg.reload();
+  check("training: back on the till", await until(async () => (await pg.evaluate(() => document.body.dataset.hub)) === "till" && await ev(pg, "TRAIN===true&&ptsCfg.on===true")));
+  await bill("T1", 8, [{ n: "Lasagna", q: 1, p: 12 }]); await scan("TRAINCD4");
+  check("training: first scan welcome", await ev(pg, "!!billOf(ordTickets()).disc"));
+  await ev(pg, "closeX()"); await pay();
+  await bill("T2", 9, [{ n: "Lasagna", q: 1, p: 12 }]); await scan("TRAINCD4");
+  check("training: second scan points, no welcome again", await ev(pg, `!billOf(ordTickets()).disc&&ptsCache.TRAINCD4.bal===114`), await ev(pg, "JSON.stringify(ptsCache.TRAINCD4)"));
+  check("training: nothing saved", !hub.store.get("loypts", "TRAINCD4"));
+  await ev(pg, `closeX();localStorage.removeItem("t57-train")`); await pg.reload();
+  await until(async () => (await pg.evaluate(() => document.body.dataset.hub)) === "till" && await ev(pg, "TRAIN===false"));
+  await ev(pg, "openAppMgr()"); await wait(800);
   // switch off: back to % every time
   await ev(pg, `$("aPtsOn").checked=false;saveApp(appForm())`);
   check("switching off from App manager works", await until(() => ev(pg, "ptsCfg.on===false")));
