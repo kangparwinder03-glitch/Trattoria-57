@@ -2118,9 +2118,11 @@ function mergeBookings(a,o){
   if(a.pre&&a.pre.sent||o.pre&&o.pre.sent)return {err:"A pre-order on one of these tables was already sent to the kitchen — merge them by hand"};
   const who=(o.guests.find(x=>x.name.trim())||{}).name||"Guest",size=partyOf(a)+partyOf(o);
   if(size>MAXPARTY)return {err:`That makes ${size} guests — the most one booking can hold is ${MAXPARTY}`};
-  const named=a.guests.slice(),onamed=o.guests.filter(x=>x.name.trim()||x.phone.trim());
-  if(named.length+onamed.length>60)return {err:"Too many guest names to fit on one booking"};
-  const extra=[o.notes.trim(),o.email&&o.email!==a.email&&a.email?"email "+o.email:""].filter(Boolean).join(" · ");
+  const onamed=o.guests.filter(x=>x.name.trim()||x.phone.trim());
+  if(a.guests.length+onamed.length>60)return {err:"Too many guest names to fit on one booking"};
+  // the booking keeps this table's time, email, status and online mark, so the automatic emails see the same booking
+  // (nobody gets a new "we've got your booking" or "cancelled" email). The other party's details go in its notes.
+  const extra=[webBk(o)?"online booking":"",o.status==="confirmed"?"confirmed":"",o.email?"email "+o.email:"",o.notes.trim()].filter(Boolean).join(" · ");
   const notes=[a.notes.trim(),`+ ${who}${o.time?" ("+o.time+")":""}${extra?": "+extra:""}`].filter(Boolean).join(" · ");
   if(notes.length>200)return {err:"The two bookings' notes are too long to fit together — shorten one first"};
   let pre=a.pre||o.pre||null;
@@ -2128,11 +2130,7 @@ function mergeBookings(a,o){
     const pn=[a.pre.note,o.pre.note].filter(Boolean).join(" · ");if(pn.length>200)return {err:"The two pre-orders' notes are too long to fit together"};
     // a new version: if either was already printed, the kitchen gets the whole thing again marked UPDATED
     pre={items,note:pn,when:a.pre.when==="before"||o.pre.when==="before"?"before":"day",ver:Date.now(),pv:a.pre.pv||o.pre.pv||0,printedAt:a.pre.printedAt||o.pre.printedAt||0,by:a.pre.by||o.pre.by||""}}
-  const tm=[a.time,o.time].filter(Boolean).sort()[0]||"";
-  const b=cleanBooking(Object.assign({},a,{time:tm,notes,guests:named.concat(onamed),email:a.email||o.email,size,walkin:!!(a.walkin&&o.walkin),xc:Math.min(60,(a.xc||0)+(o.xc||0)),
-    status:a.status==="confirmed"&&o.status==="confirmed"?"confirmed":"pending",
-    // emails / reminder ticks: the sent mark goes with the email that's kept; "reminded" only if both parties were
-    sentOwner:Math.max(a.sentOwner||0,o.sentOwner||0),sentCustomer:a.email?a.sentCustomer||0:o.sentCustomer||0,reminded:a.reminded&&o.reminded?Math.max(a.reminded,o.reminded):0,...(a.web||o.web||webBk(o)?{web:true}:{}),pre}));
+  const b=cleanBooking(Object.assign({},a,{notes,guests:a.guests.concat(onamed),size,xc:Math.min(60,(a.xc||0)+(o.xc||0)),pre}));
   if(!pre)delete b.pre;
   return {b}}
 $("shJoin").onclick=()=>{
@@ -2153,7 +2151,7 @@ $("shJoin").onclick=()=>{
     const m=ev.target.closest("[data-jm]");
     if(m){const o=m.dataset.jm.split(",").map(Number),ob=state.bookings[leadOf(o)],ow=ob&&((ob.guests.find(x=>x.name.trim())||{}).name||"Guest");closeX();
       const chk=mergeBookings(state.bookings[leadOf(g)],ob);if(chk.err){toast(chk.err,5000);return}
-      ask(`Merge ${ow}'s booking into this one?`,`${gname(g)} and ${gname(o)} join, and the two bookings become one party of ${chk.b.size} at ${chk.b.time||"the same time"}. All names, phone numbers, notes and pre-orders are kept.`,()=>{
+      ask(`Merge ${ow}'s booking into this one?`,`${gname(g)} and ${gname(o)} join, and the two bookings become one party of ${chk.b.size}${chk.b.time?" at "+chk.b.time:""}. All names, phone numbers, notes and pre-orders are kept.`,()=>{
         if(readOnly){toast("View only");return}
         // look again: another tablet may have changed either table while the question was up
         const g2=groupFor(g[0]),o2=groupFor(o[0]),La=leadOf(g2),Lo=leadOf(o2);
