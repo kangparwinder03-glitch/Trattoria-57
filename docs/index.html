@@ -1614,7 +1614,7 @@ function commit(newGroups,movedSet,silent){
   for(const g of before){const l=leadOf(g),b=state.bookings[l];if(!b)continue;
     const stay=g.filter(i=>!movedSet.has(i));const anchor=stay.length?Math.min.apply(null,stay):l;
     const NL=lead[anchor]||lead[l];   // only a spare table left: the booking stays with the table that moved
-    if(nb[NL]){if(!silent)toast("Both tables already have bookings — clear one first");return false}
+    if(nb[NL]){if(!silent)toast("Both tables have bookings — to make them one party, open a table and use 🔗 Join → Merge",5000);return false}
     nb[NL]=b;
   }
   state.groups=newGroups;state.tables=L.tables;state.bookings=nb;render();save();return true;
@@ -2111,6 +2111,30 @@ $("shClear").onclick=()=>{const slot=sheetSlot;
       state.done=(state.done||[]).concat([Object.assign(bareBk(bk),{status:"cancelled",label:gname(groupFor(bk.table)),paidAt:Date.now()})]).slice(-300);delete state.later[id];save();
       if($("sheetOv").classList.contains("show"))closeSheet();toast(`${who}'s ${bk.time} booking cancelled`)});return}
   askEnd(leadOf(groupFor(sheetGroup[0])),"cancelled")};
+// Dec 2026: two tables booked separately become one bigger party. Everything from both bookings is kept: every guest name and
+// phone, both sets of notes, the email, the online-booking mark and both pre-orders. Returns {b} or {err} (nothing is changed then).
+function mergeBookings(a,o){
+  if(!a||!o)return {err:"One of the bookings has gone — try again"};
+  if(a.pre&&a.pre.sent||o.pre&&o.pre.sent)return {err:"A pre-order on one of these tables was already sent to the kitchen — merge them by hand"};
+  const who=(o.guests.find(x=>x.name.trim())||{}).name||"Guest",size=partyOf(a)+partyOf(o);
+  if(size>MAXPARTY)return {err:`That makes ${size} guests — the most one booking can hold is ${MAXPARTY}`};
+  const named=a.guests.slice(),onamed=o.guests.filter(x=>x.name.trim()||x.phone.trim());
+  if(named.length+onamed.length>60)return {err:"Too many guest names to fit on one booking"};
+  const extra=[o.notes.trim(),o.email&&o.email!==a.email&&a.email?"email "+o.email:""].filter(Boolean).join(" · ");
+  const notes=[a.notes.trim(),`+ ${who}${o.time?" ("+o.time+")":""}${extra?": "+extra:""}`].filter(Boolean).join(" · ");
+  if(notes.length>200)return {err:"The two bookings' notes are too long to fit together — shorten one first"};
+  let pre=a.pre||o.pre||null;
+  if(a.pre&&o.pre){const items=a.pre.items.concat(o.pre.items);if(items.length>150)return {err:"The two pre-orders are too long to fit together"};
+    const pn=[a.pre.note,o.pre.note].filter(Boolean).join(" · ");if(pn.length>200)return {err:"The two pre-orders' notes are too long to fit together"};
+    // a new version: if either was already printed, the kitchen gets the whole thing again marked UPDATED
+    pre={items,note:pn,when:a.pre.when==="before"||o.pre.when==="before"?"before":"day",ver:Date.now(),pv:a.pre.pv||o.pre.pv||0,printedAt:a.pre.printedAt||o.pre.printedAt||0,by:a.pre.by||o.pre.by||""}}
+  const tm=[a.time,o.time].filter(Boolean).sort()[0]||"";
+  const b=cleanBooking(Object.assign({},a,{time:tm,notes,guests:named.concat(onamed),email:a.email||o.email,size,walkin:!!(a.walkin&&o.walkin),xc:Math.min(60,(a.xc||0)+(o.xc||0)),
+    status:a.status==="confirmed"&&o.status==="confirmed"?"confirmed":"pending",
+    // emails / reminder ticks: the sent mark goes with the email that's kept; "reminded" only if both parties were
+    sentOwner:Math.max(a.sentOwner||0,o.sentOwner||0),sentCustomer:a.email?a.sentCustomer||0:o.sentCustomer||0,reminded:a.reminded&&o.reminded?Math.max(a.reminded,o.reminded):0,...(a.web||o.web||webBk(o)?{web:true}:{}),pre}));
+  if(!pre)delete b.pre;
+  return {b}}
 $("shJoin").onclick=()=>{
   if(readOnly){toast("View only");return}
   const g=groupFor(sheetGroup[0]),L=leadOf(g),z=T[L].zone,hp=homePos(L);
@@ -2119,15 +2143,36 @@ $("shJoin").onclick=()=>{
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,12);
   // spare tables still in storage that can stand next to this table go at the top
   const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(fits)).filter(Boolean);
+  // booked tables nearby that can be merged into this table's booking (not ones already eating)
+  const here=state.bookings[L],merge=here&&!sheetSlot?unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&T[o[0]].zone===z&&o.every(i=>T[i].join)&&state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
+    .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,8):[];
   const noRoom=!spares.length&&SPARES.some(i=>!inUse.has(i))?`<div class="note">No room on the plan for an extra table next to ${esc(gname(g))}. Add it to a table nearby, or move this party to a table with more space.</div>`:"";
-  if(!free.length&&!spares.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
+  if(!free.length&&!spares.length&&!merge.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
   closeSheet();
-  openX("join","🔗 Join "+gname(g)+" with…","Nearest free tables first",ev=>{const b=ev.target.closest("[data-jn]");if(!b)return;
+  openX("join","🔗 Join "+gname(g)+" with…","Nearest free tables first",ev=>{
+    const m=ev.target.closest("[data-jm]");
+    if(m){const o=m.dataset.jm.split(",").map(Number),ob=state.bookings[leadOf(o)],ow=ob&&((ob.guests.find(x=>x.name.trim())||{}).name||"Guest");closeX();
+      const chk=mergeBookings(state.bookings[leadOf(g)],ob);if(chk.err){toast(chk.err,5000);return}
+      ask(`Merge ${ow}'s booking into this one?`,`${gname(g)} and ${gname(o)} join, and the two bookings become one party of ${chk.b.size} at ${chk.b.time||"the same time"}. All names, phone numbers, notes and pre-orders are kept.`,()=>{
+        if(readOnly){toast("View only");return}
+        // look again: another tablet may have changed either table while the question was up
+        const g2=groupFor(g[0]),o2=groupFor(o[0]),La=leadOf(g2),Lo=leadOf(o2);
+        if(g2.join()!==g.join()||o2.join()!==o.join()||activeFor(o2).length){toast("Those tables just changed — try again");return}
+        const r=mergeBookings(state.bookings[La],state.bookings[Lo]);if(r.err){toast(r.err,5000);return}
+        const keepA=state.bookings[La],keepO=state.bookings[Lo];
+        dropPend(La);dropPend(Lo);state.bookings[La]=r.b;delete state.bookings[Lo];
+        const ng=state.groups.filter(x=>!x.some(i=>g2.includes(i)||o2.includes(i))).concat([g2.concat(o2)]);
+        if(commit(ng,new Set(o2)))toast(`${gname(g2.concat(o2))} joined · one booking of ${r.b.size}`,5000);
+        else{state.bookings[La]=keepA;state.bookings[Lo]=keepO;render()}});
+      return}
+    const b=ev.target.closest("[data-jn]");if(!b)return;
     const o=b.dataset.jn.split(",").map(Number);closeX();
     const ng=state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)]);
     if(commit(ng,new Set(o)))toast((isSpare(o[0])?tlabel(o[0])+" added to "+gname(g):gname(g.concat(o))+" joined")+" · "+seatsOf(g.concat(o))+" seats")});
-  $("xBody").innerHTML=noRoom+(spares.length?`<div class="gl-title"><span>➕ Bring out an extra table</span></div><div class="hubg">${spares.map(o=>`<button data-jn="${o.join(",")}" class="spare"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>Extra ${T[o[0]].ch==="round"?"round":"square"} table</b><small>${seatsOf(o)} seats · ${esc(tname(o[0]))}</small></button>`).join("")}</div>`:"")+
-    (free.length&&spares.length?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats</small></button>`).join("")}</div>`;
+  const mergeHtml=merge.length?`<div class="gl-title"><span>🔀 Merge a booked table into this booking</span></div><div class="hubg">${merge.map(({o})=>{const ob=state.bookings[leadOf(o)],nm=(ob.guests.find(x=>x.name.trim())||{}).name||"Guest";
+      return `<button data-jm="${o.join(",")}"><span class="ic">🔀</span><b>${esc(gname(o))} · ${esc(nm)}</b><small>${esc(ob.time||"—")} · ${partyOf(ob)} guests${ob.pre&&!ob.pre.sent?" · 📋":""}</small></button>`}).join("")}</div>`:"";
+  $("xBody").innerHTML=mergeHtml+noRoom+(spares.length?`<div class="gl-title"><span>➕ Bring out an extra table</span></div><div class="hubg">${spares.map(o=>`<button data-jn="${o.join(",")}" class="spare"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>Extra ${T[o[0]].ch==="round"?"round":"square"} table</b><small>${seatsOf(o)} seats · ${esc(tname(o[0]))}</small></button>`).join("")}</div>`:"")+
+    (free.length&&(spares.length||merge.length)?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats</small></button>`).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`;
 };
 $("shSplit").onclick=()=>{
