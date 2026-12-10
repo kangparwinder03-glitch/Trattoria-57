@@ -5672,21 +5672,44 @@ function cleanPop(p){p=p&&typeof p==="object"?p:{};const bd=x=>typeof x==="strin
 function cleanWebLinks(l){l=l&&typeof l==="object"?l:{};const u=x=>{x=str(x,300).trim();return /^https:\/\/[^\s"<>]+$/i.test(x)?x:""};return {ig:u(l.ig),fb:u(l.fb),ta:u(l.ta),maps:u(l.maps)}}
 let webPicNew="",webPicDel=false;
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
-// counts them without cookies and keeps only one number per day in webstats/days (see supabase/web-visits.sql).
+// counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
 let webStats={},webStatsUnsub=null;
 const ukDay=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Europe/London"});
+// calendar days (midnight to midnight), not the till's business day that runs to 5am
+const visitDay=k=>{const t=ukDay();return k===t?"Today":k===addDays(t,-1)?"Yesterday":new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})};
+// More detail (v98): per day, webstats/x-YYYY-MM-DD holds counts of different visitors by rough town (c), how they found
+// the website (s), phone or computer (v), and how many looked at each page (p). Read for the period picked here.
+let webX={},webPer=7;
+const paintVisits=()=>{const v=$("wVisits");if(v&&xKind==="site")v.innerHTML=visitorsHtml()};
+async function loadWebX(fresh){if(!db)return;const t=ukDay(),ks=[...Array(webPer)].map((_,i)=>addDays(t,-i));
+  await Promise.all(ks.filter(k=>!(k in webX)||(fresh&&k===t)).map(async k=>{try{const sn=await db.doc("webstats/x-"+k).get();webX[k]=sn.exists?sn.data()||{}:{}}catch(_){}}));paintVisits()}
+function visitDetailHtml(){const t=ukDay(),ks=[...Array(webPer)].map((_,i)=>addDays(t,-i)),tot={c:{},s:{},v:{},p:{}};
+  ks.forEach(k=>{const x=webX[k]||{};Object.keys(tot).forEach(kind=>{const m=x[kind]&&typeof x[kind]==="object"?x[kind]:{};Object.entries(m).forEach(([n,v])=>{v=Math.max(0,+v||0);if(v)tot[kind][n]=(tot[kind][n]||0)+v})})});
+  const box=(title,kind,note,top)=>{let r=Object.entries(tot[kind]).sort((a,b)=>b[1]-a[1]);const all=r.reduce((a,x)=>a+x[1],0);
+    if(r.length>top){const rest=r.slice(top-1).reduce((a,x)=>a+x[1],0);r=r.slice(0,top-1).concat([["Everywhere else",rest]])}
+    const max=Math.max(1,...r.map(x=>x[1]));
+    return `<div style="flex:1;min-width:260px;border:1px solid var(--parch2);border-radius:12px;padding:8px 12px"><b>${title}</b>`+
+      (r.length?r.map(([n,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:14px"><span style="width:44%;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n)}</span><span style="flex:1;height:10px;background:var(--parch2);border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(v/max*100)}%;background:var(--wine,#B0432B)"></i></span><b style="width:64px;text-align:right;flex:none">${v} <small style="opacity:.6;font-weight:400">${Math.round(v/Math.max(1,all)*100)}%</small></b></div>`).join(""):`<p class="trial" style="margin:6px 0">Nothing yet for these days.</p>`)+
+      (note?`<small style="display:block;opacity:.7;margin-top:4px">${note}</small>`:"")+`</div>`};
+  return `<div class="pqrow" style="gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 8px"><b style="margin-right:4px">More detail:</b>`+
+    [[1,"Today"],[7,"Last 7 days"],[30,"Last 30 days"]].map(([n,l])=>`<button class="btn ${webPer===n?"pri":"sec"}" data-wper="${n}">${l}</button>`).join("")+`</div>`+
+    `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:stretch">`+
+    box("📍 Where they are","c","Rough town from their internet connection. Phones on 4G/5G often show a bigger town nearby, such as Manchester or Leeds.",8)+
+    box("🔎 How they found the website","s","Direct = typed the address, a bookmark, or an app that doesn't say. Add ?utm_source=instagram (or flyer, qr…) to links you share to see them here.",8)+
+    box("📄 Pages they looked at","p","Each person counted once per page per day.",8)+
+    box("📱 Phone or computer","v","",4)+`</div>`}
 function visitorsHtml(){const d=webStats&&typeof webStats==="object"?webStats:{},t=ukDay(),n=k=>Math.max(0,+d[k]||0);
   const keys=Object.keys(d).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort();
   const head=`<div class="gl-title"><span>👥 Visitors (different people each day)</span><em>Today: ${n(t)}</em></div>`;
-  const tip=`<p class="trial">Your own visits: open <b>trattoria57.co.uk/?notme</b> once on each of your phones and computers (or tap the button below on this one) and they won't be counted. Each person is counted once a day, however many pages they open. No cookies, and nobody's details are kept: just one number a day.</p>`;
+  const tip=`<p class="trial">Your own visits: open <b>trattoria57.co.uk/?notme</b> once on each of your phones and computers (or tap the button below on this one) and they won't be counted. Each person is counted once a day, however many pages they open. No cookies, and nobody's details or internet addresses are kept: just totals.</p>`;
   if(!keys.length)return head+`<p class="trial">No visitors counted yet. Counting starts once it's switched on; numbers show here from then.</p>`+tip+`<button class="btn sec" data-wnotme style="margin:4px 0 12px">🙈 Don't count this device</button>`;
   const days=[...Array(14)].map((_,i)=>addDays(t,-i)),first=keys[0];
   const sum=m=>[...Array(m)].reduce((a,_,i)=>a+n(addDays(t,-i)),0),max=Math.max(1,...days.map(n));
   const wk=sum(7),wkDays=Math.min(7,[...Array(7)].filter((_,i)=>addDays(t,-i)>=first).length)||1;
-  const bars=days.filter(k=>k>=first).map(k=>`<div style="display:flex;align-items:center;gap:10px;margin:3px 0"><span style="width:110px;flex:none;font-size:14px">${esc(dayLabel(k)==="Tomorrow"?k:dayLabel(k))}</span><span style="flex:1;height:14px;background:var(--parch2);border-radius:7px;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(n(k)/max*100)}%;background:var(--wine,#B0432B)"></i></span><b style="width:42px;text-align:right;flex:none">${n(k)}</b></div>`).join("");
+  const bars=days.filter(k=>k>=first).map(k=>`<div style="display:flex;align-items:center;gap:10px;margin:3px 0"><span style="width:110px;flex:none;font-size:14px">${esc(visitDay(k))}</span><span style="flex:1;height:14px;background:var(--parch2);border-radius:7px;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(n(k)/max*100)}%;background:var(--wine,#B0432B)"></i></span><b style="width:42px;text-align:right;flex:none">${n(k)}</b></div>`).join("");
   return head+`<div class="pqrow" style="gap:10px;flex-wrap:wrap;margin:6px 0 10px">`+
     [["Today",n(t)],["Yesterday",n(addDays(t,-1))],["Average a day (last 7 days)",Math.round(wk/wkDays)],["Last 30 days, added up",sum(30)]].map(([l,v])=>`<div style="flex:1;min-width:120px;border:1px solid var(--parch2);border-radius:12px;padding:8px 12px"><small style="display:block;opacity:.75">${l}</small><b style="font-size:24px">${v}</b></div>`).join("")+
-    `</div>`+bars+tip+`<button class="btn sec" data-wnotme style="margin:4px 0 12px">🙈 Don't count this device</button>`}
+    `</div>`+bars+visitDetailHtml()+tip+`<button class="btn sec" data-wnotme style="margin:4px 0 12px">🙈 Don't count this device</button>`}
 function webPicPick(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");
   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);let q=.82,d=c.toDataURL("image/jpeg",q);
   while(d.length>600000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}webPicNew=d;webPicDel=false;const f2=siteForm();webDoc=f2;renderSiteMgr();toast("Picture added: tap Save changes")};
@@ -5695,7 +5718,7 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
   if(db)webUnsub=db.doc("settings/web").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;webDoc=cleanWeb(sn.exists?sn.data():{});renderSiteMgr()},()=>{});
   webDoc=webDoc||cleanWeb({});
   if(webStatsUnsub){try{webStatsUnsub()}catch(_){}webStatsUnsub=null}
-  if(db)webStatsUnsub=db.doc("webstats/days").onSnapshot(sn=>{if(xKind!=="site"&&webStatsUnsub){try{webStatsUnsub()}catch(_){}webStatsUnsub=null;return}webStats=(sn.exists&&sn.data().d)||{};const v=$("wVisits");if(v&&xKind==="site")v.innerHTML=visitorsHtml()},()=>{});
+  if(db)webStatsUnsub=db.doc("webstats/days").onSnapshot(sn=>{if(xKind!=="site"&&webStatsUnsub){try{webStatsUnsub()}catch(_){}webStatsUnsub=null;return}webStats=(sn.exists&&sn.data().d)||{};paintVisits();loadWebX(true)},()=>{});
   openX("site","🌐 Website manager","Everything on trattoria57.co.uk that changes day to day. Saved changes show the next time someone opens the website",e=>{
     const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
@@ -5704,6 +5727,7 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
     if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
     if(e.target.closest("[data-wpicdel]")){webPicNew="";webPicDel=true;const f=siteForm();webDoc=f;renderSiteMgr();return}
     if(e.target.closest("[data-wpopoff]")){const f=siteForm();f.pop.on=false;saveSite(f);return}
+    const wp=e.target.closest("[data-wper]");if(wp){webPer=+wp.dataset.wper||7;paintVisits();loadWebX(false);return}
     if(e.target.closest("[data-wnotme]")){try{window.open("https://trattoria57.co.uk/?notme","_blank","noopener")}catch(_){}return}
     if(e.target.closest("[data-wview]")){try{window.open("https://trattoria57.co.uk/?v="+Date.now(),"_blank","noopener")}catch(_){}return}
   });renderSiteMgr()}
@@ -6832,7 +6856,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261209233000";const APP_VER=97;   // both stamped by the publish script
+const APP_BUILD="20261210003000";const APP_VER=98;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
