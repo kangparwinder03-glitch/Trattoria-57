@@ -1145,6 +1145,7 @@ a[href^="#"]:active{filter:brightness(.9)}
     </div>
     <div class="sh-foot">
       <button class="btn dng" id="shClear">Cancel booking</button>
+      <button class="btn sec" id="shMove">↔ Move to another table</button>
       <button class="btn dng" id="shNoShow">🚫 No-show</button>
       <button class="btn dng" id="shWalkOut">🚶 Walked out</button>
       <button class="btn sec" id="shSplit">Split tables</button>
@@ -1478,7 +1479,7 @@ function groupsFromOldTables(t){
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(typeof b.bid==="string"&&b.bid?{bid:str(b.bid,24)}:{}),...(+b.tell?{tell:+b.tell}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
 }
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
@@ -2013,7 +2014,7 @@ function openSheet(id,slot){
   sizeNote();
   $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
   showReg("shReg",(guests[0]||{}).phone,b&&b.email);
-  $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
+  $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shMove").style.display=$("shClear").style.display;$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
@@ -2057,8 +2058,9 @@ $("shSave").onclick=()=>{
   const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,later=String(slot).startsWith("q:");
   const old=later?bkRef(state,slot):slot?null:state.bookings[L];
   const isNew=!old;
-  const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
-    sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
+  // an edit keeps everything else the booking carries (the website mark, a pre-order, its booking id): editing is internal, the customer isn't emailed again
+  const nb=Object.assign(old?bareBk(old):{},old?{}:{bid:newLaterId()},{time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
+    sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0});
   const go=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
@@ -2087,9 +2089,36 @@ function unjoinAfter(g){if(!g||g.length<2||activeFor(g).length)return;
   const keep=DEFAULT_GROUPS().filter(d=>d.every(i=>g.includes(i)));
   const ng=state.groups.filter(x=>!x.some(i=>g.includes(i))).concat(keep);
   if(JSON.stringify(ng)!==JSON.stringify(state.groups))commit(ng,new Set(g),true)}
+// what the Cancel booking question tells staff: cancelling is the one thing on the till that tells the customer
+const tellTxt=b=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((b&&b.email)||"")?"The customer gets an email saying their booking is cancelled. To change tables instead, use ↔ Move to another table.":b&&b.web?"The customer is told in the app (if they use it). To change tables instead, use ↔ Move to another table.":"";
+// ---- move a booking that hasn't sat down yet to another table (Dec 2026). Internal only: the customer is never emailed or told.
+// (A party that's sitting down with orders moves from the order screen: Move table.)
+function openBkMove(){
+  if(readOnly){toast("View only");return}
+  const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,ref=String(slot).startsWith("q:")?slot:"b:"+L,b=bkRef(state,ref);
+  if(!b||b.walkin)return;if(!ref.startsWith("q:")&&activeFor(g).length){toast("This table has orders — use Move table on the order screen");return}
+  const who=(b.guests[0]&&b.guests[0].name)||"this booking",n=partyOf(b);
+  const opts=unitsOf(state.groups).filter(u=>!u.includes(L)).map(u=>({u,cl:clashesAt(state,u,b.time,""),seats:seatsOf(u)}));
+  openX("bkmove",`Move ${who}'s ${b.time||""} booking to…`,"Only the table changes. The customer isn't emailed or told.",e=>{
+    const bt=e.target.closest("[data-mv]");if(!bt)return;const o=opts.find(x=>leadOf(x.u)===+bt.dataset.mv);if(!o)return;closeX();
+    const warn=[];if(o.cl.length)warn.push(`${gname(o.u)} also has ${clashTxt(o.cl)}.`);if(n>o.seats)warn.push(`It seats ${o.seats} and the booking is for ${n}.`);
+    const go=()=>moveBooking(ref,leadOf(o.u),who);if(warn.length)ask("Move it anyway?",warn.join(" "),go);else go()});
+  const sec=(z,t)=>{const l=opts.filter(o=>T[o.u[0]].zone===z).sort((a,c)=>(a.cl.length?1:0)-(c.cl.length?1:0)||(a.seats<n?1:0)-(c.seats<n?1:0)||a.seats-c.seats);
+    return l.length?`<div class="gl-title"><span>${t}</span></div><div class="tpick">${l.map(o=>`<button data-mv="${leadOf(o.u)}" class="${o.cl.length||o.seats<n?"busy":o.seats>=n?"best":""}">${esc(gname(o.u))}<small>${o.cl.length?"booked "+esc(o.cl.map(x=>x.b.time).join(", ")):o.seats+" seats"}</small></button>`).join("")}</div>`:""};
+  $("xBody").innerHTML=(sec("din","Restaurant")+sec("bar","Bar"))||`<div class="empty">No other tables.</div>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Cancel</button>`;
+}
+function moveBooking(ref,to,who){
+  if(readOnly){toast("View only");return}
+  const src=bkRef(state,ref);if(!src){toast("That booking was changed on another tablet");closeSheet();return}
+  const b=bareBk(src);if(ref.startsWith("q:"))delete state.later[ref.slice(2)];else delete state.bookings[ref.slice(2)];
+  const tg=groupFor(to),Lt=leadOf(tg);placeBooking(state,Lt,b);turnTables(state);pendBk(Lt,b);save();closeSheet();
+  toast(`${who}'s booking moved to ${gname(tg)} · nothing sent to the customer`,3500);
+}
+$("shMove").onclick=openBkMove;
 function endBooking(L,kind){
   const bk=state.bookings[L];if(!bk)return;const g=groupFor(L);
-  state.done=(state.done||[]).concat([Object.assign({},bk,{status:kind,label:gname(g),paidAt:Date.now()})]).slice(-300);
+  state.done=(state.done||[]).concat([Object.assign({},bk,{status:kind,label:gname(g),paidAt:Date.now()},kind==="cancelled"?{tell:Date.now()}:{})]).slice(-300);
   delete state.bookings[L];delete carts[L];delete cartOwner[L];dropPend(L);save();unjoinAfter(g);render();
   toast(kind==="noshow"?`${gname(g)} marked no-show · table free`:kind==="walkout"?`🚶 ${gname(g)} walked out · table free`:`Booking cancelled · ${gname(g)} free`);
 }
@@ -2099,7 +2128,7 @@ function askEnd(L,kind){
   if(activeFor(groupFor(L)).length){toast("This table still has orders — take payment, or delete the orders (manager) first",4500);return}
   if(kind==="cancelled"&&bk.walkin)kind="walkout";
   ask(kind==="noshow"?`${who} didn't turn up?`:kind==="walkout"?`${gname(groupFor(L))} walked out?`:`Cancel ${who}'s booking?`,
-      kind==="noshow"?"Marks it as a no-show and frees the table. It's kept in the day report.":kind==="walkout"?"They sat down but left without ordering. The table goes back to free and it's counted as a walk-out in the day report.":"Frees the table. The booking is kept in the records as cancelled.",
+      kind==="noshow"?"Marks it as a no-show and frees the table. It's kept in the day report.":kind==="walkout"?"They sat down but left without ordering. The table goes back to free and it's counted as a walk-out in the day report.":"Frees the table. The booking is kept in the records as cancelled. "+tellTxt(bk),
       ()=>{if($("ordOv").classList.contains("show"))closeOrder();if($("sheetOv").classList.contains("show"))closeSheet();endBooking(L,kind)});
 }
 $("oStrip").addEventListener("click",e=>{if(e.target.closest("[data-wf]")&&ord&&!ord.pickup){const L=leadOf(curGroup());closeOrder();openSheet(L,"first");return}const b=e.target.closest("[data-end]");if(!b||!ord)return;askEnd(leadOf(curGroup()),b.dataset.end)});
@@ -2107,8 +2136,8 @@ $("shNoShow").onclick=()=>{askEnd(leadOf(groupFor(sheetGroup[0])),"noshow")};
 $("shWalkOut").onclick=()=>{askEnd(leadOf(groupFor(sheetGroup[0])),"walkout")};
 $("shClear").onclick=()=>{const slot=sheetSlot;
   if(String(slot).startsWith("q:")){if(readOnly){toast("View only");return}const id=slot.slice(2),b=state.later[id];if(!b)return;const who=(b.guests[0]&&b.guests[0].name)||"this booking";
-    ask(`Cancel ${who}'s ${b.time} booking?`,"Takes it off this table. It's kept in the records as cancelled.",()=>{const bk=state.later[id];if(!bk)return;
-      state.done=(state.done||[]).concat([Object.assign(bareBk(bk),{status:"cancelled",label:gname(groupFor(bk.table)),paidAt:Date.now()})]).slice(-300);delete state.later[id];save();
+    ask(`Cancel ${who}'s ${b.time} booking?`,"Takes it off this table. It's kept in the records as cancelled. "+tellTxt(b),()=>{const bk=state.later[id];if(!bk)return;
+      state.done=(state.done||[]).concat([Object.assign(bareBk(bk),{status:"cancelled",label:gname(groupFor(bk.table)),paidAt:Date.now(),tell:Date.now()})]).slice(-300);delete state.later[id];save();
       if($("sheetOv").classList.contains("show"))closeSheet();toast(`${who}'s ${bk.time} booking cancelled`)});return}
   askEnd(leadOf(groupFor(sheetGroup[0])),"cancelled")};
 $("shJoin").onclick=()=>{
@@ -4858,7 +4887,7 @@ $("nbSave").onclick=async()=>{
   if(!nb.table){toast("Pick a table");return}
   const st=k===dateKey?state:await loadDay(k);
   const g=unitsOf(st.groups).find(u=>u.includes(nb.table));const L=leadOf(g);
-  const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
+  const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0,bid:newLaterId()};
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
   nb.okClash=false;
