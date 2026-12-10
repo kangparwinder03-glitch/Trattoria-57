@@ -5963,7 +5963,7 @@ function webNoticeState(n){if(!n.on)return "Off";const t=new Date().toLocaleDate
   if(n.from&&n.from>t)return "Starts "+dayLabel(n.from);if(n.until&&n.until<t)return "Finished (its Until date has passed)";return "Showing now"+(n.until?" until "+dayLabel(n.until):"")}
 function popState(p){if(!p.on)return "Off";const t=new Date().toLocaleDateString("en-CA",{timeZone:"Europe/London"});
   if(p.from&&p.from>t)return "Starts "+dayLabel(p.from);if(p.until&&p.until<t)return "Finished (its Until date has passed)";return "Showing now"+(p.until?" until "+dayLabel(p.until):"")}
-function popHtml(P,fld){const pic=webPicNew||(!webPicDel&&P.v?WEB_FN+"?a=pic&v="+P.v:"");
+function webPopHtml(P,fld){const pic=webPicNew||(!webPicDel&&P.v?WEB_FN+"?a=pic&v="+P.v:"");
   return `<div class="gl-title"><span>🎁 Pop-up offer (when someone opens the website)</span><em>${esc(popState(P))}</em></div>
    <p class="trial">A box over the page with a picture, title, description and price, e.g. a Christmas menu or a deal of the week. Customers close it with ✕.</p>
    <label class="gprow" style="justify-content:flex-start;gap:14px"><input type="checkbox" id="wPopOn" ${P.on?"checked":""} style="width:22px;height:22px;flex:none"> <span><b>Show the pop-up on the website</b><small>Untick and save to take it off</small></span></label>
@@ -5991,7 +5991,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="pqrow" style="gap:10px"><div class="fld" style="flex:1;margin:8px 0"><label for="wNotF">Show from (optional)</label><input id="wNotF" type="date" value="${esc(N.from)}"></div><div class="fld" style="flex:1;margin:8px 0"><label for="wNotU">Until (optional, comes off by itself after)</label><input id="wNotU" type="date" value="${esc(N.until)}"></div></div>`+
     `<div class="fld" style="margin:8px 0"><label for="wNotL">Tapping the notice goes to</label><select id="wNotL">${WEB_LINKS.map(([k,t])=>`<option value="${k}" ${N.link===k?"selected":""}>${t}</option>`).join("")}</select></div>`+
     `<div class="pqrow" style="gap:8px;margin:4px 0 12px;flex-wrap:wrap"><button class="btn sec" data-wpush>📣 Also send it to app users</button>${N.on?`<button class="btn sec" data-woff>Take the notice off now</button>`:""}</div>`+
-    popHtml(w.pop,fld)+
+    webPopHtml(w.pop,fld)+
     `<div class="gl-title"><span>🏠 Home page: top</span></div>`+
     fld("w_tagline","Tagline under the logo (at Christmas and Valentine's the seasonal greeting shows instead)",w.tagline,40,false,WEB_STD.tagline)+
     fld("w_intro","Welcome text under the logo",w.intro,300,true,WEB_STD.intro)+
@@ -7061,7 +7061,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261210110000";const APP_VER=99;   // both stamped by the publish script
+const APP_BUILD="20261210113000";const APP_VER=100;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
