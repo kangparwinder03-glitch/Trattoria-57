@@ -18,7 +18,8 @@
 //   POST {a:"forget",key?,card?,push?} → "Delete my data" in the app: deletes the account, switches the loyalty card off
 //                               and wipes its name and phone, and removes this phone's notification sign-up
 //   POST {a:"dq",addr}        → delivery quote: is this address in range, how far, what the delivery charge is
-//   POST {a:"hit",me?}        → a page of the website opened: count today's different visitors (see supabase/web-visits.sql).
+//   POST {a:"hit",p,r,u,me?}  → a page of the website opened: count today's different visitors, where they came from,
+//                               pages, phone or computer and rough town (see supabase/web-visits.sql).
 //                               No cookies; the internet address is scrambled here and never stored. me:1 = the owner's own
 //                               device (opened trattoria57.co.uk/?notme once): not counted
 //
@@ -41,6 +42,7 @@
 //   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
 //   SITE_URL                optional, defaults to the GitHub Pages website
 //   RESEND_API_KEY          emails for website bookings and takeaway orders (see mail.ts)  (missing → no emails)
+//   IPGEO_KEY               optional: website visitors' rough town (ipgeolocation.io free plan). Missing → no towns
 //   GOOGLE_MAPS_KEY         optional: driving distances for delivery (Routes API). Missing → postcode distance × 1.3
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
@@ -1054,15 +1056,65 @@ async function webhook(req: Request) {
   return new Response("ok");
 }
 
-// ---------- website visitor numbers (one number per day for the till; nothing about who visited is kept) ----------
-const BOT_UA = /bot|crawl|spider|slurp|preview|scan|monitor|headless|lighthouse|pingdom|facebookexternalhit|whatsapp|python|curl|wget|java\/|go-http|node-fetch|axios|okhttp/i;
+// ---------- website visitor numbers (counts only; nothing about who visited is kept) ----------
+// The website sends {a:"hit", p: page path, r: the site they came from (host name only), u: campaign tag (?utm_source=),
+// me?}. Counted per day in the database (supabase/web-visits.sql): different visitors, how they found us, phone or
+// computer, which pages they looked at, and their rough town. The town is looked up once per visitor per day from the
+// internet address with IPGeolocation (secret IPGEO_KEY, free plan: ipgeolocation.io → sign up → API key); without a key
+// the town is left out. Only the town is kept, never the address.
+const BOT_UA = /bot|crawl|spider|slurp|preview|scan|monitor|headless|lighthouse|pingdom|facebookexternalhit|whatsapp\/|python|curl|wget|java\/|go-http|node-fetch|axios|okhttp/i;
+const PAGES: Record<string, string> = { "": "Home", index: "Home", menu: "Menu", book: "Book a table", "find-us": "Find us", about: "About us", takeaway: "Takeaway", privacy: "Privacy" };
+function visitPage(path: string) {
+  const k = s(path, 80).toLowerCase().replace(/^\/+|\/+$/g, "").replace(/\.html?$/, "");
+  return PAGES[k] || "Other";
+}
+const SOURCES: [RegExp, string][] = [
+  [/(^|\.)google\./, "Google"], [/(^|\.)(bing|msn)\.com$/, "Bing"], [/(^|\.)(duckduckgo|yahoo|ecosia|search\.brave)\./, "Other search"],
+  [/(^|\.)instagram\.com$/, "Instagram"], [/(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/, "Facebook"],
+  [/(^|\.)tiktok\.com$/, "TikTok"], [/(^|\.)tripadvisor\./, "Tripadvisor"], [/(^|\.)(t\.co|twitter\.com|x\.com)$/, "X (Twitter)"],
+  [/(^|\.)(whatsapp\.com|wa\.me)$/, "WhatsApp"], [/(^|\.)(justeat|just-eat|ubereats|deliveroo)\./, "Food delivery apps"],
+  [/(^|\.)(maps\.apple|apple\.com)$/, "Apple Maps"], [/(^|\.)(yell|thefork|opentable|restaurantguru)\./, "Restaurant guides"],
+];
+const TAGS: Record<string, string> = { ig: "Instagram", insta: "Instagram", instagram: "Instagram", fb: "Facebook", facebook: "Facebook", google: "Google", gmb: "Google", gbp: "Google", tiktok: "TikTok", qr: "QR code", flyer: "QR code", menu: "QR code", app: "Our app", tripadvisor: "Tripadvisor", whatsapp: "WhatsApp", email: "Email" };
+function visitSource(ref: string, tag: string, ua: string) {
+  tag = s(tag, 40).toLowerCase().replace(/[^a-z0-9 _-]/g, "");
+  if (tag) return TAGS[tag] || tag.slice(0, 1).toUpperCase() + tag.slice(1, 30);
+  const h = s(ref, 120).toLowerCase().replace(/^www\./, "");
+  if (h && !/(^|\.)trattoria57\.co\.uk$|github\.io$/.test(h)) {
+    for (const [re, name] of SOURCES) if (re.test(h)) return name;
+    return "Other websites";
+  }
+  if (/Instagram/.test(ua)) return "Instagram";             // Instagram's and Facebook's own browsers often hide where the visitor came from
+  if (/FBAN|FBAV|FB_IAB/.test(ua)) return "Facebook";
+  if (/TikTok|musical_ly|BytedanceWebview/i.test(ua)) return "TikTok";
+  return "Direct";
+}
+const visitDevice = (ua: string) => /iPad|Tablet|Android(?!.*Mobile)/i.test(ua) ? "Tablet" : /Mobi|iPhone|iPod|Android/i.test(ua) ? "Phone" : "Computer";
+async function visitPlace(ip: string): Promise<string> {
+  const key = env("IPGEO_KEY");
+  if (!key || !ip) return "";
+  try {
+    const r = await fetch(`https://api.ipgeolocation.io/v2/ipgeo?apiKey=${encodeURIComponent(key)}&ip=${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return "";
+    const j = await r.json(), L = j.location || j;
+    const town = s(L.city || L.district || "", 40), area = s(L.state_prov || "", 30), country = s(L.country_name || "", 30);
+    if (!country) return "";
+    if (country === "United Kingdom") return town || (area ? `${area} (town unknown)` : "UK (town unknown)");   // UK towns on their own; other countries named
+    return town ? `${town}, ${country}` : country;
+  } catch { return ""; }
+}
 async function hit(b: Doc, req: Request, ip: string) {
   const ua = (req.headers.get("user-agent") || "").slice(0, 300);
   if (!ip || !ua || BOT_UA.test(ua)) return json({ ok: true });
   // the visitor's internet address + browser, scrambled with our own secret key: the database never sees the address
   const k = await hmacHex(env("SUPABASE_SERVICE_ROLE_KEY") || "t57", ip + "|" + ua + "|" + (req.headers.get("accept-language") || "").slice(0, 60));
-  const { error } = await sb.rpc("t57_visit", { k, me: b.me === 1 || b.me === true });
+  const me = b.me === 1 || b.me === true;
+  const { data: isNew, error } = await sb.rpc("t57_visit2", { k, me, pg: visitPage(s(b.p, 80)), src: visitSource(s(b.r, 120), s(b.u, 40), ua), dev: visitDevice(ua) });
   if (error) console.error("visit", error.message);
+  if (isNew === true) {
+    const place = await visitPlace(ip);
+    if (place) { const { error: e2 } = await sb.rpc("t57_visit_place", { k, place }); if (e2) console.error("visit place", e2.message); }
+  }
   return json({ ok: true });
 }
 
