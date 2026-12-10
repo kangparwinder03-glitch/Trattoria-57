@@ -1,7 +1,9 @@
 // Trattoria 57 — automatic emails (Resend, free up to 3,000 a month).
 //
 // Website bookings: the customer gets "We've got your booking" when they book on the website, then "Your table is
-// confirmed" when staff tap Confirmed on the till, or "Your booking has been cancelled" when staff cancel it.
+// confirmed" when staff tap Confirmed on the till, or "Your booking has been cancelled" only when staff press Cancel booking
+// on the till (the tablets mark that booking "tell"). Moving a booking to another table, editing it, joining or splitting
+// tables, or anything else done on the till sends nothing.
 // The owner (⭐ Manager → Settings → Owner email on the till) gets an alert for each new website booking.
 // Website takeaway orders: the customer gets their order with the collection time (card orders: the email they gave Stripe).
 //
@@ -70,7 +72,9 @@ export async function send(deps: MailDeps, m: { to: string; subject: string; htm
 }
 
 // ---------- bookings ----------
-type Bk = { key: string; b: Doc; active: boolean; table: string };
+// key: one booking. Bookings made on the till since Dec 2026 carry their own id (bid), so editing the time doesn't look
+// like a new booking; alt is the older phone+time key, so a booking seen before it had an id isn't emailed again.
+type Bk = { key: string; alt?: string; b: Doc; active: boolean; table: string };
 const digitsOf = (b: Doc) => String(b?.guests?.[0]?.phone || "").replace(/\D/g, "");
 
 // every booking on that day's plan that we may email about, as the tablets see it (bookings + "b:" changes, later "q:",
@@ -90,7 +94,8 @@ export function webBookings(plan: Doc | null): Bk[] {
     const d = digitsOf(b), em = okEmail(b.email) ? String(b.email).trim().toLowerCase() : "";
     if (b.web ? d.length < 10 : !em) return;
     const who = d.length >= 10 ? d : "e" + em.replace(/[^a-z0-9]/g, "").slice(0, 40);
-    out.push({ key: who + "-" + b.time.replace(":", ""), b, active, table });
+    const old = who + "-" + b.time.replace(":", ""), bid = typeof b.bid === "string" ? b.bid.replace(/[^a-z0-9]/gi, "").slice(0, 24) : "";
+    out.push(bid ? { key: "i" + bid, alt: old, b, active, table } : { key: old, b, active, table });
   };
   for (const k in on) add(on[k], true, k);
   for (const k in later) add(later[k], true, String(later[k]?.table || ""));
@@ -122,7 +127,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
     const details = box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name]]);
     if (x.active && st !== "cancelled" && st !== "noshow") {
       // new booking: tell the customer we've got it, and the owner too for a website booking
-      const fresh = !(await had(key, "new")) && (b.web ? await deps.justBooked(date, b.time, digitsOf(b)) : !baseline);
+      const fresh = !(await had(key, "new")) && !(x.alt && (await had(x.alt, "new"))) && (b.web ? await deps.justBooked(date, b.time, digitsOf(b)) : !baseline);
       const won = await once(key, "new", { fresh });
       // an old booking seen for the first time: if it's already confirmed, don't send "confirmed" for it now
       if (won && !fresh && st === "confirmed") await once(key, "ok", { quiet: true });
@@ -161,11 +166,11 @@ export async function bookingMail(deps: MailDeps, date: string) {
       if (st === "confirmed" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && (await once(key, "pok"))) {
         await deps.push(String(b.guests?.[0]?.phone || ""), "Your table is confirmed", `${guests(+b.size || 0)}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
       }
-    } else if (!x.active && st === "cancelled" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && !(await had(key, "pno")) && (await once(key, "pno"))) {
+    } else if (!x.active && st === "cancelled" && +b.tell && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && !(await had(key, "pno")) && (await once(key, "pno"))) {
       await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been cancelled", `${guests(+b.size || 0)}, ${when}. Please call us if this is a mistake.`, { url: "/book" }).catch(() => 0);
     }
-    if (!x.active && st === "cancelled" && email && ((await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh || ((await deps.getDoc("mailed", `bk-${date}-${key}-ok`)) && !(await deps.getDoc("mailed", `bk-${date}-${key}-ok`))?.quiet)) && (await once(key, "cancel"))) {
-      // only when we told them about the booking in the first place
+    // only when staff pressed Cancel booking (b.tell): the till asks "…gets an email saying their booking is cancelled" first
+    if (!x.active && st === "cancelled" && +b.tell && email && (await once(key, "cancel"))) {
       if (live) await send(deps, {
         to: email, reply: owner, subject: `Your booking at Trattoria 57 has been cancelled`,
         html: page(`Your booking has been cancelled`, [
