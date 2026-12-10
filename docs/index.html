@@ -1533,18 +1533,38 @@ function unitsOf(groups){
   const units=groups.map(g=>g.slice());for(let i=1;i<=N;i++)if(!inG.has(i)&&!isSpare(i))units.push([i]);   // a spare table not joined on is in storage
   return units;
 }
+// the two rows a corner party follows, each listed from the wall end (6 and 7 meet at the corner)
+const LROWS=[["6","5","4","3","2","1B","1A"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
+function lPath(g,pos){
+  const [top,bot]=LROWS,t6=top[0],t7=bot[0];if(!g.includes(t6)||!g.includes(t7))return null;
+  const np={},order=[];
+  const row=(ids,x0,cy)=>{let x=x0;for(const id of ids.filter(i=>g.includes(i))){x-=T[id].w;np[id]={x:Math.round(x),y:Math.round(cy-T[id].h/2)};order.push(id)}};
+  const h6=homePos(t6);np[t6]={x:h6.x,y:h6.y};order.push(t6);
+  row(top.slice(1),h6.x,h6.y+T[t6].h/2);
+  const x7=Math.round(h6.x+T[t6].w/2-T[t7].w/2),y7=h6.y+T[t6].h;np[t7]={x:x7,y:y7};order.push(t7);
+  row(bot.slice(1),x7,y7+T[t7].h/2);
+  // every table top has to be on the floor and clear of the walls and of the tables not in the party
+  for(const id of order){const c={x:np[id].x,y:np[id].y,w:T[id].w,h:T[id].h};
+    if(!ZONES.some(z=>inside(c,z))||WALLS.some(w=>hit(c,{x:w[0],y:w[1],w:w[2],h:w[3]})))return null;
+    for(let o=1;o<=N;o++){if(g.includes(o)||(isSpare(o)&&pos[o].x<0))continue;if(hit(c,{x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h}))return null}}
+  return {pos:np,order};
+}
 function layoutFrom(groups){
   const pos={};for(let id=1;id<=N;id++)pos[id]=homePos(id);
   let ok=true;
   for(const g0 of groups){
     // a combo (6+7) stands at its own spots; any other tables joined on go next to it as usual
-    const cb=comboIn(g0),g=cb?cb.ids.concat(g0.filter(i=>!cb.ids.includes(i))):g0;
-    const a=g[0],placed=[a];
-    if(cb){for(const id of cb.ids){const p=cb.at[id],box=fp(id,p.x,p.y),h=homePos(id),stays=h.x===p.x&&h.y===p.y;
+    const cb=comboIn(g0);let g=cb?cb.ids.concat(g0.filter(i=>!cb.ids.includes(i))):g0;
+    let a=g[0],placed=[a],k0=cb?cb.ids.length:1;
+    // a big party round the corner (owner, Dec 2026): it follows the room — 3,4,5,6 along the top row pushed up to 6,
+    // 7 tucked under 6 by the wall, then 8,9,10,11 along the bottom row pushed up to 7. One long L, no odd shapes.
+    const Lp=cb&&g0.length>cb.ids.length?lPath(g0,pos):null;
+    if(Lp){Object.assign(pos,Lp.pos);g=Lp.order.concat(g0.filter(i=>!Lp.order.includes(i)));a=Lp.order[0];placed=Lp.order.slice();k0=Lp.order.length}
+    else if(cb){for(const id of cb.ids){const p=cb.at[id],box=fp(id,p.x,p.y),h=homePos(id),stays=h.x===p.x&&h.y===p.y;
         for(let o=1;o<=N&&!stays;o++){if(g.includes(o))continue;if(hit(box,fp(o,pos[o].x,pos[o].y))){ok=false;break}}
         pos[id]={x:p.x,y:p.y};if(!placed.includes(id))placed.push(id)}
       if(!ok)break}
-    for(let k=cb?cb.ids.length:1;k<g.length;k++){
+    for(let k=k0;k<g.length;k++){
       const m=g[k],t=T[m],at=T[a];
       const xs=placed.map(id=>pos[id].x),xe=placed.map(id=>pos[id].x+T[id].w);
       const cy=pos[a].y+at.h/2,y=Math.round(cy-t.h/2);
@@ -1773,8 +1793,14 @@ function render(){
     const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
     const top=b||os?short:"";
     let bw=x1-x0,bh=a.h,lx=x0,ly=p0.y;
-    {const y0=Math.min(...g.map(id=>state.tables[id].y)),y1=Math.max(...g.map(id=>state.tables[id].y+T[id].h));if(comboIn(g)||y0<p0.y-a.h/2||y1>p0.y+a.h*1.5){ly=y0;bh=y1-y0}}   // 6+7 stand one above the other; a party spread over rows gets one label over all of it
-    if(rot){lx=x0+bw/2-bh/2;ly=p0.y+bh/2-bw/2;[bw,bh]=[bh,bw]}
+    if(comboIn(g)&&g.length===2){ly=Math.min(...g.map(id=>state.tables[id].y));bh=Math.max(...g.map(id=>state.tables[id].y+T[id].h))-ly}   // 6+7 stand one above the other
+    else if(g.length>2){   // a party over two rows (the L round the corner): the label sits on the row with most of its tables
+      const cyOf=id=>state.tables[id].y+T[id].h/2,rows=[];
+      g.forEach(id=>{const r=rows.find(r=>Math.abs(r.cy-cyOf(id))<40);if(r)r.ids.push(id);else rows.push({cy:cyOf(id),ids:[id]})});
+      if(rows.length>1){const r=rows.sort((p,q)=>q.ids.length-p.ids.length)[0].ids;
+        lx=Math.min(...r.map(id=>state.tables[id].x));bw=Math.max(...r.map(id=>state.tables[id].x+T[id].w))-lx;
+        ly=Math.min(...r.map(id=>state.tables[id].y));bh=Math.max(...r.map(id=>state.tables[id].y+T[id].h))-ly}}
+    if(rot){const cx=lx+bw/2,cy=ly+bh/2;lx=cx-bh/2;ly=cy-bw/2;[bw,bh]=[bh,bw]}   // turned plan: same centre, label turned
     lHtml+=`<div class="glabel${b?" booked":""}${rot?" rot":""}${effArea()!=="all"&&a.zone!==effArea()?" dim":""}" data-g="${g.join(",")}" style="left:${lx}px;top:${ly}px;width:${bw}px;height:${bh}px">
       ${top?`<div class="n">${esc(top)}</div>`:""}<div class="m${b||os?"":" big"}">${esc(main)}</div>${sub?`<div class="s">${sub}</div>`:""}${nx?`<div class="nx">Next ${esc(nx.time||"later")}${nxt.length>1?" +"+(nxt.length-1):""}</div>`:""}${(()=>{const tm=os&&tableTimer(activeFor(g));return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${os?`<div class="ord ${os.st}${fl?" flash":""}">${fl==="srv"?"🔔 Ready":fl==="qr"?"📱 QR order":fl==="call"?"🙋 Waiter":ST_LABEL[os.st]}</div>`:b?`${webBk(b)?`<div class="wbk">ONLINE BOOKING</div>`:""}<div class="st${b.status==="confirmed"?" c":""}">${b.status==="confirmed"?"✓ Confirmed":"Pending"}</div>`:""}</div>`;
   }
