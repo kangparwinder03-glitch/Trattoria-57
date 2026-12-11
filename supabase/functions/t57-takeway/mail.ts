@@ -25,6 +25,8 @@ export type MailDeps = {
   justBooked: (date: string, time: string, digits: string) => Promise<boolean>;
   // a push notification to the customer app on that phone number (0 = no app registered)
   push?: (phone: string, title: string, body: string, data?: Doc) => Promise<number>;
+  // a text message to a UK mobile (false = texts aren't set up, or it didn't go)
+  text?: (phone: string, body: string) => Promise<boolean>;
 };
 
 const R = { name: "Trattoria 57", addr: "55/57 Gisburn Road, Barnoldswick, BB18 5HB", tel: "01282 816554", site: "https://trattoria57.co.uk" };
@@ -35,6 +37,21 @@ const okEmail = (e: unknown) => typeof e === "string" && e.length <= 80 && /^[^\
 const t12 = (t: string) => { if (!/^\d\d:\d\d$/.test(t || "")) return t || ""; if (t === "12:00") return "12 noon"; let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + pad(m) : "") + ap; };
 const longDate = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }); };
 const guests = (n: number) => `${n} ${n === 1 ? "guest" : "guests"}`;
+const shortDay = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); };
+
+// Booking references (Dec 2026): the link in emails and texts opens a page on the website that opens the app on this
+// booking, or sends them to the App Store first. Pre-ordering food is in the app only.
+export const preLink = (ref: string) => `${R.site}/preorder.html?ref=${encodeURIComponent(ref)}`;
+export function bookingText(b: Doc, date: string) {
+  const f0 = String(b.guests?.[0]?.name || "").trim().split(/\s+/)[0] || "", f = f0 ? " " + f0.charAt(0).toUpperCase() + f0.slice(1) : "";
+  return `Trattoria 57: thanks${f}! Your booking for ${+b.size || 0} on ${shortDay(date)} at ${t12(b.time)}. Ref ${b.ref}. ` +
+    `Pre-order your food in our app: ${preLink(b.ref)}`;
+}
+const refRows = (b: Doc) => b.ref ? [
+  box([["Booking reference", String(b.ref)]]),
+  p(`<b>Pre-order your food</b> in the Trattoria 57 app, so it's ready to go when you arrive. Open the app, tap <b>Book</b>, then <b>Pre-order food</b> and type <b>${esc(b.ref)}</b>.`),
+  p(`<a href="${preLink(b.ref)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px">Pre-order in the app</a>`),
+] : [];
 
 // a plain, warm email in the restaurant's cream and red
 function page(title: string, rows: string[], foot = "") {
@@ -73,8 +90,9 @@ export async function send(deps: MailDeps, m: { to: string; subject: string; htm
 type Bk = { key: string; b: Doc; active: boolean; table: string };
 const digitsOf = (b: Doc) => String(b?.guests?.[0]?.phone || "").replace(/\D/g, "");
 
-// every booking on that day's plan that we may email about, as the tablets see it (bookings + "b:" changes, later "q:",
-// finished "done"/"d:"): website bookings, and bookings staff made on the till with the customer's email (not walk-ins)
+// every booking on that day's plan that we may email (or text) about, as the tablets see it (bookings + "b:" changes, later "q:",
+// finished "done"/"d:"): website bookings, and bookings staff made on the till with the customer's email or, with a
+// booking reference, their phone number (not walk-ins)
 export function webBookings(plan: Doc | null): Bk[] {
   if (!plan || typeof plan !== "object") return [];
   const on: Record<string, Doc> = {}, later: Record<string, Doc> = {};
@@ -88,7 +106,7 @@ export function webBookings(plan: Doc | null): Bk[] {
   const add = (b: Doc, active: boolean, table: string) => {
     if (!b || typeof b !== "object" || b.walkin || !/^\d\d:\d\d$/.test(b.time || "")) return;
     const d = digitsOf(b), em = okEmail(b.email) ? String(b.email).trim().toLowerCase() : "";
-    if (b.web ? d.length < 10 : !em) return;
+    if (b.web ? d.length < 10 : !em && !(b.ref && d.length >= 10)) return;   // till bookings: an email, or a reference and a phone to text
     const who = d.length >= 10 ? d : "e" + em.replace(/[^a-z0-9]/g, "").slice(0, 40);
     out.push({ key: who + "-" + b.time.replace(":", ""), b, active, table });
   };
@@ -122,11 +140,15 @@ export async function bookingMail(deps: MailDeps, date: string) {
     const details = box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name]]);
     if (x.active && st !== "cancelled" && st !== "noshow") {
       // new booking: tell the customer we've got it, and the owner too for a website booking
-      const fresh = !(await had(key, "new")) && (b.web ? await deps.justBooked(date, b.time, digitsOf(b)) : !baseline);
+      // (a till booking with a reference: new if the reference was given out in the last few hours)
+      const fresh = !(await had(key, "new")) && (b.web ? await deps.justBooked(date, b.time, digitsOf(b))
+        : b.ref ? Date.now() - (+(await deps.getDoc("bkref", String(b.ref)))?.at || 0) < 6 * 3600e3 : !baseline);
       const won = await once(key, "new", { fresh });
       // an old booking seen for the first time: if it's already confirmed, don't send "confirmed" for it now
       if (won && !fresh && st === "confirmed") await once(key, "ok", { quiet: true });
       if (won && fresh) {
+        // the booking reference and the app link by text: phone and website bookings (an app booking is already in the app)
+        if (b.ref && !b.app && deps.text && digitsOf(b).length >= 10 && (await once(key, "sms"))) await deps.text(String(b.guests?.[0]?.phone || ""), bookingText(b, date)).catch(() => false);
         if (live && owner && b.web) {
           await send(deps, {
             to: owner, reply: email, subject: `New website booking: ${name || "Guest"}, ${guests(+b.size || 0)}, ${longDate(date)} ${t12(b.time)}`,
@@ -143,6 +165,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
             html: page(`Grazie, ${first}!`, [
               p("We've received your booking request:"), details,
               p("It isn't confirmed yet. We'll email you again as soon as we've confirmed your table, usually within a few hours."),
+              ...refRows(b),
               p(`Need to change anything? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
             ]),
           }) && sent++;
@@ -153,6 +176,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
           to: email, reply: owner, subject: `Your table is confirmed: ${longDate(date)} at ${t12(b.time)}`,
           html: page(`Your table is confirmed, ${first}`, [
             p("We look forward to seeing you:"), details,
+            ...(b.pre ? [] : refRows(b)),
             p("Please tell us about any allergies when you arrive. If your plans change, please call us so we can give the table to someone else."),
           ]),
         }) && sent++;
