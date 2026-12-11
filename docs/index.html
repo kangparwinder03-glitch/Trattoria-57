@@ -3698,7 +3698,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
       if(ord.pickup&&!ord.walk&&tkPct()>0)t.tko=tkPct();   // automatic takeaway discount: the % is saved on the order, so changing the setting never changes old bills
       return t});
     bt.disabled=true;const unstick=setTimeout(()=>{if(bt.isConnected)bt.disabled=false},15000);
-    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk),fromPre=ord.fromPre||0;
+    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk),fromPre=ord.fromPre||(c.find(x=>x.fp)||{}).fp||0;   // the pre-order's lines carry its version, so it's marked sent even if the screen was closed in between
     try{for(const t of made){await putTicket(t);if(!tickets.find(x=>x.id===t.id))tickets.push(t)}
       showUndo(made.map(t=>t.id),cartCopy,noteCopy,leadNow);alexaSay(made);
       carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;
@@ -6489,9 +6489,13 @@ $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
   if(e.target.closest("[data-predel]")&&ord.pre){const ref=ord.pre.ref;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=bkRef(state,ref);if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
   if(e.target.closest("[data-preedit]")){startPre("b:"+ord.lead);renderOrder();return}
   if(e.target.closest("[data-prego]")){const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
-    carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).concat(carts[ord.lead]||[]);keepCarts();
+    // already sent once (the "sent" mark can go missing if the order screen was closed before Send): ask before a second copy
+    const key=x=>(x.g||"")+"|"+x.n,want=b.pre.items.map(key),same=activeFor(curGroup()).find(t=>{const have=t.items.filter(x=>!x.v).map(key);return want.length&&want.filter(k=>have.includes(k)).length>=Math.ceil(want.length*0.6)});
+    const go=()=>{if(!ord)return;
+    carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).map(x=>Object.assign(x,{fp:b.pre.ver})).concat(carts[ord.lead]||[]);keepCarts();
     ord.note=["PRE-ORDER",b.pre.note].filter(Boolean).join(" · ");ord.fromPre=b.pre.ver;ord.tab="menu";ord.review=true;ord.covers=Math.max(1,partyOf(b));renderOrder();
-    toast("Check it, then tap Send to kitchen");return}
+    toast("Check it, then tap Send to kitchen")};
+    if(same)ask("This pre-order looks like it's already been sent",`Order ${same.no||""} at ${timeOf(same.createdAt)} already has these dishes. Send them all again?`,go);else go();return}
 });
 // the ticket: big and bold so it can't be mistaken for tonight's orders
 function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
