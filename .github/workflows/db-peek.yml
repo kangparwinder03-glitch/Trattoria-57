@@ -27,14 +27,14 @@ jobs:
           print("== latest printjobs")
           for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=5", headers=A) or []:
               d = r["data"]; print(r["id"], d.get("to"), d.get("title"), "created", int((now - d.get("createdAt", 0)) / 1000), "s ago", "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== ORDERS ON TABLES 3-8 TODAY (dishes only, no names)")
+          print("== ORDERS ON TABLES 9-11 TODAY (dishes only, no names)")
           from datetime import datetime, timedelta
           from zoneinfo import ZoneInfo
           day = (datetime.now(ZoneInfo("Europe/London")) - timedelta(hours=5)).strftime("%Y-%m-%d")
           rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) or []
           for r in rows:
               d = r["data"] or {}
-              if d.get("pickup") or not set(d.get("tables") or []) & {13,14,15,16,17,18}: continue
+              if d.get("pickup") or not set(d.get("tables") or []) & {19,20,21,22,23,26}: continue
               ca = datetime.fromtimestamp((d.get("createdAt") or 0)/1000, ZoneInfo("Europe/London")).strftime("%H:%M")
               print("TICKET", r["id"], "label", d.get("label"), "tables", d.get("tables"), d.get("station"), "rung in", ca, "status", d.get("status"), "closed", d.get("closed"), "paid", d.get("paid"), "covers", d.get("covers"), "no", d.get("no"), "keys", sorted(d.keys()))
               for x in d.get("items") or []:
@@ -43,9 +43,15 @@ jobs:
           for r in pl:
               d = r["data"] or {}
               for k, v in d.items():
-                  if k.startswith("d:") and "3+4+5" in k:
+                  if k.startswith("d:") and "9+10" in k:
                       v = dict(v or {}); g = v.pop("guests", None)
-                      print("DONE", k.split("_")[0], k.split("_")[1], {kk: v.get(kk) for kk in ("time","size","status","label","paidAt","walkin","pre")}, "guests named:", len([x for x in (g or []) if (x or {}).get("name")]))
+                      print("DONE", k.split("_")[0], k.split("_")[1], {kk: v.get(kk) for kk in ("time","size","status","label","paidAt","walkin")}, "guests named:", len([x for x in (g or []) if (x or {}).get("name")]))
+              for k, v in d.items():
+                  if (k.startswith("b:") and k[2:] in ("19","20","21","22","23","26")) or k == "bookings":
+                      vv = v if k != "bookings" else {kk: vv for kk, vv in (v or {}).items() if kk in ("19","20","21","22","23","26")}
+                      print("BOOKING", k, json.dumps({kk: (vv or {}).get(kk) for kk in ("time","size","status","xc")} if k != "bookings" else {a: {kk: b.get(kk) for kk in ("time","size","xc")} for a, b in vv.items()}))
+                      pre = (vv or {}).get("pre") if k != "bookings" else None
+                      if pre: print("PRE", {kk: pre.get(kk) for kk in ("when","ver","pv","printedAt","sent")}); [print("   PRE", x.get("q"), "x", x.get("n"), "|", x.get("note","")) for x in pre.get("items", [])]
           raise SystemExit(0)
           print("== menu overrides (Edit menu on the tablets)")
           for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.menu&select=data", headers=A) or []:
