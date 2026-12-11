@@ -6,13 +6,13 @@ jobs:
   peek:
     runs-on: ubuntu-latest
     steps:
-      - name: Read (signed in as the restaurant, read only)
+      - name: Read tomorrow's bookings (signed in as the restaurant, read only; output encrypted because this log is public)
         env:
           T57_EMAIL: ${{ secrets.T57_EMAIL }}
           T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
         shell: python
         run: |
-          import json, os, time, urllib.request
+          import json, os, gzip, urllib.request
           BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
           def call(url, data=None, method="GET", headers={}):
               req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
@@ -20,39 +20,29 @@ jobs:
               with urllib.request.urlopen(req, timeout=60) as r:
                   b = r.read(); return json.loads(b) if b else None
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
-          A = {"Authorization": "Bearer " + tok}; now = time.time() * 1000
-          print("== printers (heartbeat)")
-          for r in call("/rest/v1/t57_docs?coll=eq.printers&select=id,data", headers=A) or []:
-              d = r["data"]; print(r["id"], "seen", int((now - d.get("at", 0)) / 1000), "s ago", {k: d.get(k) for k in ("ok", "msg", "off", "down", "paper", "dev")})
-          print("== latest printjobs")
-          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=5", headers=A) or []:
-              d = r["data"]; print(r["id"], d.get("to"), d.get("title"), "created", int((now - d.get("createdAt", 0)) / 1000), "s ago", "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== menu overrides (Edit menu on the tablets)")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.menu&select=data", headers=A) or []:
-              d = r["data"] or {}
-              print("price changes:", json.dumps(d.get("price", {}), ensure_ascii=False))
-              print("hidden:", json.dumps(d.get("hide", []), ensure_ascii=False))
-              print("added:", json.dumps([[x.get("n"), x.get("cat"), x.get("p")] for x in d.get("add", [])], ensure_ascii=False))
-          print("== today's takeaways (read only; names and phone numbers hidden: this log is public)")
-          from datetime import datetime, timedelta
-          from zoneinfo import ZoneInfo
-          day = (datetime.now(ZoneInfo("Europe/London")) - timedelta(hours=5)).strftime("%Y-%m-%d")
-          print("day:", day)
-          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) or []
-          print("all tickets today:", len(rows), "| takeaway tickets:", sum(1 for r in rows if (r["data"] or {}).get("pickup")))
-          for r in rows:
-              d = dict(r["data"] or {})
-              if not d.get("pickup"): continue
-              for k in ("pphone", "pname", "payNote"):
-                  if d.get(k): d[k] = "***"
-              print(r["id"], r["updated_at"], json.dumps(d, ensure_ascii=False, sort_keys=True))
-          print("== takeaway print jobs today")
-          start = rows and min((r["data"] or {}).get("createdAt", now) for r in rows) - 3600e3 or now - 18 * 3600e3
-          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=300", headers=A) or []:
-              d = r["data"] or {}
-              if d.get("createdAt", 0) >= start and "akeaway" in json.dumps(d, ensure_ascii=False):
-                  # only what's needed to see if it printed: a receipt's lines can hold the customer's name
-                  print(r["id"], d.get("to"), d.get("kind"), d.get("title"), "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== settings/main takeaway %")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.main&select=data", headers=A) or []:
-              print("pickupPct:", (r["data"] or {}).get("pickupPct"))
+          A = {"Authorization": "Bearer " + tok}
+          out = {"plan": call("/rest/v1/t57_docs?coll=eq.plan23&id=eq.2026-12-12&select=id,updated_at,data", headers=A)}
+          wb = call("/rest/v1/t57_docs?coll=eq.webbook&select=id,updated_at,data&order=updated_at.desc&limit=1000", headers=A) or []
+          out["webbook"] = [r for r in wb if "2026-12-12" in json.dumps(r.get("data"))]
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
+          print("plan rows:", len(out["plan"] or []), "| web rows for 12 Dec:", len(out["webbook"]))
+      - name: Encrypt for the reader
+        run: |
+          cat > pub.pem <<'KEY'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArG9U32x0z8FnngVC79ws
+          jINx7IIYR7KVa6HGE9gd+BZXxK1iZFdOcRg9Z/Nc3I7lM9Ld0EdOclOE5UmbTqcS
+          3YLxYauw10Ztk3e6/dDo0fc9jRqHm73qN+2l77+WwcLKDy4DHgVpTICCdfJp7mH6
+          /P9wJJQ7OHISyopCIWvVZDVZ2mxCFyPqj42r3xkzNoR34GX9jFhS9Reno69XB7/2
+          tY7vbpjrXWIq2Fg6e+j+EWdVPf+S8cl59T5P2cxwxAQFXrnytdv4LepvIlCGbN06
+          pZBBny/50nj9Yu4x6hOm4xxYj0of6uCJHDnUM7bWvRJuqheDIJK0slYBtBNQHtKP
+          m16ZcYZ9+7i9hH0b+sAQrozf1DHnxWM0wmm3k83GXbgnYMUiat4i2zOAF9PCXp5/
+          jBz1SLIxp4hdjRx6riA5gPGTsGj1FjfZ+Sa9vU9k7RjmndrLg3wjn02bRgiRLK2X
+          zD1FuEnOvO9fYUUYAAus2qIhJ+vSEod2LAWzHC13NE/tAgMBAAE=
+          -----END PUBLIC KEY-----
+          KEY
+          openssl rand -hex 32 > k.txt
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          echo "KEYBLOB"; openssl pkeyutl -encrypt -pubin -inkey pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt | base64 -w0; echo; echo "ENDKEY"
+          echo "DATABLOB"; base64 -w0 out.enc; echo; echo "ENDDATA"
+          rm -f k.txt out.json.gz
