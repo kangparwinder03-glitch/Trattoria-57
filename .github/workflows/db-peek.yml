@@ -27,6 +27,30 @@ jobs:
           print("== latest printjobs")
           for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=5", headers=A) or []:
               d = r["data"]; print(r["id"], d.get("to"), d.get("title"), "created", int((now - d.get("createdAt", 0)) / 1000), "s ago", "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
+          print("== TABLES 3-8 TONIGHT (no names)")
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          day = (datetime.now(ZoneInfo("Europe/London")) - timedelta(hours=5)).strftime("%Y-%m-%d")
+          print("day:", day)
+          pl = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq." + day + "&select=id,updated_at,data", headers=A) or []
+          for r in pl:
+              d = r["data"] or {}
+              print("plan updated", r["updated_at"], "keys:", sorted(k for k in d.keys())[:80])
+              print("groups:", json.dumps(d.get("groups")))
+              bk = d.get("bookings") or {}
+              print("bookings on tables:", {k: {"time": v.get("time"), "size": v.get("size"), "walkin": v.get("walkin"), "status": v.get("status")} for k, v in bk.items()})
+              for k, v in d.items():
+                  if k.startswith("b:") or k == "tables" or k.startswith("q:"): print(k, json.dumps(v)[:300] if k == "tables" else {kk: (v or {}).get(kk) for kk in ("time", "size", "walkin", "status")} if isinstance(v, dict) else v)
+          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) or []
+          print("all tickets today:", len(rows))
+          for r in rows:
+              d = r["data"] or {}
+              if d.get("pickup"): continue
+              print(r["id"], r["updated_at"], "tables", d.get("tables"), "label", d.get("label"), "st", d.get("station"), "status", d.get("status"), "closed", d.get("closed"), "hold", d.get("hold"), "wait", d.get("wait"), "rej", d.get("rejected"), "items", len(d.get("items") or []), "date", d.get("date"), "by", d.get("byName"), "created", int((now - (d.get("createdAt") or 0)) / 60000), "min ago")
+          print("== recent print jobs (titles only)")
+          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=15", headers=A) or []:
+              d = r["data"] or {}; print(r["id"], d.get("to"), d.get("kind"), d.get("title"), "printed" if d.get("printed") else "NOT printed", int((now - (d.get("createdAt") or 0)) / 60000), "min ago")
+          raise SystemExit(0)
           print("== menu overrides (Edit menu on the tablets)")
           for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.menu&select=data", headers=A) or []:
               d = r["data"] or {}
