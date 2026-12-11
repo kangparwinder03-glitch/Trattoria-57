@@ -1485,8 +1485,15 @@ function cleanBooking(b){
 function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
   const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
     for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
-      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
+      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))
+      // a dish's sauces / extras (ex) and a deal's picked dishes (dl, dx) are small objects: keep them, or the sauce line is dropped on reopen
+      else if(v&&typeof v==="object"&&Object.values(v).every(w=>["string","number","boolean"].includes(typeof w))&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
     y.q=Math.max(1,Math.min(99,Math.floor(+y.q)||1));return y});
+  // pre-orders saved before 11 Dec lost those objects: rebuild them from the sauce / extra / deal lines still saved under the dish
+  items.forEach(x=>{const P=x.of&&items.find(y=>y.lid===x.of);if(!P||P===x)return;
+    if(x.ds!=null){P.dl=P.dl&&typeof P.dl==="object"?P.dl:{};if(!(x.ds in P.dl))P.dl[x.ds]=x.n}
+    else if(x.da){P.dx=P.dx&&typeof P.dx==="object"?P.dx:{};if(!P.dx[x.n])P.dx[x.n]=1}
+    else if(P.mx!==x.n){P.ex=P.ex&&typeof P.ex==="object"?P.ex:{};if(!(x.n in P.ex)){const f="for "+P.n+": ",nt=String(x.note||"");P.ex[x.n]=nt.startsWith(f)?nt.slice(f.length,f.length+40):""}}});
   if(!items.length)return null;
   return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
