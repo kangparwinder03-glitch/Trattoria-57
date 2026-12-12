@@ -2059,8 +2059,12 @@ function openSheet(id,slot){
 const xcN=()=>+$("fXc").dataset.v||0;
 // the booking's reference in the sheet, with a button to text it and the app link (needs texts set up on the order service)
 const sheetSlotRef=()=>{if(!sheetGroup)return "";const L=leadOf(groupFor(sheetGroup[0]));return String(sheetSlot).startsWith("q:")?sheetSlot:sheetSlot?"":"b:"+L};
+// Pre-ordering by booking reference is switched off for customers until the app is on the App Store with card payments (owner, 12 Dec 2026). true = back on.
+const PRE_PUBLIC=false;
 function showRef(b){const el=$("shRef");if(!el)return;
   if(b&&b.walkin){el.innerHTML="";return}
+  // pre-ordering isn't offered to customers yet (until the app is on the App Store taking card payments): just the reference
+  if(!PRE_PUBLIC){el.innerHTML=b&&okRef(b.ref)?`<div class="note bkref"><span>Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}${b.pre&&b.pre.by==="App"?"<br><small>They pre-ordered in the app.</small>":""}</span></div>`:"";return}
   if(!b){el.innerHTML=`<div class="note bkref"><small>📲 Tap Save and the booking gets a reference to read out: with it they can pre-order food in the Trattoria 57 app.</small></div>`;return}
   const ph=(b.guests&&b.guests[0]&&b.guests[0].phone)||"";
   el.innerHTML=okRef(b.ref)?`<div class="note bkref"><span>📲 Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}<br><small>${b.pre&&b.pre.by==="App"?"They pre-ordered in the app.":"Read it out: in the Trattoria 57 app they tap Book → Pre-order food and type it in."}</small></span>${ph&&!b.app?`<button type="button" class="btn sec" data-reftxt="${esc(b.ref)}">📲 Text the app link</button>`:""}</div>`:
@@ -7190,7 +7194,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261212023149";const APP_VER=107;   // both stamped by the publish script
+const APP_BUILD="20261212102539";const APP_VER=108;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
