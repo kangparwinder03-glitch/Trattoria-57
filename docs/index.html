@@ -2708,7 +2708,7 @@ function optsFor(n){const o=optsBase(n),it=ITEMS[n];
 function optsBase(n){const it=ITEMS[n];if(!it)return {opts:[],cook:false,alg:false};const c=it.cat;
   if(c==="Hot Drinks")return {opts:["Oat milk","Soya milk","Decaf","Extra shot","Sugar on side","Extra hot"],alg:false};
   if(BAR_CATS.has(c))return {opts:drinkChips(c,n),mix:mixFor(n),alg:false};
-  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
+  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce","No tomatoes","No mushrooms"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
   if((c==="Pizza"||c==="Garlic Pizzas")&&!isPizzaAddon(n))return {opts:["No onion","No chilli","No mushrooms","No olives","Extra cheese","Extra chilli","Well done","Halal","Gluten free base"],alg:true};
   if((c==="Pasta"&&!isPizzaAddon(n))||c==="Risotto")return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta","Starter size"],alg:true};
   if(pastaStarterOf(n))return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta"],alg:true};
