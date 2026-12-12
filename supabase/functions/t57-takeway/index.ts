@@ -1252,7 +1252,8 @@ function preWhy(h: BkHit, on: boolean) {
   if (p && +p.pv > 0) return "Your pre-order is already with the kitchen. To change it, please call us.";
   const today = ymd(ukParts(Date.now()));
   if (h.date < today) return "This booking has passed.";
-  if (h.date === today && ukToday(b.time) - PRE_BEFORE * 60000 < Date.now())
+  // a 🎓 Training booking is for trying it out: no "too close to the booking" cut-off, so it can be tested any time today
+  if (h.date === today && h.coll !== "train_plan23" && ukToday(b.time) - PRE_BEFORE * 60000 < Date.now())
     return "It's too close to your booking to pre-order now. Just order when you arrive.";
   return "";
 }
