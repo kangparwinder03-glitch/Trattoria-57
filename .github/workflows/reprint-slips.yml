@@ -1,0 +1,45 @@
+name: Reprint order slips (Table 6 #7 and #8, kitchen)
+# Adds two print jobs for the kitchen printer (same as Manager > All orders > Reprint order slip). Orders and bills are not touched.
+on:
+  push:
+    paths: ["tools/reprint.txt"]
+jobs:
+  reprint:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request, random, string
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-12&select=id,data", headers=A) or []
+          m = lambda v: "£%.2f" % v
+          def hm(ms): return time.strftime("%H:%M", time.gmtime(ms / 1000))
+          sent = 0
+          for no in (7, 8):
+              t = next((r["data"] for r in rows if r["data"].get("no") == no and r["data"].get("label") == "Table 6" and r["data"].get("station") == "kitchen"), None)
+              if not t: print("order", no, "not found"); continue
+              L = [{"t": t["label"] + " · order #" + str(no), "a": "c", "b": 1, "s": 1},
+                   {"t": hm(t["createdAt"]) + " · Kitchen" + (" · " + t["byName"] if t.get("byName") else "") + " · REPRINT", "a": "c", "b": 0, "s": 1}, {"rule": "-"}]
+              tot = 0
+              for x in t.get("items", []):
+                  v = x.get("q", 1) * x.get("p", 0); tot += 0 if x.get("v") else v
+                  L.append({"l": ("VOID " if x.get("v") else "") + str(x.get("q", 1)) + " x " + x["n"], "r": m(v), "b": 0})
+                  if x.get("note"): L.append({"t": "  " + x["note"], "a": "l", "b": 0, "s": 1})
+              if t.get("note"): L.append({"t": "Note: " + t["note"], "a": "l", "b": 0, "s": 1})
+              L += [{"rule": "-"}, {"l": "TOTAL", "r": m(tot), "b": 1}]
+              jid = "m" + hex(int(time.time() * 1000))[2:] + "".join(random.choice(string.ascii_lowercase) for _ in range(5))
+              data = {"to": "kitchen", "kind": "order", "title": "Order %d Table 6" % no, "lines": L, "logo": "small", "social": [], "review": "", "reviews": [],
+                      "date": "2026-12-12", "createdAt": int(time.time() * 1000), "by": "Reprint"}
+              call("/rest/v1/t57_docs", {"coll": "printjobs", "id": jid, "data": data}, "POST", {**A, "Prefer": "return=minimal"})
+              print("sent reprint of order", no, "items:", len(t.get("items", []))); sent += 1; time.sleep(1)
+          print("sent", sent)
