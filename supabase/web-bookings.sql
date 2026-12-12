@@ -11,11 +11,72 @@
 -- Today, a table with an open order counts as taken for one sitting from now. Bar tables are kept for walk-ins.
 -- If nothing fits, the website asks the customer to pick another time or call. It can never overbook.
 --
--- The website can't read anything or change anything else. It only gets back true (booked), null (full) or false (refused).
+-- The website can't read anything or change anything else. It only gets back the booking's reference (booked), "full" or "no".
 
+-- Booking references (Dec 2026): every booking gets a short reference, 4 letters and numbers such as KX4P (no 0, O, 1, I or L,
+-- so it can be read out on the phone). The customer types it in the app to pre-order food. Each reference is claimed once
+-- for good in coll "bkref" (id = the reference, data = the booking's day), so two bookings can never share one.
+-- Website and app bookings get one here; bookings staff take on the till get one from the till (the same claim).
+create or replace function public.t57_new_ref(d date) returns text
+language plpgsql security definer set search_path = public as $$
+declare abc text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; code text; i int; n int;
+begin
+  for i in 1..60 loop
+    code := '';
+    for n in 1..4 loop code := code || substr(abc, 1 + floor(random() * length(abc))::int, 1); end loop;
+    insert into t57_docs (coll, id, data, updated_at) values ('bkref', code,
+      jsonb_build_object('date', d::text, 'at', (extract(epoch from now()) * 1000)::bigint, 'by', 'Website'), now())
+      on conflict do nothing;
+    if found then return code; end if;
+  end loop;
+  return '';
+end $$;
+revoke all on function public.t57_new_ref(date) from public, anon, authenticated;
+
+-- the days (today on) whose floor plan holds a booking with this reference: the order service finds a booking by its
+-- reference even after staff moved it to another day. Only the order service (service role) can call it.
+create or replace function public.t57_ref_days(code text) returns setof text
+language sql stable security definer set search_path = public as $$
+  select id from t57_docs where coll = 'plan23' and id ~ '^\d{4}-\d\d-\d\d$'
+     and id >= to_char(now() at time zone 'Europe/London', 'YYYY-MM-DD')
+     and code ~ '^[A-Z0-9]{4,6}$' and strpos(data::text, '"ref": "' || code || '"') > 0
+   order by id limit 5;
+$$;
+revoke all on function public.t57_ref_days(text) from public, anon, authenticated;
+grant execute on function public.t57_ref_days(text) to service_role;
+
+-- the app saves a booking's pre-order (pre = null removes it). The order service checks and prices it first; this only
+-- puts it on the booking, under the same "b:<table>" / "q:<id>" key the tablets use, so the tablets pick it up straight
+-- away. The day's plan is locked while it's written, and nothing changes if the booking moved, its reference doesn't
+-- match, or the kitchen already has its pre-order (printed or sent). Only the order service (service role) can call it.
+-- c = "train_plan23" for a booking made in 🎓 Training on the till (the practice floor plan).
+drop function if exists public.t57_pre_put(text, text, text, jsonb);
+create or replace function public.t57_pre_put(d text, k text, code text, pre jsonb, c text default 'plan23') returns boolean
+language plpgsql security definer set search_path = public as $$
+declare plan jsonb; b jsonb;
+begin
+  if c not in ('plan23', 'train_plan23') then return false; end if;
+  if d !~ '^\d{4}-\d\d-\d\d$' or k !~ '^(b:\d{1,2}|q:[A-Za-z0-9_-]{1,24})$' or coalesce(code, '') = '' then return false; end if;
+  select data into plan from t57_docs where coll = c and id = d for update;
+  if plan is null then return false; end if;
+  if plan ? k then b := plan -> k;
+  elsif k like 'b:%' then b := plan -> 'bookings' -> substr(k, 3);
+  end if;
+  if b is null or jsonb_typeof(b) <> 'object' or coalesce(b ->> 'ref', '') <> code then return false; end if;
+  if jsonb_typeof(b -> 'pre') = 'object' and (coalesce(b -> 'pre' ->> 'sent', '0') not in ('0', '') or coalesce(b -> 'pre' ->> 'pv', '0') not in ('0', '')) then return false; end if;
+  b := case when pre is null or jsonb_typeof(pre) <> 'object' then b - 'pre' else b || jsonb_build_object('pre', pre) end;
+  update t57_docs set data = data || jsonb_build_object(k, b, 'updatedAt', (extract(epoch from now()) * 1000)::bigint), updated_at = now()
+   where coll = c and id = d;
+  return true;
+end $$;
+revoke all on function public.t57_pre_put(text, text, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.t57_pre_put(text, text, text, jsonb, text) to service_role;
+
+-- The booking itself. Answers {"r":"ok","ref":"KX4P"} (booked, pending on the till), {"r":"full"} or {"r":"no"} (refused).
+-- t57_web_book below gives the old answer (true / null / false) to website pages and app versions from before references.
 drop function if exists public.t57_web_book(jsonb);
-
-create or replace function public.t57_web_book(r jsonb) returns boolean
+drop function if exists public.t57_web_book2(jsonb);
+create or replace function public.t57_web_book2(r jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   d date; t text; tm int; n int; nm text; ph text; em text; nt text; digits text;
@@ -28,10 +89,11 @@ declare
   ulist jsonb; u jsonb; ids int[]; used int[] := '{}'; i int; s int; lead int;
   busy int[] := '{}';                       -- tables with an open order today
   best_lead int := 0; best_seats int := 999; best_name text; best_ids int[];
-  booking jsonb; qid text; key text;
+  booking jsonb; qid text; key text; code text := ''; dup text;
+  refused constant jsonb := '{"r":"no"}';
 begin
-  if r is null or jsonb_typeof(r) <> 'object' or length(r::text) > 2000 then return false; end if;
-  begin d := (r ->> 'date')::date; exception when others then return false; end;
+  if r is null or jsonb_typeof(r) <> 'object' or length(r::text) > 2000 then return refused; end if;
+  begin d := (r ->> 'date')::date; exception when others then return refused; end;
   t  := coalesce(r ->> 'time', '');
   n  := case when (r ->> 'size') ~ '^\d{1,2}$' then (r ->> 'size')::int else 0 end;
   nm := left(btrim(coalesce(r ->> 'name', '')), 60);
@@ -41,16 +103,16 @@ begin
   digits := regexp_replace(ph, '\D', '', 'g');
 
   -- sensible bookings only
-  if d is null or d < today or d > today + 120 then return false; end if;
-  if t !~ '^([01]\d|2[0-3]):[0-5]\d$' then return false; end if;
+  if d is null or d < today or d > today + 120 then return refused; end if;
+  if t !~ '^([01]\d|2[0-3]):[0-5]\d$' then return refused; end if;
   tm := substr(t, 1, 2)::int * 60 + substr(t, 4, 2)::int;
-  if d = today and tm < now_m then return false; end if;
-  if n < 1 or n > 20 or nm = '' or length(digits) < 10 then return false; end if;
-  if em <> '' and em !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then return false; end if;
+  if d = today and tm < now_m then return refused; end if;
+  if n < 1 or n > 20 or nm = '' or length(digits) < 10 then return refused; end if;
+  if em <> '' and em !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then return refused; end if;
 
   -- stop floods: at most 3 bookings a day from one phone number, and 30 an hour in total
-  if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return false; end if;
-  if (select count(*) from t57_docs where coll = 'webbook' and updated_at > now() - interval '1 hour') >= 30 then return false; end if;
+  if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return refused; end if;
+  if (select count(*) from t57_docs where coll = 'webbook' and updated_at > now() - interval '1 hour') >= 30 then return refused; end if;
 
   -- one sitting, as set on the tablets (Settings), 1h30 unless changed
   select case when (data ->> 'turn') in ('60','90','120','150','180') then (data ->> 'turn')::int else 90 end
@@ -75,12 +137,12 @@ begin
 
   -- the same booking sent twice (double tap, or the page re-sent it): only if it is still on the floor plan now,
   -- same phone, time and party size. A booking staff took off the table doesn't count, so booking again works.
-  if exists (
-    select 1 from (select b from jsonb_each(bk) as e(kk, b) union all select b from jsonb_each(lt) as e(kk, b)) z
+  select coalesce(b ->> 'ref', '') into dup from (select b from jsonb_each(bk) as e(kk, b) union all select b from jsonb_each(lt) as e(kk, b)) z
      where jsonb_typeof(b) = 'object' and b ->> 'time' = t and b ->> 'size' = n::text
        and coalesce(b ->> 'status', '') not in ('cancelled', 'noshow')
        and regexp_replace(coalesce(b -> 'guests' -> 0 ->> 'phone', ''), '\D', '', 'g') = digits
-  ) then return true; end if;
+     limit 1;
+  if found then return jsonb_build_object('r', 'ok', 'ref', dup); end if;
 
   -- today: tables with an open order count as taken for one sitting from now
   if d = today then
@@ -138,20 +200,25 @@ begin
       (select string_agg(names[x], '+' order by x) from unnest(best_ids) as x), '1A+1B', '1'), '10A+10B', '10'), '11A+11B', '11');
   end if;
 
+  -- the booking's reference (KX4P), when it fits
+  if best_lead > 0 then code := t57_new_ref(d); end if;
+
   -- keep a record (also used for the flood limits above)
   insert into t57_docs (coll, id, data, updated_at) values ('webbook',
     to_char(now() at time zone 'Europe/London', 'YYYYMMDD-HH24MISS') || '-' || substr(md5(random()::text), 1, 6),
     jsonb_build_object('date', d::text, 'time', t, 'size', n, 'name', nm, 'phone', ph, 'digits', digits,
                        'email', em, 'notes', nt, 'status', case when best_lead > 0 then 'placed' else 'full' end, 'auto', true,
-                       'table', coalesce(best_name, ''), 'at', (extract(epoch from now()) * 1000)::bigint),
+                       'table', coalesce(best_name, ''), 'ref', code, 'at', (extract(epoch from now()) * 1000)::bigint),
     now());
 
-  if best_lead = 0 then return null; end if;
+  if best_lead = 0 then return '{"r":"full"}'::jsonb; end if;
 
   -- put it on the table, the same way a tablet saves a booking
-  booking := jsonb_build_object('time', t, 'notes', left('Website' || case when nt <> '' then ': ' || nt else '' end, 200),
+  booking := jsonb_build_object('time', t, 'notes', left(case when r ->> 'from' = 'app' then 'App' else 'Website' end || case when nt <> '' then ': ' || nt else '' end, 200),
     'guests', jsonb_build_array(jsonb_build_object('name', nm, 'phone', ph)), 'email', em, 'size', n, 'walkin', false,
-    'status', 'pending', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0, 'web', true);
+    'status', 'pending', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0, 'web', true)
+    || case when code <> '' then jsonb_build_object('ref', code) else '{}'::jsonb end
+    || case when r ->> 'from' = 'app' then '{"app": true}'::jsonb else '{}'::jsonb end;   -- booked in the app: it's already there
   if bk ? best_lead::text and jsonb_typeof(bk -> best_lead::text) = 'object' then
     -- the table already has a booking today: this one goes in line after it ("Next 19:00"); the tablets move it up when the table frees
     qid := 'w' || to_hex((extract(epoch from now()) * 1000)::bigint) || substr(md5(random()::text), 1, 4);
@@ -162,9 +229,16 @@ begin
   end if;
   update t57_docs set data = data || jsonb_build_object(key, booking, 'updatedAt', (extract(epoch from now()) * 1000)::bigint),
     updated_at = now() where coll = 'plan23' and id = d::text;
-  return true;
+  return jsonb_build_object('r', 'ok', 'ref', code);
 end $$;
 
+revoke all on function public.t57_web_book2(jsonb) from public;
+grant execute on function public.t57_web_book2(jsonb) to anon, authenticated;
+
+create or replace function public.t57_web_book(r jsonb) returns boolean
+language sql security definer set search_path = public as $$
+  select case x ->> 'r' when 'ok' then true when 'full' then null else false end from (select public.t57_web_book2(r) as x) z;
+$$;
 revoke all on function public.t57_web_book(jsonb) from public;
 grant execute on function public.t57_web_book(jsonb) to anon, authenticated;
 
@@ -234,7 +308,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if new.coll = 'plan23' and new.id ~ '^\d{4}-\d\d-\d\d$'
      and new.id >= to_char(now() at time zone 'Europe/London', 'YYYY-MM-DD')
-     and new.data::text ~ '"web": true|"email": "[^"]'          -- a website booking, or a booking with the customer's email
+     and new.data::text ~ '"web": true|"email": "[^"]|"ref": "'   -- a website booking, a booking with the customer's email, or with a reference (texts)
      and (tg_op = 'INSERT' or new.data is distinct from old.data) then
     begin
       perform net.http_post(

@@ -238,6 +238,8 @@ textarea{resize:vertical;min-height:44px}
 .btn:active{transform:scale(.97)}
 .xcstep{display:flex;align-items:center;gap:6px}.xcstep button{width:40px;height:40px;border-radius:10px;border:1px solid var(--parch2);background:#fffaf0;font-size:20px;color:var(--olive-dk)}.xcstep b{min-width:28px;text-align:center;font-size:18px}
 .note{font-size:12px;color:#8a6d00;background:#fdf3d6;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.note.bkref{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:#2f4a2a;background:#e9f3e4;font-size:13px}
+.note.bkref .btn{padding:8px 12px;font-size:13px;min-height:0}
 
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
   background:var(--olive-dk);color:#fff;border:1px solid #2c3518;padding:10px 16px;border-radius:12px;font-size:14px;z-index:80;transition:.25s;max-width:90vw;text-align:center}
@@ -1126,7 +1128,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="x" id="shClose" aria-label="Close">×</button>
     </div>
     <div class="sh-body">
-      <div id="shDay"></div><div id="shNote"></div><div id="shReg"></div>
+      <div id="shDay"></div><div id="shNote"></div><div id="shRef"></div><div id="shReg"></div>
       <div class="row2">
         <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
         <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
@@ -1462,6 +1464,22 @@ function homePos(id){return {x:T[id].x,y:T[id].y}}
 function defaultState(){const g=DEFAULT_GROUPS();return {groups:g,tables:layoutFrom(g).tables,bookings:{},later:{},done:[]}}
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function str(v,max){return typeof v==="string"?v.slice(0,max):""}
+// 📅 special open & closed days: see the Website manager below
+const WEEK_HOURS=[["16:00","21:30"],["16:30","21:00"],null,null,["16:30","21:00"],["16:00","21:30"],["16:00","21:30"]];   // Sunday first, same as the website
+const spHm=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x)?x:"";
+function cleanSpDays(a){const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{if(!x||typeof x!=="object")return;
+    const d=typeof x.d==="string"&&/^\d{4}-\d\d-\d\d$/.test(x.d)?x.d:"";if(!d||seen.has(d))return;seen.add(d);
+    const open=!!x.open,norm=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];let f=spHm(x.from),t=spHm(x.to);if(!open)f=t="";else if(!f||!t||t<=f){f=norm[0];t=norm[1]}
+    out.push({d,open,from:f,to:t,why:str(x.why,60).trim()})});
+  return out.sort((a,b)=>a.d<b.d?-1:1).slice(-80)}
+// the hours a day has: special day first, else the normal week. null = closed
+let spDays=[];
+function hoursOnDay(k){const x=spDays.find(y=>y.d===k);if(x)return x.open?[x.from,x.to]:null;return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]}
+const t12h=t=>{if(t==="12:00")return "12 noon";let[h,m]=t.split(":").map(Number);const ap=h>=12?"pm":"am";h=h%12||12;return h+(m?":"+String(m).padStart(2,"0"):"")+ap};
+// the floor plan's date banner: "Special opening 12 noon to 8pm" / "Closed: Christmas Day" / "Normally closed"
+function dayNote(k){const x=spDays.find(y=>y.d===k);
+  if(x)return x.open?`🟢 Special opening ${t12h(x.from)} to ${t12h(x.to)}${x.why?" · "+x.why:""}`:`⛔ Closed${x.why?": "+x.why:" (special day)"}`;
+  return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]?"":"⛔ Normally closed"}
 function cleanGroups(gs){
   const seen=new Set(),out=[];
   (Array.isArray(gs)?gs:[]).forEach(g=>{if(!Array.isArray(g))return;
@@ -1475,18 +1493,38 @@ function groupsFromOldTables(t){
   const m={};for(let i=1;i<=N;i++){const r=f(i);(m[r]=m[r]||[]).push(i)}
   return Object.values(m).filter(g=>g.length>1).map(g=>g.sort((a,b)=>(t[a].x-t[b].x)));
 }
+// Booking references (Dec 2026): every booking gets a short reference such as KX4P (no 0, O, 1, I or L, so it can be read out
+// on the phone). The customer types it in the Trattoria 57 app to pre-order food; the pre-order lands on the booking ("pre")
+// as if staff had taken it. Website and app bookings get theirs from the database; bookings taken here get one on Save.
+// Each one is claimed once for good (coll "bkref"), so no two bookings share one.
+const REF_ABC="ABCDEFGHJKMNPQRSTUVWXYZ23456789",okRef=r=>typeof r==="string"&&/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/.test(r);
+async function newBkRef(day){for(let i=0;i<30;i++){const c=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>REF_ABC[x%REF_ABC.length]).join("");
+    if(!db||!db.claim)return c;
+    try{if(await Promise.race([db.claim("bkref",c,{date:day,at:Date.now(),by:waiter?waiter.name:"",...(TRAIN?{train:true}:{})}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))]))return c}catch(e){return ""}}
+  return ""}
+// after Save: give the booking its reference (it's saved again with it a moment later)
+async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;const c=await newBkRef(day);if(!c||dateKey!==day)return;
+  const r=refOf(state,b),bb=r&&bkRef(state,r);if(!bb||okRef(bb.ref))return;bb.ref=c;save();
+  if(sheetGroup&&$("sheetOv").classList.contains("show")&&sheetSlotRef()===r)showRef(bb)}
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
 }
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
 function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
-  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
+  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,300).map(x=>{const y={};
     for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
-      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
+      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))
+      // a dish's sauces / extras (ex) and a deal's picked dishes (dl, dx) are small objects: keep them, or the sauce line is dropped on reopen
+      else if(v&&typeof v==="object"&&Object.values(v).every(w=>["string","number","boolean"].includes(typeof w))&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
     y.q=Math.max(1,Math.min(99,Math.floor(+y.q)||1));return y});
+  // pre-orders saved before 11 Dec lost those objects: rebuild them from the sauce / extra / deal lines still saved under the dish
+  items.forEach(x=>{const P=x.of&&items.find(y=>y.lid===x.of);if(!P||P===x)return;
+    if(x.ds!=null){P.dl=P.dl&&typeof P.dl==="object"?P.dl:{};if(!(x.ds in P.dl))P.dl[x.ds]=x.n}
+    else if(x.da){P.dx=P.dx&&typeof P.dx==="object"?P.dx:{};if(!P.dx[x.n])P.dx[x.n]=1}
+    else if(P.mx!==x.n){P.ex=P.ex&&typeof P.ex==="object"?P.ex:{};if(!(x.n in P.ex)){const f="for "+P.n+": ",nt=String(x.note||"");P.ex[x.n]=nt.startsWith(f)?nt.slice(f.length,f.length+40):""}}});
   if(!items.length)return null;
   return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
@@ -2012,13 +2050,29 @@ function openSheet(id,slot){
   $("guestList").innerHTML=h;
   sizeNote();
   $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
-  showReg("shReg",(guests[0]||{}).phone,b&&b.email);
+  showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
 // extra chairs: more guests than the table seats just pulls up more chairs (as many as needed); ＋/− to change by hand
 const xcN=()=>+$("fXc").dataset.v||0;
+// the booking's reference in the sheet, with a button to text it and the app link (needs texts set up on the order service)
+const sheetSlotRef=()=>{if(!sheetGroup)return "";const L=leadOf(groupFor(sheetGroup[0]));return String(sheetSlot).startsWith("q:")?sheetSlot:sheetSlot?"":"b:"+L};
+// Pre-ordering by booking reference is switched off for customers until the app is on the App Store with card payments (owner, 12 Dec 2026). true = back on.
+const PRE_PUBLIC=false;
+function showRef(b){const el=$("shRef");if(!el)return;
+  if(b&&b.walkin){el.innerHTML="";return}
+  // pre-ordering isn't offered to customers yet (until the app is on the App Store taking card payments): just the reference
+  if(!PRE_PUBLIC){el.innerHTML=b&&okRef(b.ref)?`<div class="note bkref"><span>Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}${b.pre&&b.pre.by==="App"?"<br><small>They pre-ordered in the app.</small>":""}</span></div>`:"";return}
+  if(!b){el.innerHTML=`<div class="note bkref"><small>📲 Tap Save and the booking gets a reference to read out: with it they can pre-order food in the Trattoria 57 app.</small></div>`;return}
+  const ph=(b.guests&&b.guests[0]&&b.guests[0].phone)||"";
+  el.innerHTML=okRef(b.ref)?`<div class="note bkref"><span>📲 Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}<br><small>${b.pre&&b.pre.by==="App"?"They pre-ordered in the app.":"Read it out: in the Trattoria 57 app they tap Book → Pre-order food and type it in."}</small></span>${ph&&!b.app?`<button type="button" class="btn sec" data-reftxt="${esc(b.ref)}">📲 Text the app link</button>`:""}</div>`:
+    `<div class="note bkref"><small>📲 A booking reference for the app is made when you tap Save.</small></div>`}
+$("shRef").addEventListener("click",async e=>{const t=e.target.closest("[data-reftxt]");if(!t||t.disabled)return;t.disabled=true;t.textContent="Sending…";
+  try{const r=await fetch(WEB_FN,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({a:"bksms",ref:t.dataset.reftxt})}),j=await r.json().catch(()=>null);
+    if(j&&j.ok){t.textContent="✓ Texted "+(j.to||"");toast("📲 Text sent: booking reference and the app link")}else{t.textContent="📲 Text the app link";t.disabled=false;toast((j&&j.msg)||"The text didn't go — read the reference out instead",5000)}}
+  catch(_){t.textContent="📲 Text the app link";t.disabled=false;toast("No connection — read the reference out instead")}});
 function setXc(n){n=Math.max(0,Math.min(60,n|0));$("fXc").dataset.v=n;$("fXc").textContent=n}
 function needChairs(){if(!sheetGroup)return;const base=seatsOf(sheetGroup),size=+$("fSize").value||0,
   named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length,need=Math.max(size,named)-base;if(need>xcN())setXc(need)}
@@ -2059,11 +2113,13 @@ $("shSave").onclick=()=>{
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
     sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
+  if(old){if(old.pre)nb.pre=old.pre;if(old.web)nb.web=true;if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
     else state.bookings[L]=nb;
     if(isNew)pendBk(L,nb);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
+    if(!okRef(nb.ref))giveRef(dateKey,nb).then(()=>{if(okRef(nb.ref)&&isNew)toast(`📲 Booking reference ${nb.ref} — read it out: they can pre-order food in the Trattoria 57 app`,7000)});
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
     /* booking emails are automatic now (Dec 2026): the old write-it-yourself panel no longer opens */};
   const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
@@ -2250,6 +2306,8 @@ function subscribeSettings(){
   // ⭐ Loyalty points: the switch and rewards live in settings/app (App manager), needed at every bill
   db.doc("settings/app").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;ptsCfg=cleanPts(sn.exists?(sn.data()||{}).pts:null);
     if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="ptsmgr"&&!ptsDraft)renderPtsMgr()},()=>{});
+  // 📅 special open & closed days (Website manager), shown on the floor plan's date banner
+  db.doc("settings/web").onSnapshot(sn=>{spDays=cleanSpDays(sn.exists?(sn.data()||{}).days:null);try{setDayBanner()}catch(_){}},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
     publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),loyEv:cleanLoyEv(d.loyEv),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
@@ -2701,7 +2759,7 @@ function optsFor(n){const o=optsBase(n),it=ITEMS[n];
 function optsBase(n){const it=ITEMS[n];if(!it)return {opts:[],cook:false,alg:false};const c=it.cat;
   if(c==="Hot Drinks")return {opts:["Oat milk","Soya milk","Decaf","Extra shot","Sugar on side","Extra hot"],alg:false};
   if(BAR_CATS.has(c))return {opts:drinkChips(c,n),mix:mixFor(n),alg:false};
-  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
+  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce","No tomatoes","No mushrooms"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
   if((c==="Pizza"||c==="Garlic Pizzas")&&!isPizzaAddon(n))return {opts:["No onion","No chilli","No mushrooms","No olives","Extra cheese","Extra chilli","Well done","Halal","Gluten free base"],alg:true};
   if((c==="Pasta"&&!isPizzaAddon(n))||c==="Risotto")return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta","Starter size"],alg:true};
   if(pastaStarterOf(n))return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta"],alg:true};
@@ -5607,7 +5665,7 @@ function cleanApp(v){v=v&&typeof v==="object"?v:{};const sec=Array.isArray(v.ord
   return {banner:{from:bd(v.banner&&v.banner.from),until:bd(v.banner&&v.banner.until),on:!!(v.banner&&v.banner.on),title:str(v.banner&&v.banner.title,60),text:str(v.banner&&v.banner.text,200),btn:str(v.banner&&v.banner.btn,30),link:APP_LINKS.some(x=>x[0]===(v.banner&&v.banner.link))?v.banner.link:""},
     offerTitle:str(v.offerTitle,60),offerText:str(v.offerText,200),festive:["auto","on","valentine","off"].includes(v.festive)?v.festive:"auto",
     order:sec,hide:Array.isArray(v.hide)?v.hide.filter(k=>APP_SECTIONS.some(x=>x[0]===k)):[],
-    story:str(v.story,1200),devEmail:str(v.devEmail,80),del:cleanDel(v.del),feat:{collect:!(v.feat&&v.feat.collect===false)},reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
+    story:str(v.story,1200),devEmail:str(v.devEmail,80),del:cleanDel(v.del),feat:{collect:!(v.feat&&v.feat.collect===false),pre:!(v.feat&&v.feat.pre===false)},reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
     pts:cleanPts(v.pts),updatedAt:+v.updatedAt||0}}
 // 🛵 Delivery (App manager): the order service reads these from settings/app "del". Card only, no takeaway discount.
 function cleanDel(d){d=d&&typeof d==="object"?d:{};const n=(v,lo,hi,def)=>{const x=+v;return v===""||v==null||!isFinite(x)?def:Math.max(lo,Math.min(hi,x))};
@@ -5636,7 +5694,7 @@ function appForm(){const f=cleanApp(appDoc);const v=id=>($(id)||{}).value;
   if($("aBanOn")){f.banner={from:v("aBanF")||"",until:v("aBanU")||"",on:$("aBanOn").checked,title:str(v("aBanT")||"",60),text:str(v("aBanX")||"",200),btn:str(v("aBanB")||"",30),link:v("aBanL")||""};
     f.devEmail=str((v("aDev")||"").trim(),80);f.offerTitle=str(v("aOffT")||"",60);f.offerText=str(v("aOffX")||"",200);f.story=str(v("aStory")||"",1200);
     f.reviews=[...document.querySelectorAll("[data-arev]")].map(r=>({t:str(r.querySelector("textarea").value,300),who:str(r.querySelector("input").value,40)}))}
-  if($("aFeatCol"))f.feat={collect:$("aFeatCol").checked};
+  if($("aFeatCol"))f.feat={collect:$("aFeatCol").checked,pre:$("aFeatPre")?$("aFeatPre").checked:(f.feat||{}).pre!==false};
   if($("aPtsOn"))f.pts=Object.assign({},f.pts,{on:$("aPtsOn").checked});
   if($("aDelOn"))f.del=cleanDel({on:$("aDelOn").checked,min:v("aDelMin"),free:v("aDelFree"),lead:v("aDelLead"),perSlot:v("aDelSlot"),
     bands:[...document.querySelectorAll("[data-adb]")].map(r=>({mi:r.querySelector("[data-mi]").value,fee:r.querySelector("[data-fee]").value}))});
@@ -5665,6 +5723,7 @@ function renderAppMgr(){if(xKind!=="app")return;const a=cleanApp(appDoc);
     `<div class="gl-title"><span>🔀 What the app offers</span></div>
      <p class="trial">Switch a feature off and the app hides it completely. Tap <b>Save changes</b> at the bottom.</p>
      <label class="gprow"><input type="checkbox" id="aFeatCol" ${a.feat.collect?"checked":""}> <span><b>🍕 Collection orders</b><small>Order in the app and collect, with the ${settings.tkPct}% takeaway discount. (The 🌐 Website takeaway orders switch also pauses these, and the website.)</small></span></label>
+     <label class="gprow"><input type="checkbox" id="aFeatPre" ${a.feat.pre!==false?"checked":""}> <span><b>📋 Pre-order food for a booking</b><small>Customers type their booking reference (on the booking, in their email or text) and order their food in the app. It saves on the booking as a pre-order, prints on the PRE-ORDER kitchen ticket at the usual time, and you send it when they arrive. Nothing is paid in the app.</small></span></label>
      <label class="gprow"><input type="checkbox" id="aDelOn" ${a.del.on?"checked":""}> <span><b>🛵 Delivery orders</b><small>Customers type their address; the app works out the distance and adds the delivery charge (set below). Paid by card, no takeaway discount.</small></span></label>
      <p class="trial">With both off, the app shows the menu without ordering: no basket, just Call to order.</p>
      <label class="gprow"><input type="checkbox" id="aPtsOn" ${a.pts.on?"checked":""}> <span><b>⭐ Loyalty points</b><small>${a.pts.on?"On":"Off"}: the card's first scan gets the welcome offer (${settings.loyPct}% now), then ${a.pts.per} points for every £1 and free dishes for points (${esc(a.pts.rw.map(r=>r.pts+" = "+r.t.replace(/^Free /,"")).join(", ")||"no rewards yet")}). Off = the card is ${settings.loyPct}% off every time, as before.</small></span></label>`+
@@ -5904,7 +5963,7 @@ function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>ty
     tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
     hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,2000),
     tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
-    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),
+    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),days:cleanSpDays(v.days),
     updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
 // 🎁 Pop-up offer: a box with a picture, title, description and price that shows when someone opens the website.
 // The picture is kept on its own (settings/webpic) so the rest stays small; the website loads it by its version number.
@@ -5915,6 +5974,32 @@ function cleanPop(p){p=p&&typeof p==="object"?p:{};const bd=x=>typeof x==="strin
     from:bd(p.from),until:bd(p.until),freq:POP_FREQ.some(x=>x[0]===p.freq)?p.freq:"visit",v:+p.v>0?+p.v:0}}
 function cleanWebLinks(l){l=l&&typeof l==="object"?l:{};const u=x=>{x=str(x,300).trim();return /^https:\/\/[^\s"<>]+$/i.test(x)?x:""};return {ig:u(l.ig),fb:u(l.fb),ta:u(l.ta),maps:u(l.maps)}}
 let webPicNew="",webPicDel=false;
+// 📅 Special open & closed days (Dec 2026): a date the restaurant is open when it's normally closed (e.g. a Wednesday),
+// or closed when it's normally open, with that day's hours. Kept in settings/web as days:[{d,open,from,to,why}]. The
+// website (opening hours, "Open today", booking times), the app and the takeaway service all use them; the floor plan
+// shows them on the date banner. Days in the past drop off by themselves when the list is next saved.
+function spDaysHtml(w){const t=ukDay(),list=w.days.filter(x=>x.d>=t);
+  const lbl=k=>new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:k.slice(0,4)===t.slice(0,4)?undefined:"numeric"});
+  const nrm=k=>{const h=WEEK_HOURS[new Date(k+"T12:00:00").getDay()];return h?"normally "+t12h(h[0])+" to "+t12h(h[1]):"normally closed"};
+  return `<div class="gl-title"><span>📅 Special open & closed days</span><em>${list.length||"None"}</em></div>
+   <p class="trial">Open on a day you're normally closed, or closed on a day you're normally open. The website's opening hours, "Open today", table booking times, the app and online takeaway orders all follow it. Normal week: Mon & Thu 4:30pm to 9pm, Fri to Sun 4pm to 9:30pm, Tue & Wed closed.</p>`+
+   (list.length?list.map(x=>`<div class="gprow"><span><b>${esc(lbl(x.d))}: ${x.open?"Open "+t12h(x.from)+" to "+t12h(x.to):"Closed"}</b><small>${x.why?esc(x.why)+" · ":""}${nrm(x.d)}</small></span><button class="btn sec" data-wsdel="${x.d}" aria-label="Remove ${esc(lbl(x.d))}">Remove</button></div>`).join(""):`<p class="trial">No special days. Every day follows the normal week.</p>`)+
+   `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px">
+     <div class="fld" style="margin:0;min-width:150px"><label for="wSdD">Date</label><input id="wSdD" type="date" min="${t}"></div>
+     <div class="fld" style="margin:0"><label for="wSdO">That day we're</label><select id="wSdO"><option value="1">Open</option><option value="0">Closed</option></select></div>
+     <div class="fld" style="margin:0;width:110px"><label for="wSdF">From</label><input id="wSdF" type="time" step="900"></div>
+     <div class="fld" style="margin:0;width:110px"><label for="wSdT">Until</label><input id="wSdT" type="time" step="900"></div>
+     <div class="fld" style="margin:0;flex:1;min-width:160px"><label for="wSdW">Reason (optional, shown on the website)</label><input id="wSdW" maxlength="60" placeholder="Christmas Eve"></div>
+     <button class="btn pri" data-wsadd>+ Add day</button></div>
+   <p class="trial" style="margin-top:-6px">Open with no times = that weekday's normal hours (4:30pm to 9pm on a normally closed day). Adding or removing a day saves straight away.</p>`}
+// add / remove a special day: saves the whole form, as Save changes does
+function spDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wSdD"),open=v("wSdO")==="1";let f=v("wSdF"),t=v("wSdT");
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast("Pick the date first");return}
+  if(d<ukDay()){toast("That date has passed");return}
+  if(open&&(f||t)){if(!spHm(f)||!spHm(t)){toast("Give both times, or leave both empty for the normal hours");return}if(t<=f){toast("The Until time must be after the From time");return}}
+  if(open&&!f){const h=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];f=h[0];t=h[1]}
+  const F=siteForm();F.days=cleanSpDays([{d,open,from:f,to:t,why:v("wSdW")},...F.days.filter(x=>x.d!==d)]);saveSite(F)}
+function spDayDel(d){const F=siteForm();F.days=F.days.filter(x=>x.d!==d);saveSite(F)}
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
 // counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
 let webStats={},webStatsUnsub=null;
@@ -5966,6 +6051,8 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
   openX("site","🌐 Website manager","Everything on trattoria57.co.uk that changes day to day. Saved changes show the next time someone opens the website",e=>{
     const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
+    if(e.target.closest("[data-wsadd]")){spDayAdd();return}
+    const sd=e.target.closest("[data-wsdel]");if(sd){spDayDel(sd.dataset.wsdel);return}
     if(e.target.closest("[data-wpush]")){sendSitePush();return}
     if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
     if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
@@ -5992,7 +6079,7 @@ async function saveSite(d){if(readOnly){toast("View only");return}if(!db){toast(
   if(bad){toast("Links must be full web addresses starting https://");return}
   if(webPicNew){const pv=Date.now();try{await db.doc("settings/webpic").set({pic:webPicNew,v:pv})}catch(e){toast("Couldn't save the picture — try a smaller one");return}d.pop.v=pv;webPicNew=""}
   else if(webPicDel){d.pop.v=0;webPicDel=false}
-  d={...cleanWeb(d),updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
+  d=cleanWeb(d);d.days=d.days.filter(x=>x.d>=ukDay());d={...d,updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
   try{await db.doc("settings/web").set(d);toast("Saved: on the website now")}catch(e){toast("Couldn't save — try again");return}renderSiteMgr()}
 // the notice, sent to the customer app as well (same route as the App manager's "Send a notification")
 function sendSitePush(){const b=str((($("wNotX")||{}).value||"").trim(),180);
@@ -6023,6 +6110,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
   const std=k=>"Standard: "+WEB_STD[k];
   $("xBody").innerHTML=
     `<div id="wVisits">${visitorsHtml()}</div>`+
+    spDaysHtml(w)+
     `<p class="trial">Change the words on the website here. Leave a box empty to keep the standard wording (shown in grey). Tap <b>Save changes</b> at the bottom: the website shows it the next time it's opened.</p>`+
     `<div class="gl-title"><span>📢 Notice bar (top of the website)</span><em>${esc(webNoticeState(N))}</em></div>
      <p class="trial">A coloured strip across the top of every visit. For closures, holiday hours, events or news.</p>
@@ -6050,7 +6138,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
     row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+`<p class="trial">📄 The download PDF menu on the Menu page updates itself from the till menu every hour.</p>`+
     row("orders","🛒","Website takeaway orders","Switch online orders on or off, and the collection times")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
-    `<p class="trial">Opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
+    `<p class="trial">The normal weekly opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`;
   const pf=$("wPicF");if(pf)pf.onchange=()=>{webPicPick(pf.files&&pf.files[0]);pf.value=""}}
 
@@ -6472,11 +6560,15 @@ function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
     ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>`:""}
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
     <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+// a pre-order's dishes by guest: [[name, items]…], the table's shared ones last as "Table"; none named → []
+function preWho(p){const its=(p&&Array.isArray(p.items)?p.items:[]).filter(i=>!i.v&&!i.of&&!isDeal(i.n)),by=new Map();
+  if(!its.some(i=>i.g))return [];its.forEach(i=>{const k=i.g||"Table";if(!by.has(k))by.set(k,[]);by.get(k).push(i)});
+  const t=by.get("Table");by.delete("Table");const out=[...by.entries()];if(t)out.push(["Table",t]);return out}
 function preTodayStrip(b){const p=b.pre;
   if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
   return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
-    <small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small></div>`}
+    ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
 async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
   if(readOnly){toast("View only — you can't save bookings");return}
   if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
@@ -6521,6 +6613,9 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
   sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
   L.push(PL.rule());
+  // named guests (from the app or the till's 👤 tabs): who's having what, so each plate goes to the right person
+  const who=preWho(p);if(who.length){L.push(PL.t("WHO'S HAVING WHAT","c",1,2));L.push(PL.rule());
+    who.forEach(([n,list])=>{L.push(PL.t(n==="Table"?"TABLE (shared)":n.toUpperCase(),"l",1));list.forEach(i=>L.push(PL.t(`  ${i.q||1} x ${kitchenEn(i.n)}`)))});L.push(PL.rule())}
   if(p.note)L.push(PL.t("NOTE: "+p.note,"l",1,2));
   if(b.notes)L.push(PL.t("BOOKING: "+b.notes,"l",1,isAlg(b.notes)?2:1));
   if(isAlg(p.note)||isAlg(b.notes)||items.some(i=>isAlg(i.note)))L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
@@ -6834,9 +6929,13 @@ function setDate(k){
   dateKey=k;$("dateInput").value=k;
   const d=new Date(k+"T12:00:00");const today=todayKey();
   $("dateLabel").textContent=k===today?"Today":d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
-  const bn=$("dateBanner");if(bn){bn.classList.toggle("show",k!==today);bn.innerHTML=k!==today?`📅 Viewing ${esc(d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))} <button id="backToday">Back to today</button>`:""}
+  setDayBanner();
   state=loadLocal(k)||defaultState();synced=loadSynced(k)||(Object.keys(state.bookings).length?null:(()=>{const s=clone(state);s._k=k;return s})());if(sheetGroup)closeSheet();if(typeof closeOrder==="function"&&ord)closeOrder();render();subscribe();if(typeof subscribeTickets==="function")subscribeTickets();
 }
+// the date banner: another day, or a special / closed day (📅 Website manager → Special open & closed days)
+function setDayBanner(){const bn=$("dateBanner");if(!bn)return;const k=dateKey,today=todayKey(),d=new Date(k+"T12:00:00"),note=dayNote(k);
+  bn.classList.toggle("show",k!==today||!!note);
+  bn.innerHTML=(k!==today?`📅 Viewing ${esc(d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}`:"📅 Today")+(note?` · ${esc(note)}`:"")+(k!==today?` <button id="backToday">Back to today</button>`:"")}
 function shift(n){const d=new Date(dateKey+"T12:00:00");d.setDate(d.getDate()+n);
   setDate(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"))}
 document.addEventListener("click",e=>{if(e.target.id==="backToday")setDate(todayKey())});
@@ -7106,7 +7205,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261210204443";const APP_VER=104;   // both stamped by the publish script
+const APP_BUILD="20261212103050";const APP_VER=109;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
