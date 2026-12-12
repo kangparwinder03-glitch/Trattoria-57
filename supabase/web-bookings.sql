@@ -49,12 +49,15 @@ grant execute on function public.t57_ref_days(text) to service_role;
 -- puts it on the booking, under the same "b:<table>" / "q:<id>" key the tablets use, so the tablets pick it up straight
 -- away. The day's plan is locked while it's written, and nothing changes if the booking moved, its reference doesn't
 -- match, or the kitchen already has its pre-order (printed or sent). Only the order service (service role) can call it.
-create or replace function public.t57_pre_put(d text, k text, code text, pre jsonb) returns boolean
+-- c = "train_plan23" for a booking made in 🎓 Training on the till (the practice floor plan).
+drop function if exists public.t57_pre_put(text, text, text, jsonb);
+create or replace function public.t57_pre_put(d text, k text, code text, pre jsonb, c text default 'plan23') returns boolean
 language plpgsql security definer set search_path = public as $$
 declare plan jsonb; b jsonb;
 begin
+  if c not in ('plan23', 'train_plan23') then return false; end if;
   if d !~ '^\d{4}-\d\d-\d\d$' or k !~ '^(b:\d{1,2}|q:[A-Za-z0-9_-]{1,24})$' or coalesce(code, '') = '' then return false; end if;
-  select data into plan from t57_docs where coll = 'plan23' and id = d for update;
+  select data into plan from t57_docs where coll = c and id = d for update;
   if plan is null then return false; end if;
   if plan ? k then b := plan -> k;
   elsif k like 'b:%' then b := plan -> 'bookings' -> substr(k, 3);
@@ -63,11 +66,11 @@ begin
   if jsonb_typeof(b -> 'pre') = 'object' and (coalesce(b -> 'pre' ->> 'sent', '0') not in ('0', '') or coalesce(b -> 'pre' ->> 'pv', '0') not in ('0', '')) then return false; end if;
   b := case when pre is null or jsonb_typeof(pre) <> 'object' then b - 'pre' else b || jsonb_build_object('pre', pre) end;
   update t57_docs set data = data || jsonb_build_object(k, b, 'updatedAt', (extract(epoch from now()) * 1000)::bigint), updated_at = now()
-   where coll = 'plan23' and id = d;
+   where coll = c and id = d;
   return true;
 end $$;
-revoke all on function public.t57_pre_put(text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function public.t57_pre_put(text, text, text, jsonb) to service_role;
+revoke all on function public.t57_pre_put(text, text, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.t57_pre_put(text, text, text, jsonb, text) to service_role;
 
 -- The booking itself. Answers {"r":"ok","ref":"KX4P"} (booked, pending on the till), {"r":"full"} or {"r":"no"} (refused).
 -- t57_web_book below gives the old answer (true / null / false) to website pages and app versions from before references.

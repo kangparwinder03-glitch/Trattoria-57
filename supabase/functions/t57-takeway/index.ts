@@ -1173,7 +1173,7 @@ async function hit(b: Doc, req: Request, ip: string) {
 const REF_OK = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
 const cleanRef = (v: unknown) => s(v, 20).toUpperCase().replace(/^T57[\s-]*/, "").replace(/[^A-Z0-9]/g, "");
 const PRE_BEFORE = 60;   // the app stops taking changes this many minutes before the booking
-type BkHit = { date: string; key: string; b: Doc };
+type BkHit = { date: string; key: string; b: Doc; coll?: string };   // coll "train_plan23": a booking made in 🎓 Training on the till
 // a day's bookings as the tablets see them: "bookings" plus "b:<table>" changes (null = gone), and later ones "q:<id>"
 function dayBookings(plan: Doc | null): BkHit[] {
   if (!plan || typeof plan !== "object") return [];
@@ -1188,8 +1188,11 @@ async function bookingByRef(ref: string): Promise<BkHit | null> {
   const days: string[] = [];
   const r = await getDoc("bkref", ref);
   if (r && typeof r.date === "string") days.push(r.date);
-  const look = async (d: string) => { const x = dayBookings(await getDoc("plan23", d)).find((h) => h.b.ref === ref); return x ? { ...x, date: d } : null; };
+  // a reference given out in 🎓 Training: the practice floor plan, so the owner can try the whole thing without real bookings
+  const coll = r && r.train ? "train_plan23" : "plan23";
+  const look = async (d: string) => { const x = dayBookings(await getDoc(coll, d)).find((h) => h.b.ref === ref); return x ? { ...x, date: d, coll } : null; };
   for (const d of days) { const x = await look(d); if (x) return x; }
+  if (coll !== "plan23") return null;
   // moved to another day by staff: the database finds the day
   const { data } = await sb.rpc("t57_ref_days", { code: ref });
   for (const d of (Array.isArray(data) ? data : []).map((x: any) => (typeof x === "string" ? x : x?.t57_ref_days)).filter((d: string) => d && !days.includes(d))) {
@@ -1229,6 +1232,7 @@ function pubBooking(h: BkHit, on: boolean, mine: Doc | null) {
   const why = preWhy(h, on);
   const items = p ? p.items.filter((x: Doc) => x && !x.of && !x.v) : [];
   return {
+    ...(h.coll === "train_plan23" ? { train: true } : {}),
     ref: b.ref || "", date: h.date, time: b.time, size: +b.size || 0, name: first(b.guests?.[0]?.name),
     status: b.status === "confirmed" ? "confirmed" : ["cancelled", "noshow", "walkout"].includes(b.status) ? "cancelled" : "pending",
     can: !why, why,
@@ -1282,7 +1286,7 @@ async function preSave(b: Doc, ip: string) {
     const old = h.b.pre || {};
     pre = { items: preItems(items), note: note.slice(0, 200), when: old.when === "before" ? "before" : "day", ver: Date.now(), pv: 0, printedAt: 0, sent: 0, by: "App" };
   }
-  const { data: ok, error } = await sb.rpc("t57_pre_put", { d: h.date, k: h.key, code: ref, pre });
+  const { data: ok, error } = await sb.rpc("t57_pre_put", { d: h.date, k: h.key, code: ref, pre, c: h.coll || "plan23" });
   if (error) { console.error("pre put", error.message); return fail("Something went wrong. Please try again, or call us."); }
   if (ok !== true) return fail("Your booking was just changed at the restaurant. Please try again.");
   if (pre) await putDoc("preapp", ref, { ver: pre.ver, lines: lines.slice(0, 40), labels, date: h.date, at: Date.now() });
