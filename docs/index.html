@@ -1464,6 +1464,22 @@ function homePos(id){return {x:T[id].x,y:T[id].y}}
 function defaultState(){const g=DEFAULT_GROUPS();return {groups:g,tables:layoutFrom(g).tables,bookings:{},later:{},done:[]}}
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function str(v,max){return typeof v==="string"?v.slice(0,max):""}
+// 📅 special open & closed days: see the Website manager below
+const WEEK_HOURS=[["16:00","21:30"],["16:30","21:00"],null,null,["16:30","21:00"],["16:00","21:30"],["16:00","21:30"]];   // Sunday first, same as the website
+const spHm=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x)?x:"";
+function cleanSpDays(a){const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{if(!x||typeof x!=="object")return;
+    const d=typeof x.d==="string"&&/^\d{4}-\d\d-\d\d$/.test(x.d)?x.d:"";if(!d||seen.has(d))return;seen.add(d);
+    const open=!!x.open,norm=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];let f=spHm(x.from),t=spHm(x.to);if(!open)f=t="";else if(!f||!t||t<=f){f=norm[0];t=norm[1]}
+    out.push({d,open,from:f,to:t,why:str(x.why,60).trim()})});
+  return out.sort((a,b)=>a.d<b.d?-1:1).slice(-80)}
+// the hours a day has: special day first, else the normal week. null = closed
+let spDays=[];
+function hoursOnDay(k){const x=spDays.find(y=>y.d===k);if(x)return x.open?[x.from,x.to]:null;return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]}
+const t12h=t=>{if(t==="12:00")return "12 noon";let[h,m]=t.split(":").map(Number);const ap=h>=12?"pm":"am";h=h%12||12;return h+(m?":"+String(m).padStart(2,"0"):"")+ap};
+// the floor plan's date banner: "Special opening 12 noon to 8pm" / "Closed: Christmas Day" / "Normally closed"
+function dayNote(k){const x=spDays.find(y=>y.d===k);
+  if(x)return x.open?`🟢 Special opening ${t12h(x.from)} to ${t12h(x.to)}${x.why?" · "+x.why:""}`:`⛔ Closed${x.why?": "+x.why:" (special day)"}`;
+  return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]?"":"⛔ Normally closed"}
 function cleanGroups(gs){
   const seen=new Set(),out=[];
   (Array.isArray(gs)?gs:[]).forEach(g=>{if(!Array.isArray(g))return;
@@ -2286,6 +2302,8 @@ function subscribeSettings(){
   // ⭐ Loyalty points: the switch and rewards live in settings/app (App manager), needed at every bill
   db.doc("settings/app").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;ptsCfg=cleanPts(sn.exists?(sn.data()||{}).pts:null);
     if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="ptsmgr"&&!ptsDraft)renderPtsMgr()},()=>{});
+  // 📅 special open & closed days (Website manager), shown on the floor plan's date banner
+  db.doc("settings/web").onSnapshot(sn=>{spDays=cleanSpDays(sn.exists?(sn.data()||{}).days:null);try{setDayBanner()}catch(_){}},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
     publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),loyEv:cleanLoyEv(d.loyEv),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
@@ -5941,7 +5959,7 @@ function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>ty
     tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
     hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,2000),
     tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
-    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),
+    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),days:cleanSpDays(v.days),
     updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
 // 🎁 Pop-up offer: a box with a picture, title, description and price that shows when someone opens the website.
 // The picture is kept on its own (settings/webpic) so the rest stays small; the website loads it by its version number.
@@ -5952,6 +5970,32 @@ function cleanPop(p){p=p&&typeof p==="object"?p:{};const bd=x=>typeof x==="strin
     from:bd(p.from),until:bd(p.until),freq:POP_FREQ.some(x=>x[0]===p.freq)?p.freq:"visit",v:+p.v>0?+p.v:0}}
 function cleanWebLinks(l){l=l&&typeof l==="object"?l:{};const u=x=>{x=str(x,300).trim();return /^https:\/\/[^\s"<>]+$/i.test(x)?x:""};return {ig:u(l.ig),fb:u(l.fb),ta:u(l.ta),maps:u(l.maps)}}
 let webPicNew="",webPicDel=false;
+// 📅 Special open & closed days (Dec 2026): a date the restaurant is open when it's normally closed (e.g. a Wednesday),
+// or closed when it's normally open, with that day's hours. Kept in settings/web as days:[{d,open,from,to,why}]. The
+// website (opening hours, "Open today", booking times), the app and the takeaway service all use them; the floor plan
+// shows them on the date banner. Days in the past drop off by themselves when the list is next saved.
+function spDaysHtml(w){const t=ukDay(),list=w.days.filter(x=>x.d>=t);
+  const lbl=k=>new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:k.slice(0,4)===t.slice(0,4)?undefined:"numeric"});
+  const nrm=k=>{const h=WEEK_HOURS[new Date(k+"T12:00:00").getDay()];return h?"normally "+t12h(h[0])+" to "+t12h(h[1]):"normally closed"};
+  return `<div class="gl-title"><span>📅 Special open & closed days</span><em>${list.length||"None"}</em></div>
+   <p class="trial">Open on a day you're normally closed, or closed on a day you're normally open. The website's opening hours, "Open today", table booking times, the app and online takeaway orders all follow it. Normal week: Mon & Thu 4:30pm to 9pm, Fri to Sun 4pm to 9:30pm, Tue & Wed closed.</p>`+
+   (list.length?list.map(x=>`<div class="gprow"><span><b>${esc(lbl(x.d))}: ${x.open?"Open "+t12h(x.from)+" to "+t12h(x.to):"Closed"}</b><small>${x.why?esc(x.why)+" · ":""}${nrm(x.d)}</small></span><button class="btn sec" data-wsdel="${x.d}" aria-label="Remove ${esc(lbl(x.d))}">Remove</button></div>`).join(""):`<p class="trial">No special days. Every day follows the normal week.</p>`)+
+   `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px">
+     <div class="fld" style="margin:0;min-width:150px"><label for="wSdD">Date</label><input id="wSdD" type="date" min="${t}"></div>
+     <div class="fld" style="margin:0"><label for="wSdO">That day we're</label><select id="wSdO"><option value="1">Open</option><option value="0">Closed</option></select></div>
+     <div class="fld" style="margin:0;width:110px"><label for="wSdF">From</label><input id="wSdF" type="time" step="900"></div>
+     <div class="fld" style="margin:0;width:110px"><label for="wSdT">Until</label><input id="wSdT" type="time" step="900"></div>
+     <div class="fld" style="margin:0;flex:1;min-width:160px"><label for="wSdW">Reason (optional, shown on the website)</label><input id="wSdW" maxlength="60" placeholder="Christmas Eve"></div>
+     <button class="btn pri" data-wsadd>+ Add day</button></div>
+   <p class="trial" style="margin-top:-6px">Open with no times = that weekday's normal hours (4:30pm to 9pm on a normally closed day). Adding or removing a day saves straight away.</p>`}
+// add / remove a special day: saves the whole form, as Save changes does
+function spDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wSdD"),open=v("wSdO")==="1";let f=v("wSdF"),t=v("wSdT");
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast("Pick the date first");return}
+  if(d<ukDay()){toast("That date has passed");return}
+  if(open&&(f||t)){if(!spHm(f)||!spHm(t)){toast("Give both times, or leave both empty for the normal hours");return}if(t<=f){toast("The Until time must be after the From time");return}}
+  if(open&&!f){const h=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];f=h[0];t=h[1]}
+  const F=siteForm();F.days=cleanSpDays([{d,open,from:f,to:t,why:v("wSdW")},...F.days.filter(x=>x.d!==d)]);saveSite(F)}
+function spDayDel(d){const F=siteForm();F.days=F.days.filter(x=>x.d!==d);saveSite(F)}
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
 // counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
 let webStats={},webStatsUnsub=null;
@@ -6003,6 +6047,8 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
   openX("site","🌐 Website manager","Everything on trattoria57.co.uk that changes day to day. Saved changes show the next time someone opens the website",e=>{
     const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
+    if(e.target.closest("[data-wsadd]")){spDayAdd();return}
+    const sd=e.target.closest("[data-wsdel]");if(sd){spDayDel(sd.dataset.wsdel);return}
     if(e.target.closest("[data-wpush]")){sendSitePush();return}
     if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
     if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
@@ -6029,7 +6075,7 @@ async function saveSite(d){if(readOnly){toast("View only");return}if(!db){toast(
   if(bad){toast("Links must be full web addresses starting https://");return}
   if(webPicNew){const pv=Date.now();try{await db.doc("settings/webpic").set({pic:webPicNew,v:pv})}catch(e){toast("Couldn't save the picture — try a smaller one");return}d.pop.v=pv;webPicNew=""}
   else if(webPicDel){d.pop.v=0;webPicDel=false}
-  d={...cleanWeb(d),updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
+  d=cleanWeb(d);d.days=d.days.filter(x=>x.d>=ukDay());d={...d,updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
   try{await db.doc("settings/web").set(d);toast("Saved: on the website now")}catch(e){toast("Couldn't save — try again");return}renderSiteMgr()}
 // the notice, sent to the customer app as well (same route as the App manager's "Send a notification")
 function sendSitePush(){const b=str((($("wNotX")||{}).value||"").trim(),180);
@@ -6060,6 +6106,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
   const std=k=>"Standard: "+WEB_STD[k];
   $("xBody").innerHTML=
     `<div id="wVisits">${visitorsHtml()}</div>`+
+    spDaysHtml(w)+
     `<p class="trial">Change the words on the website here. Leave a box empty to keep the standard wording (shown in grey). Tap <b>Save changes</b> at the bottom: the website shows it the next time it's opened.</p>`+
     `<div class="gl-title"><span>📢 Notice bar (top of the website)</span><em>${esc(webNoticeState(N))}</em></div>
      <p class="trial">A coloured strip across the top of every visit. For closures, holiday hours, events or news.</p>
@@ -6087,7 +6134,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
     row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+`<p class="trial">📄 The download PDF menu on the Menu page updates itself from the till menu every hour.</p>`+
     row("orders","🛒","Website takeaway orders","Switch online orders on or off, and the collection times")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
-    `<p class="trial">Opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
+    `<p class="trial">The normal weekly opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`;
   const pf=$("wPicF");if(pf)pf.onchange=()=>{webPicPick(pf.files&&pf.files[0]);pf.value=""}}
 
@@ -6867,9 +6914,13 @@ function setDate(k){
   dateKey=k;$("dateInput").value=k;
   const d=new Date(k+"T12:00:00");const today=todayKey();
   $("dateLabel").textContent=k===today?"Today":d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
-  const bn=$("dateBanner");if(bn){bn.classList.toggle("show",k!==today);bn.innerHTML=k!==today?`📅 Viewing ${esc(d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))} <button id="backToday">Back to today</button>`:""}
+  setDayBanner();
   state=loadLocal(k)||defaultState();synced=loadSynced(k)||(Object.keys(state.bookings).length?null:(()=>{const s=clone(state);s._k=k;return s})());if(sheetGroup)closeSheet();if(typeof closeOrder==="function"&&ord)closeOrder();render();subscribe();if(typeof subscribeTickets==="function")subscribeTickets();
 }
+// the date banner: another day, or a special / closed day (📅 Website manager → Special open & closed days)
+function setDayBanner(){const bn=$("dateBanner");if(!bn)return;const k=dateKey,today=todayKey(),d=new Date(k+"T12:00:00"),note=dayNote(k);
+  bn.classList.toggle("show",k!==today||!!note);
+  bn.innerHTML=(k!==today?`📅 Viewing ${esc(d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}`:"📅 Today")+(note?` · ${esc(note)}`:"")+(k!==today?` <button id="backToday">Back to today</button>`:"")}
 function shift(n){const d=new Date(dateKey+"T12:00:00");d.setDate(d.getDate()+n);
   setDate(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"))}
 document.addEventListener("click",e=>{if(e.target.id==="backToday")setDate(todayKey())});
@@ -7139,7 +7190,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261212000521";const APP_VER=106;   // both stamped by the publish script
+const APP_BUILD="20261212023149";const APP_VER=107;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

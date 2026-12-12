@@ -80,6 +80,36 @@ const TZ = "Europe/London";
 
 // opening hours, Sunday first (same as the website). null = closed.
 const HOURS: ([string, string] | null)[] = [["16:00", "21:30"], ["16:30", "21:00"], null, null, ["16:30", "21:00"], ["16:00", "21:30"], ["16:00", "21:30"]];
+// 📅 special open & closed days (⭐ Manager → Website manager, settings/web days): {d, open, from, to, why}.
+// open on a normally closed day, or closed on a normally open one. They win over HOURS for that date.
+type SpDay = { d: string; open: boolean; from: string; to: string; why: string };
+const hhmm = (x: unknown) => (typeof x === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : "");
+const dowOfYmd = (d: string) => new Date(d + "T12:00:00Z").getUTCDay();
+function cleanSpDays(a: unknown, from = ""): SpDay[] {
+  const seen = new Set<string>(), out: SpDay[] = [];
+  for (const x of Array.isArray(a) ? a : []) {
+    if (!x || typeof x !== "object") continue;
+    const d = typeof x.d === "string" && /^\d{4}-\d\d-\d\d$/.test(x.d) ? x.d : "";
+    if (!d || seen.has(d) || (from && d < from)) continue;
+    seen.add(d);
+    const open = !!x.open, norm = HOURS[dowOfYmd(d)] || ["16:30", "21:00"];
+    let f = hhmm(x.from), t = hhmm(x.to);
+    if (!open) f = t = ""; else if (!f || !t || t <= f) { f = norm[0]; t = norm[1]; }
+    out.push({ d, open, from: f, to: t, why: s(x.why, 60) });
+  }
+  return out.sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, 60);
+}
+// that date's opening hours: a special day first, then the normal week. null = closed
+const hoursOn = (d: string, sp: SpDay[]) => { const x = sp.find((y) => y.d === d); return x ? (x.open ? [x.from, x.to] as [string, string] : null) : HOURS[dowOfYmd(d)]; };
+// today's special days, read at most once a minute
+let spCache = { at: 0, days: [] as SpDay[] };
+async function spDays() {
+  if (Date.now() - spCache.at > 60000) {
+    const w = await getDoc("settings", "web").catch(() => null);
+    spCache = { at: Date.now(), days: cleanSpDays(w?.days, ymd(ukParts(Date.now()))) };
+  }
+  return spCache.days;
+}
 const STEP = 15;          // collection times every 15 minutes
 const PICK_LEAD = 20;     // the kitchen gets a scheduled order 20 minutes before collection (drinks 5) — same as the app
 
@@ -264,11 +294,11 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
 
 // ---------- today's collection times ----------
 const t12 = (t: string) => { if (t === "12:00") return "12 noon"; let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + pad(m) : "") + ap; };
-const sl0 = (cfg: { at: number }, now = Date.now()) => { const h = HOURS[ukParts(now).dow]; const t = h ? Math.max(tMin(h[0]), cfg.at) : cfg.at; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
+const sl0 = (cfg: { at: number }, sp: SpDay[], now = Date.now()) => { const h = hoursOn(ymd(ukParts(now)), sp); const t = h ? Math.max(tMin(h[0]), cfg.at) : cfg.at; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
 type SlotCfg = { at: number; last: number; lead: number; perSlot: number; from: string };
 // collection and delivery have their own times: delivery has its own lead time and its own number of orders per time
 async function slotsFor(cfg: SlotCfg, now = Date.now(), kind: "collect" | "delivery" = "collect") {
-  const q = ukParts(now), h = HOURS[q.dow];
+  const q = ukParts(now), h = hoursOn(ymd(q), await spDays());
   if (!h) return { slots: [] as { t: string; full: boolean }[], why: "closed" };
   const open = Math.max(tMin(h[0]), cfg.at), close = Math.min(tMin(h[1]), cfg.last);
   const nowMin = q.h * 60 + q.mi + cfg.lead;
@@ -579,6 +609,7 @@ function webCfg(v: Doc | null) {
     pop: { on: !!p.on && popIn && !!s(p.title, 60), title: s(p.title, 60), text: s(p.text, 300), price: s(p.price, 20), btn: s(p.btn, 30),
       link: WEB_LINK.includes(p.link) ? p.link : "", freq: ["visit", "day", "every"].includes(p.freq) ? p.freq : "visit", v: +p.v > 0 ? +p.v : 0 },
     links: { ig: url(l.ig), fb: url(l.fb), ta: url(l.ta), maps: url(l.maps) },
+    days: cleanSpDays(v.days, today),                                      // 📅 special open & closed days, today on
     updatedAt: +v.updatedAt || 0,
   };
 }
@@ -608,7 +639,7 @@ async function menu() {
   else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now. Please call us to order.";
   else if (!card && !cash) why = "Online ordering opens soon. Please call us to order.";
   else if (sl.why === "closed") why = "We're closed today. You can see the menu and order on a day we're open.";
-  else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg))}. You can look at the menu now.`;
+  else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg, await spDays()))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
   else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
   // delivery: its own switch in the App manager (not the website's online-orders switch), card only, its own times
