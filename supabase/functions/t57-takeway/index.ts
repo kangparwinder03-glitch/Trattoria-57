@@ -1269,12 +1269,17 @@ function pubBooking(h: BkHit, on: boolean, mine: Doc | null) {
     can: !why, why,
     pre: p ? {
       n: items.reduce((a: number, x: Doc) => a + (+x.q || 1), 0),
-      list: mine && mine.ver === p.ver && Array.isArray(mine.labels) ? mine.labels : items.map((x: Doc) => `${+x.q || 1}× ${x.n}`),
+      list: mine && mine.ver === p.ver && Array.isArray(mine.labels) ? mine.labels : items.map((x: Doc) => `${x.g ? x.g + ": " : ""}${+x.q || 1}× ${x.n}`),
+      // the people at the table, as named on the pre-order (each dish can be for one of them, or for the table)
+      names: mine && mine.ver === p.ver && Array.isArray(mine.names) ? mine.names : [...new Set(items.map((x: Doc) => s(x.g, 20)).filter(Boolean))],
       lines: mine && mine.ver === p.ver && Array.isArray(mine.lines) ? mine.lines : null,   // the app's own basket lines, to change it
       note: s(p.note, 200), by: s(p.by, 40), at: +p.ver || 0,
     } : null,
   };
 }
+// a guest's name on a pre-order: the till's own limit (20) and nothing odd; "Table" is the till's word for shared
+const gName = (v: unknown) => { const n = s(v, 40).replace(/[\u0000-\u001f<>"`]/g, "").replace(/\s+/g, " ").trim().slice(0, 20); return n.toLowerCase() === "table" ? "Table guest" : n; };
+const partySize = (b: Doc) => Math.max(+b.size || 0, Array.isArray(b.guests) ? b.guests.filter((g: Doc) => String(g?.name || "").trim()).length : 0, 1);
 const preOn = async () => { const a = await getDoc("settings", "app"); return !(a && a.feat && a.feat.pre === false); };
 const findHits = new Map<string, number[]>();
 async function bkFind(b: Doc, ip: string) {
@@ -1289,7 +1294,7 @@ async function bkFind(b: Doc, ip: string) {
 }
 // the app's basket → the till's pre-order lines (the same lines a waiter adds), priced and checked here
 function preItems(items: TI[]) {
-  const out: Doc[] = items.map((l) => { const x: Doc = { n: l.n, q: l.q, note: l.note || "", cp: r2(l.p || 0) }; if (l.lid) x.lid = l.lid; if (l.of) x.of = l.of; return x; });
+  const out: Doc[] = items.map((l) => { const x: Doc = { n: l.n, q: l.q, note: l.note || "", cp: r2(l.p || 0) }; if (l.lid) x.lid = l.lid; if (l.of) x.of = l.of; if ((l as Doc).g) x.g = (l as Doc).g; return x; });
   for (const x of out) if (x.of) { const top = out.find((y) => y.lid === x.of && !y.of); if (top) (top.ex ||= {})[x.n] = ""; }
   return out;
 }
@@ -1303,8 +1308,16 @@ async function preSave(b: Doc, ip: string) {
   const on = await preOn(), why = preWhy(h, on);
   if (why) return fail(why);
   const lines = Array.isArray(b.lines) ? b.lines : [];
-  if (lines.length > 40) return fail("That's a big pre-order. Please call us and we'll take it.");
+  if (lines.length > 100) return fail("That's a big pre-order. Please call us and we'll take it.");
   const note = s(b.note, 160);
+  // one booking, a name for each person (up to the party size): each dish is for one of them, or for the table to share
+  const names: string[] = [];
+  for (const v of [...(Array.isArray(b.names) ? b.names : []).slice(0, 61), ...lines.map((l: Doc) => l?.g)]) {
+    const n = gName(v); if (n && !names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n);
+  }
+  const size = partySize(h.b);
+  if (names.length > size) return fail(`Your booking is for ${size} ${size === 1 ? "person" : "people"}, so you can add up to ${size} names. To add more people, please call us.`);
+  const gOf = (v: unknown) => { const n = gName(v); return names.find((x) => x.toLowerCase() === n.toLowerCase()) || ""; };
   let pre: Doc | null = null, labels: string[] = [];
   if (lines.length) {
     const m = await loadMenu();
@@ -1312,7 +1325,11 @@ async function preSave(b: Doc, ip: string) {
     const items: TI[] = [];
     try {
       const dow = ukParts(Date.now()).dow;
-      for (const raw of lines) { const e = expand(raw, m, dow, tMin(h.b.time)); items.push(...e.items); labels.push(`${e.items[0].q}× ${e.label}`); }
+      for (const raw of lines) {
+        const e = expand(raw, m, dow, tMin(h.b.time)), g = gOf(raw?.g);
+        if (g) e.items.forEach((x) => { (x as Doc).g = g; });   // the till's guest tab: the dish and its extras go on that person's bill
+        items.push(...e.items); labels.push(`${g ? g + ": " : ""}${e.items[0].q}× ${e.label}`);
+      }
     } catch (e) { if (e instanceof Bad) return fail(e.message.replace(/basket/g, "pre-order").replace("Please refresh the page.", "Please take it out and choose again.")); throw e; }
     const old = h.b.pre || {};
     pre = { items: preItems(items), note: note.slice(0, 200), when: old.when === "before" ? "before" : "day", ver: Date.now(), pv: 0, printedAt: 0, sent: 0, by: "App" };
@@ -1320,7 +1337,7 @@ async function preSave(b: Doc, ip: string) {
   const { data: ok, error } = await sb.rpc("t57_pre_put", { d: h.date, k: h.key, code: ref, pre, c: h.coll || "plan23" });
   if (error) { console.error("pre put", error.message); return fail("Something went wrong. Please try again, or call us."); }
   if (ok !== true) return fail("Your booking was just changed at the restaurant. Please try again.");
-  if (pre) await putDoc("preapp", ref, { ver: pre.ver, lines: lines.slice(0, 40), labels, date: h.date, at: Date.now() });
+  if (pre) await putDoc("preapp", ref, { ver: pre.ver, lines: lines.slice(0, 100).map((l: Doc) => { const g = gOf(l?.g); const y = { ...l }; delete y.g; return g ? { ...y, g } : y; }), labels, names, date: h.date, at: Date.now() });
   const now = await bookingByRef(ref);
   return json({ ok: true, bk: now ? pubBooking(now, on, await getDoc("preapp", ref)) : null });
 }
