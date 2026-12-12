@@ -30,15 +30,15 @@ jobs:
         run: |
           cat > pub.pem <<'KEY'
           -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArG9U32x0z8FnngVC79ws
-          jINx7IIYR7KVa6HGE9gd+BZXxK1iZFdOcRg9Z/Nc3I7lM9Ld0EdOclOE5UmbTqcS
-          3YLxYauw10Ztk3e6/dDo0fc9jRqHm73qN+2l77+WwcLKDy4DHgVpTICCdfJp7mH6
-          /P9wJJQ7OHISyopCIWvVZDVZ2mxCFyPqj42r3xkzNoR34GX9jFhS9Reno69XB7/2
-          tY7vbpjrXWIq2Fg6e+j+EWdVPf+S8cl59T5P2cxwxAQFXrnytdv4LepvIlCGbN06
-          pZBBny/50nj9Yu4x6hOm4xxYj0of6uCJHDnUM7bWvRJuqheDIJK0slYBtBNQHtKP
-          m16ZcYZ9+7i9hH0b+sAQrozf1DHnxWM0wmm3k83GXbgnYMUiat4i2zOAF9PCXp5/
-          jBz1SLIxp4hdjRx6riA5gPGTsGj1FjfZ+Sa9vU9k7RjmndrLg3wjn02bRgiRLK2X
-          zD1FuEnOvO9fYUUYAAus2qIhJ+vSEod2LAWzHC13NE/tAgMBAAE=
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAjhXnu9r86JdZ7eItAP5R
+          h+BUIbxM5yBBBcMqZDTSqJObylo/8/9kQFS9k9sit/V7q8pVNrQAHyc32PD5Dc+1
+          Dt+/93F7jCdHnlqfMJ6cWKWZLNPCAphKmqnqJYjzeaSIo/XWT8fYa0KJ0ezyuzwC
+          IvxuZaqb0RwS2rBhpO6qRe6Be0HgSB9+KhalkWvbG1O0UBe2f46GhuGeQCFnPxl8
+          q3psi2HS1J6S03qXb56qj0Ig+f2rITRfKMFY09ilejYXDi3Za5idQsiiqzTeaj/4
+          dogLcIDNNxoGFAeEDvziLlHJYPqMfdpAWpy4JEv4NvAP+HNh/S+wDSzTEb+IhSKs
+          ieWbQG+nUhqwbph1DpZ1U/xiwvIcBzh8hYr/xDPC/yrLiScbT7UYv/5WymVxvmDu
+          OD0SEUOUwMkq2j4Hh0tXHw/05W0PrwJaDU8itJ3CLjDXZcl6woz4CInTINUYtJ1V
+          JrBkfyfCmpity9JTAa7iLGUHb5RBwG5xTjjlzoW77qxpAgMBAAE=
           -----END PUBLIC KEY-----
           KEY
           openssl rand -hex 32 > k.txt
