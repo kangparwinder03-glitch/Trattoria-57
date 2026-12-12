@@ -91,6 +91,30 @@ export async function send(deps: MailDeps, m: { to: string; subject: string; htm
 
 // ---------- bookings ----------
 type Bk = { key: string; b: Doc; active: boolean; table: string };
+
+// The floor plan saves each booking under the table's position in the till's list of tables (1 to 30), not under the
+// number written on the table: 1-9 are bar tables B1-B9, 10 is table 1A, 12 is table 2, 20 is table 10A, and so on.
+// Emails must show the table's real name, the same way the till does. Same order as PLAN in docs/index.html.
+const TABLES = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "1A", "1B", "2", "3", "4", "5", "6", "7", "8", "9",
+  "10A", "10B", "11A", "11B", "12", "13", "Extra 1", "Extra 2", "Extra 3", "Extra 4", "Extra 5"];
+const PAIRS: [number, number, string][] = [[10, 11, "1"], [20, 21, "10"], [22, 23, "11"]];   // two halves of one table
+const oneName = (id: number) => { const n = TABLES[id - 1]; return !n ? "" : n.startsWith("Extra") ? "Extra table " + n.slice(6) : n.startsWith("B") ? "Bar " + n.slice(1) : n; };
+// the name of the table (or joined tables) a booking sits on, as the till shows it: "Table 2", "Table 10", "Tables 3 + 4"
+export function tableName(plan: Doc | null, key: string): string {
+  if (!/^\d{1,2}$/.test(key)) return key;                        // already a name (finished bookings keep the till's label)
+  const id = +key;
+  if (!TABLES[id - 1]) return "";
+  const groups: number[][] = Array.isArray(plan?.groups) ? plan!.groups : PAIRS.map(([a, b]) => [a, b]);
+  const g = (groups.find((x) => Array.isArray(x) && x.map(Number).includes(id)) || [id]).map(Number).filter((i) => TABLES[i - 1]).sort((a, b) => a - b);
+  const out: string[] = [], used = new Set<number>();
+  for (const i of g) {
+    if (used.has(i)) continue;
+    const pr = PAIRS.find(([a, b]) => (a === i || b === i) && g.includes(a) && g.includes(b));
+    if (pr) { used.add(pr[0]); used.add(pr[1]); out.push(pr[2]); } else { used.add(i); out.push(oneName(i)); }
+  }
+  if (out.length === 1) return /^\d/.test(out[0]) ? "Table " + out[0] : out[0];
+  return "Tables " + out.join(" + ");
+}
 const digitsOf = (b: Doc) => String(b?.guests?.[0]?.phone || "").replace(/\D/g, "");
 
 // every booking on that day's plan that we may email (or text) about, as the tablets see it (bookings + "b:" changes, later "q:",
@@ -113,8 +137,8 @@ export function webBookings(plan: Doc | null): Bk[] {
     const who = d.length >= 10 ? d : "e" + em.replace(/[^a-z0-9]/g, "").slice(0, 40);
     out.push({ key: who + "-" + b.time.replace(":", ""), b, active, table });
   };
-  for (const k in on) add(on[k], true, k);
-  for (const k in later) add(later[k], true, String(later[k]?.table || ""));
+  for (const k in on) add(on[k], true, tableName(plan, k));
+  for (const k in later) add(later[k], true, tableName(plan, String(later[k]?.table || "")));
   for (const b of done) add(b, false, String(b?.label || ""));
   return out;
 }
@@ -157,7 +181,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
             to: owner, reply: email, subject: `New website booking: ${name || "Guest"}, ${guests(+b.size || 0)}, ${longDate(date)} ${t12(b.time)}`,
             html: page("New booking from the website", [
               box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name], ["Phone", String(b.guests?.[0]?.phone || "")], ["Email", email],
-                ["Table", x.table ? (/^\d+$/.test(x.table) ? "Table " + x.table : x.table) : ""], ["Notes", String(b.notes || "").replace(/^Website:?\s*/, "")]]),
+                ["Table", x.table], ["Notes", String(b.notes || "").replace(/^Website:?\s*/, "")]]),
               p(st === "confirmed" ? "It's already marked Confirmed on the till." : "It's on the till as <b>Pending</b>. Tap <b>Confirmed</b> on the booking and the customer gets an email by themselves."),
             ]),
           }) && sent++;
