@@ -238,6 +238,8 @@ textarea{resize:vertical;min-height:44px}
 .btn:active{transform:scale(.97)}
 .xcstep{display:flex;align-items:center;gap:6px}.xcstep button{width:40px;height:40px;border-radius:10px;border:1px solid var(--parch2);background:#fffaf0;font-size:20px;color:var(--olive-dk)}.xcstep b{min-width:28px;text-align:center;font-size:18px}
 .note{font-size:12px;color:#8a6d00;background:#fdf3d6;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.note.bkref{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:#2f4a2a;background:#e9f3e4;font-size:13px}
+.note.bkref .btn{padding:8px 12px;font-size:13px;min-height:0}
 
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
   background:var(--olive-dk);color:#fff;border:1px solid #2c3518;padding:10px 16px;border-radius:12px;font-size:14px;z-index:80;transition:.25s;max-width:90vw;text-align:center}
@@ -1126,7 +1128,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="x" id="shClose" aria-label="Close">×</button>
     </div>
     <div class="sh-body">
-      <div id="shDay"></div><div id="shNote"></div><div id="shReg"></div>
+      <div id="shDay"></div><div id="shNote"></div><div id="shRef"></div><div id="shReg"></div>
       <div class="row2">
         <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
         <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
@@ -1475,10 +1477,23 @@ function groupsFromOldTables(t){
   const m={};for(let i=1;i<=N;i++){const r=f(i);(m[r]=m[r]||[]).push(i)}
   return Object.values(m).filter(g=>g.length>1).map(g=>g.sort((a,b)=>(t[a].x-t[b].x)));
 }
+// Booking references (Dec 2026): every booking gets a short reference such as KX4P (no 0, O, 1, I or L, so it can be read out
+// on the phone). The customer types it in the Trattoria 57 app to pre-order food; the pre-order lands on the booking ("pre")
+// as if staff had taken it. Website and app bookings get theirs from the database; bookings taken here get one on Save.
+// Each one is claimed once for good (coll "bkref"), so no two bookings share one.
+const REF_ABC="ABCDEFGHJKMNPQRSTUVWXYZ23456789",okRef=r=>typeof r==="string"&&/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/.test(r);
+async function newBkRef(day){for(let i=0;i<30;i++){const c=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>REF_ABC[x%REF_ABC.length]).join("");
+    if(!db||!db.claim)return c;
+    try{if(await Promise.race([db.claim("bkref",c,{date:day,at:Date.now(),by:waiter?waiter.name:"",...(TRAIN?{train:true}:{})}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))]))return c}catch(e){return ""}}
+  return ""}
+// after Save: give the booking its reference (it's saved again with it a moment later)
+async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;const c=await newBkRef(day);if(!c||dateKey!==day)return;
+  const r=refOf(state,b),bb=r&&bkRef(state,r);if(!bb||okRef(bb.ref))return;bb.ref=c;save();
+  if(sheetGroup&&$("sheetOv").classList.contains("show")&&sheetSlotRef()===r)showRef(bb)}
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
 }
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
@@ -2019,13 +2034,25 @@ function openSheet(id,slot){
   $("guestList").innerHTML=h;
   sizeNote();
   $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
-  showReg("shReg",(guests[0]||{}).phone,b&&b.email);
+  showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
 // extra chairs: more guests than the table seats just pulls up more chairs (as many as needed); ＋/− to change by hand
 const xcN=()=>+$("fXc").dataset.v||0;
+// the booking's reference in the sheet, with a button to text it and the app link (needs texts set up on the order service)
+const sheetSlotRef=()=>{if(!sheetGroup)return "";const L=leadOf(groupFor(sheetGroup[0]));return String(sheetSlot).startsWith("q:")?sheetSlot:sheetSlot?"":"b:"+L};
+function showRef(b){const el=$("shRef");if(!el)return;
+  if(b&&b.walkin){el.innerHTML="";return}
+  if(!b){el.innerHTML=`<div class="note bkref"><small>📲 Tap Save and the booking gets a reference to read out: with it they can pre-order food in the Trattoria 57 app.</small></div>`;return}
+  const ph=(b.guests&&b.guests[0]&&b.guests[0].phone)||"";
+  el.innerHTML=okRef(b.ref)?`<div class="note bkref"><span>📲 Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}<br><small>${b.pre&&b.pre.by==="App"?"They pre-ordered in the app.":"Read it out: in the Trattoria 57 app they tap Book → Pre-order food and type it in."}</small></span>${ph&&!b.app?`<button type="button" class="btn sec" data-reftxt="${esc(b.ref)}">📲 Text the app link</button>`:""}</div>`:
+    `<div class="note bkref"><small>📲 A booking reference for the app is made when you tap Save.</small></div>`}
+$("shRef").addEventListener("click",async e=>{const t=e.target.closest("[data-reftxt]");if(!t||t.disabled)return;t.disabled=true;t.textContent="Sending…";
+  try{const r=await fetch(WEB_FN,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({a:"bksms",ref:t.dataset.reftxt})}),j=await r.json().catch(()=>null);
+    if(j&&j.ok){t.textContent="✓ Texted "+(j.to||"");toast("📲 Text sent: booking reference and the app link")}else{t.textContent="📲 Text the app link";t.disabled=false;toast((j&&j.msg)||"The text didn't go — read the reference out instead",5000)}}
+  catch(_){t.textContent="📲 Text the app link";t.disabled=false;toast("No connection — read the reference out instead")}});
 function setXc(n){n=Math.max(0,Math.min(60,n|0));$("fXc").dataset.v=n;$("fXc").textContent=n}
 function needChairs(){if(!sheetGroup)return;const base=seatsOf(sheetGroup),size=+$("fSize").value||0,
   named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length,need=Math.max(size,named)-base;if(need>xcN())setXc(need)}
@@ -2066,11 +2093,13 @@ $("shSave").onclick=()=>{
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
     sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
+  if(old){if(old.pre)nb.pre=old.pre;if(old.web)nb.web=true;if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
     else state.bookings[L]=nb;
     if(isNew)pendBk(L,nb);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
+    if(!okRef(nb.ref))giveRef(dateKey,nb).then(()=>{if(okRef(nb.ref)&&isNew)toast(`📲 Booking reference ${nb.ref} — read it out: they can pre-order food in the Trattoria 57 app`,7000)});
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
     /* booking emails are automatic now (Dec 2026): the old write-it-yourself panel no longer opens */};
   const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
@@ -5614,7 +5643,7 @@ function cleanApp(v){v=v&&typeof v==="object"?v:{};const sec=Array.isArray(v.ord
   return {banner:{from:bd(v.banner&&v.banner.from),until:bd(v.banner&&v.banner.until),on:!!(v.banner&&v.banner.on),title:str(v.banner&&v.banner.title,60),text:str(v.banner&&v.banner.text,200),btn:str(v.banner&&v.banner.btn,30),link:APP_LINKS.some(x=>x[0]===(v.banner&&v.banner.link))?v.banner.link:""},
     offerTitle:str(v.offerTitle,60),offerText:str(v.offerText,200),festive:["auto","on","valentine","off"].includes(v.festive)?v.festive:"auto",
     order:sec,hide:Array.isArray(v.hide)?v.hide.filter(k=>APP_SECTIONS.some(x=>x[0]===k)):[],
-    story:str(v.story,1200),devEmail:str(v.devEmail,80),del:cleanDel(v.del),feat:{collect:!(v.feat&&v.feat.collect===false)},reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
+    story:str(v.story,1200),devEmail:str(v.devEmail,80),del:cleanDel(v.del),feat:{collect:!(v.feat&&v.feat.collect===false),pre:!(v.feat&&v.feat.pre===false)},reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
     pts:cleanPts(v.pts),updatedAt:+v.updatedAt||0}}
 // 🛵 Delivery (App manager): the order service reads these from settings/app "del". Card only, no takeaway discount.
 function cleanDel(d){d=d&&typeof d==="object"?d:{};const n=(v,lo,hi,def)=>{const x=+v;return v===""||v==null||!isFinite(x)?def:Math.max(lo,Math.min(hi,x))};
@@ -5643,7 +5672,7 @@ function appForm(){const f=cleanApp(appDoc);const v=id=>($(id)||{}).value;
   if($("aBanOn")){f.banner={from:v("aBanF")||"",until:v("aBanU")||"",on:$("aBanOn").checked,title:str(v("aBanT")||"",60),text:str(v("aBanX")||"",200),btn:str(v("aBanB")||"",30),link:v("aBanL")||""};
     f.devEmail=str((v("aDev")||"").trim(),80);f.offerTitle=str(v("aOffT")||"",60);f.offerText=str(v("aOffX")||"",200);f.story=str(v("aStory")||"",1200);
     f.reviews=[...document.querySelectorAll("[data-arev]")].map(r=>({t:str(r.querySelector("textarea").value,300),who:str(r.querySelector("input").value,40)}))}
-  if($("aFeatCol"))f.feat={collect:$("aFeatCol").checked};
+  if($("aFeatCol"))f.feat={collect:$("aFeatCol").checked,pre:$("aFeatPre")?$("aFeatPre").checked:(f.feat||{}).pre!==false};
   if($("aPtsOn"))f.pts=Object.assign({},f.pts,{on:$("aPtsOn").checked});
   if($("aDelOn"))f.del=cleanDel({on:$("aDelOn").checked,min:v("aDelMin"),free:v("aDelFree"),lead:v("aDelLead"),perSlot:v("aDelSlot"),
     bands:[...document.querySelectorAll("[data-adb]")].map(r=>({mi:r.querySelector("[data-mi]").value,fee:r.querySelector("[data-fee]").value}))});
@@ -5672,6 +5701,7 @@ function renderAppMgr(){if(xKind!=="app")return;const a=cleanApp(appDoc);
     `<div class="gl-title"><span>🔀 What the app offers</span></div>
      <p class="trial">Switch a feature off and the app hides it completely. Tap <b>Save changes</b> at the bottom.</p>
      <label class="gprow"><input type="checkbox" id="aFeatCol" ${a.feat.collect?"checked":""}> <span><b>🍕 Collection orders</b><small>Order in the app and collect, with the ${settings.tkPct}% takeaway discount. (The 🌐 Website takeaway orders switch also pauses these, and the website.)</small></span></label>
+     <label class="gprow"><input type="checkbox" id="aFeatPre" ${a.feat.pre!==false?"checked":""}> <span><b>📋 Pre-order food for a booking</b><small>Customers type their booking reference (on the booking, in their email or text) and order their food in the app. It saves on the booking as a pre-order, prints on the PRE-ORDER kitchen ticket at the usual time, and you send it when they arrive. Nothing is paid in the app.</small></span></label>
      <label class="gprow"><input type="checkbox" id="aDelOn" ${a.del.on?"checked":""}> <span><b>🛵 Delivery orders</b><small>Customers type their address; the app works out the distance and adds the delivery charge (set below). Paid by card, no takeaway discount.</small></span></label>
      <p class="trial">With both off, the app shows the menu without ordering: no basket, just Call to order.</p>
      <label class="gprow"><input type="checkbox" id="aPtsOn" ${a.pts.on?"checked":""}> <span><b>⭐ Loyalty points</b><small>${a.pts.on?"On":"Off"}: the card's first scan gets the welcome offer (${settings.loyPct}% now), then ${a.pts.per} points for every £1 and free dishes for points (${esc(a.pts.rw.map(r=>r.pts+" = "+r.t.replace(/^Free /,"")).join(", ")||"no rewards yet")}). Off = the card is ${settings.loyPct}% off every time, as before.</small></span></label>`+
@@ -7109,7 +7139,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261211225558";const APP_VER=105;   // both stamped by the publish script
+const APP_BUILD="20261212000521";const APP_VER=106;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

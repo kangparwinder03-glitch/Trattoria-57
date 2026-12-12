@@ -20,6 +20,11 @@
 //   POST {a:"forget",key?,card?,push?} → "Delete my data" in the app: deletes the account, switches the loyalty card off
 //                               and wipes its name and phone, and removes this phone's notification sign-up
 //   POST {a:"dq",addr}        → delivery quote: is this address in range, how far, what the delivery charge is
+//   POST {a:"bkfind",ref} or {a:"bkfind",name,date,ph} → the app finds a booking by its reference (KX4P), or by name, day
+//                               and the last 4 digits of the phone: day, time, party, first name and its pre-order
+//   POST {a:"pre",ref,lines,note} → the app saves (or with no lines removes) the booking's pre-order, checked and priced
+//                               here like a takeaway basket. It lands on the till as the booking's pre-order (see below)
+//   POST {a:"bksms",ref}      → the till's "Text the app link": texts the booking reference and the app link (3 at most)
 //   POST {a:"hit",p,r,u,me?}  → a page of the website opened: count today's different visitors, where they came from,
 //                               pages, phone or computer and rough town (see supabase/web-visits.sql).
 //                               No cookies; the internet address is scrambled here and never stored. me:1 = the owner's own
@@ -46,11 +51,13 @@
 //   RESEND_API_KEY          emails for website bookings and takeaway orders (see mail.ts)  (missing → no emails)
 //   IPGEO_KEY               optional: website visitors' rough town (ipgeolocation.io free plan). Missing → no towns
 //   GOOGLE_MAPS_KEY         optional: driving distances for delivery (Routes API). Missing → postcode distance × 1.3
+//   TWILIO_SMS_FROM or TWILIO_MSG_SID  optional: text each new booking its reference and the app link (with the Twilio
+//                           account above). A sender name ("Trattoria57") or a Twilio number. Missing → no texts
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -511,6 +518,7 @@ async function saveGuest(o: Doc) {
 const mailDeps: MailDeps = {
   env, getDoc, claim, today: () => ymd(ukParts(Date.now())),
   push: (phone, title, body, data) => pushTo({ ph: normPh(phone) }, title, body, data),
+  text: (phone, body) => sendSms(phone, body),
   justBooked: async (date, time, digits) => {
     const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "webbook")
       .filter("data->>date", "eq", date).filter("data->>time", "eq", time).filter("data->>digits", "eq", digits)
@@ -541,7 +549,7 @@ function appCfg(v: Doc | null) {
     festive: festive === "valentine" ? (theme ? "on" : "off") : festive,   // older apps know only auto / on / off
     theme,                                                                  // "christmas", "valentine" or "": what to show today
     // features switched on or off in the App manager: off = the app hides it completely
-    feat: { collect: !(v.feat && v.feat.collect === false), delivery: delCfg(v).on },
+    feat: { collect: !(v.feat && v.feat.collect === false), delivery: delCfg(v).on, pre: !(v.feat && v.feat.pre === false) },
     order, hide: (Array.isArray(v.hide) ? v.hide : []).filter((k: unknown) => APP_SEC.includes(k as string)),
     story: s(v.story, 1200),
     reviews: (Array.isArray(v.reviews) ? v.reviews : []).slice(0, 8).map((r: Doc) => ({ t: s(r?.t, 300), who: s(r?.who, 40) })).filter((r: Doc) => r.t),
@@ -1155,6 +1163,169 @@ async function hit(b: Doc, req: Request, ip: string) {
   return json({ ok: true });
 }
 
+// ---------- booking references and pre-orders from the app (Dec 2026) ----------
+// Every booking has a short reference such as KX4P (website and app bookings get it from t57_web_book2, the till gives
+// phone bookings one). In the app the customer types it, or their name, the booking day and the last 4 digits of their
+// phone, and orders food for the booking. It is saved as the booking's pre-order ("pre"), exactly like a pre-order staff
+// take on the till: a big PRE-ORDER ticket prints in the kitchen at the set time and the waiter sends it when the party
+// arrives. Nothing is paid in the app. Pre-ordering is APP ONLY (the owner's choice): the website only points to the app.
+// Switch: ⭐ Manager → App manager → Pre-order food (settings/app feat.pre; on unless switched off).
+const REF_OK = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
+const cleanRef = (v: unknown) => s(v, 20).toUpperCase().replace(/^T57[\s-]*/, "").replace(/[^A-Z0-9]/g, "");
+const PRE_BEFORE = 60;   // the app stops taking changes this many minutes before the booking
+type BkHit = { date: string; key: string; b: Doc; coll?: string };   // coll "train_plan23": a booking made in 🎓 Training on the till
+// a day's bookings as the tablets see them: "bookings" plus "b:<table>" changes (null = gone), and later ones "q:<id>"
+function dayBookings(plan: Doc | null): BkHit[] {
+  if (!plan || typeof plan !== "object") return [];
+  const on: Record<string, Doc | null> = {};
+  if (plan.bookings && typeof plan.bookings === "object") for (const k in plan.bookings) on["b:" + k] = plan.bookings[k];
+  for (const k in plan) if (k.startsWith("b:") || k.startsWith("q:")) on[k] = plan[k] && typeof plan[k] === "object" ? plan[k] : null;
+  return Object.entries(on).filter(([, b]) => b && typeof b === "object" && !b.walkin && /^\d\d:\d\d$/.test(b.time || ""))
+    .map(([key, b]) => ({ date: "", key, b: b as Doc }));
+}
+async function bookingByRef(ref: string): Promise<BkHit | null> {
+  if (!REF_OK.test(ref)) return null;
+  const days: string[] = [];
+  const r = await getDoc("bkref", ref);
+  if (r && typeof r.date === "string") days.push(r.date);
+  // a reference given out in 🎓 Training: the practice floor plan, so the owner can try the whole thing without real bookings
+  const coll = r && r.train ? "train_plan23" : "plan23";
+  const look = async (d: string) => { const x = dayBookings(await getDoc(coll, d)).find((h) => h.b.ref === ref); return x ? { ...x, date: d, coll } : null; };
+  for (const d of days) { const x = await look(d); if (x) return x; }
+  if (coll !== "plan23") return null;
+  // moved to another day by staff: the database finds the day
+  const { data } = await sb.rpc("t57_ref_days", { code: ref });
+  for (const d of (Array.isArray(data) ? data : []).map((x: any) => (typeof x === "string" ? x : x?.t57_ref_days)).filter((d: string) => d && !days.includes(d))) {
+    const x = await look(d); if (x) return x;
+  }
+  return null;
+}
+const nameKey = (v: unknown) => String(v || "").toLowerCase().normalize("NFKD").replace(/[^a-z]/g, " ").split(/\s+/).filter(Boolean);
+async function bookingByName(name: string, date: string, ph4: string): Promise<BkHit | null> {
+  const want = nameKey(name);
+  if (!want.length || !/^\d{4}-\d\d-\d\d$/.test(date) || !/^\d{4}$/.test(ph4)) return null;
+  const list = dayBookings(await getDoc("plan23", date)).filter((h) => {
+    const g = Array.isArray(h.b.guests) ? h.b.guests[0] || {} : {};
+    const have = nameKey(g.name), ph = String(g.phone || "").replace(/\D/g, "");
+    return ph.length >= 10 && ph.endsWith(ph4) && want.some((w) => w.length >= 2 && have.includes(w));
+  });
+  const live = list.filter((h) => !["cancelled", "noshow"].includes(h.b.status));
+  return live[0] ? { ...live[0], date } : null;
+}
+// can the app change this booking's pre-order now? "" = yes, otherwise why not
+function preWhy(h: BkHit, on: boolean) {
+  const b = h.b, p = b.pre;
+  if (!on) return "Pre-ordering in the app is switched off at the moment. Please call us to pre-order.";
+  if (["cancelled", "noshow", "walkout"].includes(b.status)) return "This booking has been cancelled. Please call us if that's a mistake.";
+  if (p && p.sent) return "Your food has already gone to the kitchen.";
+  if (p && +p.pv > 0) return "Your pre-order is already with the kitchen. To change it, please call us.";
+  const today = ymd(ukParts(Date.now()));
+  if (h.date < today) return "This booking has passed.";
+  if (h.date === today && ukToday(b.time) - PRE_BEFORE * 60000 < Date.now())
+    return "It's too close to your booking to pre-order now. Just order when you arrive.";
+  return "";
+}
+const first = (n: unknown) => { const f = String(n || "").trim().split(/\s+/)[0] || ""; return f.charAt(0).toUpperCase() + f.slice(1); };
+// what the app shows: no phone number, no email, no table
+function pubBooking(h: BkHit, on: boolean, mine: Doc | null) {
+  const b = h.b, p = b.pre && Array.isArray(b.pre.items) ? b.pre : null;
+  const why = preWhy(h, on);
+  const items = p ? p.items.filter((x: Doc) => x && !x.of && !x.v) : [];
+  return {
+    ...(h.coll === "train_plan23" ? { train: true } : {}),
+    ref: b.ref || "", date: h.date, time: b.time, size: +b.size || 0, name: first(b.guests?.[0]?.name),
+    status: b.status === "confirmed" ? "confirmed" : ["cancelled", "noshow", "walkout"].includes(b.status) ? "cancelled" : "pending",
+    can: !why, why,
+    pre: p ? {
+      n: items.reduce((a: number, x: Doc) => a + (+x.q || 1), 0),
+      list: mine && mine.ver === p.ver && Array.isArray(mine.labels) ? mine.labels : items.map((x: Doc) => `${+x.q || 1}× ${x.n}`),
+      lines: mine && mine.ver === p.ver && Array.isArray(mine.lines) ? mine.lines : null,   // the app's own basket lines, to change it
+      note: s(p.note, 200), by: s(p.by, 40), at: +p.ver || 0,
+    } : null,
+  };
+}
+const preOn = async () => { const a = await getDoc("settings", "app"); return !(a && a.feat && a.feat.pre === false); };
+const findHits = new Map<string, number[]>();
+async function bkFind(b: Doc, ip: string) {
+  const hits = (findHits.get(ip) || []).filter((t) => Date.now() - t < 3600e3);
+  if (hits.length >= 30) return fail("Too many tries. Please wait a while, or call us.", 429);
+  hits.push(Date.now()); findHits.set(ip, hits);
+  const ref = cleanRef(b.ref);
+  const h = ref ? await bookingByRef(ref) : await bookingByName(s(b.name, 60), s(b.date, 10), s(b.ph, 10).replace(/\D/g, "").slice(-4));
+  if (!h) return fail(ref ? `We can't find a booking with the reference ${ref}. Please check it, or call us.` : "We can't find that booking. Please check the name, day and phone number, or call us.");
+  if (!h.b.ref) return fail("We found your booking but it has no reference yet. Please call us and we'll sort it.");
+  return json({ ok: true, bk: pubBooking(h, await preOn(), await getDoc("preapp", h.b.ref)) });
+}
+// the app's basket → the till's pre-order lines (the same lines a waiter adds), priced and checked here
+function preItems(items: TI[]) {
+  const out: Doc[] = items.map((l) => { const x: Doc = { n: l.n, q: l.q, note: l.note || "", cp: r2(l.p || 0) }; if (l.lid) x.lid = l.lid; if (l.of) x.of = l.of; return x; });
+  for (const x of out) if (x.of) { const top = out.find((y) => y.lid === x.of && !y.of); if (top) (top.ex ||= {})[x.n] = ""; }
+  return out;
+}
+async function preSave(b: Doc, ip: string) {
+  const hits = (findHits.get(ip) || []).filter((t) => Date.now() - t < 3600e3);
+  if (hits.length >= 60) return fail("Too many tries. Please wait a while, or call us.", 429);
+  hits.push(Date.now()); findHits.set(ip, hits);
+  const ref = cleanRef(b.ref);
+  const h = await bookingByRef(ref);
+  if (!h) return fail("We can't find that booking any more. Please call us.");
+  const on = await preOn(), why = preWhy(h, on);
+  if (why) return fail(why);
+  const lines = Array.isArray(b.lines) ? b.lines : [];
+  if (lines.length > 40) return fail("That's a big pre-order. Please call us and we'll take it.");
+  const note = s(b.note, 160);
+  let pre: Doc | null = null, labels: string[] = [];
+  if (lines.length) {
+    const m = await loadMenu();
+    if (h.date !== ymd(ukParts(Date.now()))) m.out = new Set();   // sold out today doesn't matter for another day
+    const items: TI[] = [];
+    try {
+      const dow = ukParts(Date.now()).dow;
+      for (const raw of lines) { const e = expand(raw, m, dow, tMin(h.b.time)); items.push(...e.items); labels.push(`${e.items[0].q}× ${e.label}`); }
+    } catch (e) { if (e instanceof Bad) return fail(e.message.replace(/basket/g, "pre-order").replace("Please refresh the page.", "Please take it out and choose again.")); throw e; }
+    const old = h.b.pre || {};
+    pre = { items: preItems(items), note: note.slice(0, 200), when: old.when === "before" ? "before" : "day", ver: Date.now(), pv: 0, printedAt: 0, sent: 0, by: "App" };
+  }
+  const { data: ok, error } = await sb.rpc("t57_pre_put", { d: h.date, k: h.key, code: ref, pre, c: h.coll || "plan23" });
+  if (error) { console.error("pre put", error.message); return fail("Something went wrong. Please try again, or call us."); }
+  if (ok !== true) return fail("Your booking was just changed at the restaurant. Please try again.");
+  if (pre) await putDoc("preapp", ref, { ver: pre.ver, lines: lines.slice(0, 40), labels, date: h.date, at: Date.now() });
+  const now = await bookingByRef(ref);
+  return json({ ok: true, bk: now ? pubBooking(now, on, await getDoc("preapp", ref)) : null });
+}
+
+// ---------- text messages (booking reference and the app link) ----------
+// Optional secrets: TWILIO_SMS_FROM (a sender name such as "Trattoria57", up to 11 letters, or a Twilio number) or
+// TWILIO_MSG_SID (a Twilio Messaging Service), with TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN. Missing → no texts.
+const smsOn = () => !!(env("TWILIO_ACCOUNT_SID") && env("TWILIO_AUTH_TOKEN") && (env("TWILIO_SMS_FROM") || env("TWILIO_MSG_SID")));
+async function sendSms(phone: string, body: string) {
+  const to = ukMobile(phone);
+  if (!to || !smsOn()) return false;
+  const f: Record<string, string> = { To: to, Body: body.slice(0, 480) };
+  if (env("TWILIO_MSG_SID")) f.MessagingServiceSid = env("TWILIO_MSG_SID"); else f.From = env("TWILIO_SMS_FROM");
+  try {
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env("TWILIO_ACCOUNT_SID")}/Messages.json`, {
+      method: "POST", body: new URLSearchParams(f).toString(),
+      headers: { Authorization: "Basic " + btoa(env("TWILIO_ACCOUNT_SID") + ":" + env("TWILIO_AUTH_TOKEN")), "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    if (!r.ok) console.error("sms", r.status, (await r.text()).slice(0, 200));
+    return r.ok;
+  } catch (e) { console.error("sms", e); return false; }
+}
+// the till's "📲 Text the app link" on a booking: at most 3 times per booking
+async function bkSms(b: Doc) {
+  if (!smsOn()) return fail("Texts aren't set up yet. Read the reference out to the customer instead.");
+  const ref = cleanRef(b.ref), h = await bookingByRef(ref);
+  if (!h) return fail("That booking isn't saved yet. Save it, then try again.");
+  const phone = String(h.b.guests?.[0]?.phone || "");
+  if (!ukMobile(phone)) return fail("That isn't a UK mobile number, so we can't text it.");
+  let n = 0;
+  for (let i = 1; i <= 3 && !n; i++) if (await claim("claims", `sms-${ref}-${i}`, { kind: "sms", ref, at: Date.now() })) n = i;
+  if (!n) return fail("Already texted 3 times. Read the reference out instead.");
+  const ok = await sendSms(phone, bookingText(h.b, h.date));
+  return ok ? json({ ok: true, to: "•••• " + ukMobile(phone).slice(-3) }) : fail("The text didn't go. Please check the number.");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
@@ -1178,6 +1349,9 @@ Deno.serve(async (req) => {
     if (b.a === "card") return await loyaltyCard(b, ip);
     if (b.a === "pts") return await loyPoints(b);
     if (b.a === "dq") return await quote(b, ip);
+    if (b.a === "bkfind") return await bkFind(b, ip);
+    if (b.a === "pre") return await preSave(b, ip);
+    if (b.a === "bksms") return await bkSms(b);
     if (b.a === "apple") return await appleIn(b, ip);
     if (b.a === "acct") return await acctSave(b);
     if (b.a === "logout") return await logout(b);
