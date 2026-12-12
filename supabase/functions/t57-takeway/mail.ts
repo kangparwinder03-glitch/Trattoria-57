@@ -41,17 +41,20 @@ const shortDay = (d: string) => { const [y, m, dd] = d.split("-").map(Number); r
 
 // Booking references (Dec 2026): the link in emails and texts opens a page on the website that opens the app on this
 // booking, or sends them to the App Store first. Pre-ordering food is in the app only.
+// Not offered to customers yet (owner, 12 Dec 2026): pre-ordering waits until the app is on the App Store taking card
+// payments. Until then emails show only the reference and no text is sent. Set to true to switch it all back on.
+export const PRE_PUBLIC = false;
 export const preLink = (ref: string) => `${R.site}/preorder.html?ref=${encodeURIComponent(ref)}`;
 export function bookingText(b: Doc, date: string) {
   const f0 = String(b.guests?.[0]?.name || "").trim().split(/\s+/)[0] || "", f = f0 ? " " + f0.charAt(0).toUpperCase() + f0.slice(1) : "";
   return `Trattoria 57: thanks${f}! Your booking for ${+b.size || 0} on ${shortDay(date)} at ${t12(b.time)}. Ref ${b.ref}. ` +
     `Pre-order your food in our app: ${preLink(b.ref)}`;
 }
-const refRows = (b: Doc) => b.ref ? [
+const refRows = (b: Doc) => !b.ref ? [] : !PRE_PUBLIC ? [box([["Booking reference", String(b.ref)]])] : [
   box([["Booking reference", String(b.ref)]]),
   p(`<b>Pre-order your food</b> in the Trattoria 57 app, so it's ready to go when you arrive. Open the app, tap <b>Book</b>, then <b>Pre-order food</b> and type <b>${esc(b.ref)}</b>.`),
   p(`<a href="${preLink(b.ref)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px">Pre-order in the app</a>`),
-] : [];
+];
 
 // a plain, warm email in the restaurant's cream and red
 function page(title: string, rows: string[], foot = "") {
@@ -148,7 +151,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
       if (won && !fresh && st === "confirmed") await once(key, "ok", { quiet: true });
       if (won && fresh) {
         // the booking reference and the app link by text: phone and website bookings (an app booking is already in the app)
-        if (b.ref && !b.app && deps.text && digitsOf(b).length >= 10 && (await once(key, "sms"))) await deps.text(String(b.guests?.[0]?.phone || ""), bookingText(b, date)).catch(() => false);
+        if (PRE_PUBLIC && b.ref && !b.app && deps.text && digitsOf(b).length >= 10 && (await once(key, "sms"))) await deps.text(String(b.guests?.[0]?.phone || ""), bookingText(b, date)).catch(() => false);
         if (live && owner && b.web) {
           await send(deps, {
             to: owner, reply: email, subject: `New website booking: ${name || "Guest"}, ${guests(+b.size || 0)}, ${longDate(date)} ${t12(b.time)}`,
