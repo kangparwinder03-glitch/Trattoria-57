@@ -1514,7 +1514,7 @@ function cleanBooking(b){
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
 function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
-  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
+  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,300).map(x=>{const y={};
     for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
       else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))
       // a dish's sauces / extras (ex) and a deal's picked dishes (dl, dx) are small objects: keep them, or the sauce line is dropped on reopen
@@ -6560,11 +6560,15 @@ function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
     ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>`:""}
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
     <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+// a pre-order's dishes by guest: [[name, items]…], the table's shared ones last as "Table"; none named → []
+function preWho(p){const its=(p&&Array.isArray(p.items)?p.items:[]).filter(i=>!i.v&&!i.of&&!isDeal(i.n)),by=new Map();
+  if(!its.some(i=>i.g))return [];its.forEach(i=>{const k=i.g||"Table";if(!by.has(k))by.set(k,[]);by.get(k).push(i)});
+  const t=by.get("Table");by.delete("Table");const out=[...by.entries()];if(t)out.push(["Table",t]);return out}
 function preTodayStrip(b){const p=b.pre;
   if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
   return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
-    <small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small></div>`}
+    ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
 async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
   if(readOnly){toast("View only — you can't save bookings");return}
   if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
@@ -6605,6 +6609,9 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
   sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
   L.push(PL.rule());
+  // named guests (from the app or the till's 👤 tabs): who's having what, so each plate goes to the right person
+  const who=preWho(p);if(who.length){L.push(PL.t("WHO'S HAVING WHAT","c",1,2));L.push(PL.rule());
+    who.forEach(([n,list])=>{L.push(PL.t(n==="Table"?"TABLE (shared)":n.toUpperCase(),"l",1));list.forEach(i=>L.push(PL.t(`  ${i.q||1} x ${kitchenEn(i.n)}`)))});L.push(PL.rule())}
   if(p.note)L.push(PL.t("NOTE: "+p.note,"l",1,2));
   if(b.notes)L.push(PL.t("BOOKING: "+b.notes,"l",1,isAlg(b.notes)?2:1));
   if(isAlg(p.note)||isAlg(b.notes)||items.some(i=>isAlg(i.note)))L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
@@ -7194,7 +7201,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261212102539";const APP_VER=108;   // both stamped by the publish script
+const APP_BUILD="20261212103050";const APP_VER=109;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
