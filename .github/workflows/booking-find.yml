@@ -1,0 +1,65 @@
+name: Booking find (read-only, encrypted output)
+# Finds bookings by guest name. The result holds personal details, and this repository's logs are public, so it is
+# printed only encrypted to a one-off public key; nothing readable about any customer appears in the log.
+on:
+  push:
+    paths: ["tools/bkfind.txt"]
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read (signed in as the restaurant, read only)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, urllib.request, urllib.parse
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          want = open("tools/bkfind.txt").read().split("\n")[0].strip().lower()
+          start = (datetime.now(ZoneInfo("Europe/London")) - timedelta(days=3)).strftime("%Y-%m-%d")
+          out = {"plans": [], "webbook": []}
+          for r in call("/rest/v1/t57_docs?coll=eq.plan23&id=gte." + start + "&select=id,data", headers=A) or []:
+              plan = r["data"] or {}; on = {}
+              for k, v in (plan.get("bookings") or {}).items(): on["b:" + k] = v
+              for k, v in plan.items():
+                  if k.startswith("b:") or k.startswith("q:"): on[k] = v if isinstance(v, dict) else None
+              for k, b in on.items():
+                  if b and want in json.dumps(b, ensure_ascii=False).lower():
+                      out["plans"].append({"date": r["id"], "key": k, "b": b})
+          for r in call("/rest/v1/t57_docs?coll=eq.webbook&select=id,updated_at,data&order=updated_at.desc&limit=300", headers=A) or []:
+              if want in json.dumps(r["data"], ensure_ascii=False).lower(): out["webbook"].append(r)
+          print("found", len(out["plans"]), "on floor plans,", len(out["webbook"]), "website requests (details encrypted below)")
+          open("/tmp/out.json", "w").write(json.dumps(out, ensure_ascii=False))
+      - name: Encrypt
+        run: |
+          cat > /tmp/pub.pem <<'K'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAj2y9wXsqPQKRKWIelpxH
+          1G5in8GhTe8lx7+75fuTM3v7jPglb+6jWc3ENDz2TxN/J0NKgW1QGtTcSnRKQ9s+
+          HpClV8RjCk5e88Ph1hm1yNWzV8Y+AZ66O+V+NMOrtuf0Wl7LbLzc1EAuTTBvxXgc
+          p0lKCydSnWwh3Q1DG0JmCS1LWYFM7GT99rUJsau8L8l5mZ9CQNw1AuglngXH15Yb
+          Q+yDpU5BrBcSMHvaxI61PQ/iz2CYhPNAGnZcybD4Cb36rl2yGsJ1OMwpTHRvtxQN
+          xyAeatTVWcH3nRRuom1pWePyYoPmGORURGfrJq6KgVOlH2oeqA77Y68pStLmfJX9
+          FqiK67NME6bQi60lEZNR0wrssE/Jx1Kn1hzOF17cUMPARX1kHuO5S5KrhDOZTypm
+          UIQkyu/QXZ+I9EhZK4bgjq9/3yqKHrDoi/ic1EAdPZPYpGDhQlz7Cl6FetjYowER
+          8x/V8hIGVrELoiGkJHLLPpnQqyum9NNEmB6nqIqoKfYzAgMBAAE=
+          -----END PUBLIC KEY-----
+          K
+          sed -i 's/^ *//' /tmp/pub.pem
+          openssl rand -hex 32 > /tmp/k
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/out.json -pass file:/tmp/k | base64 -w0 > /tmp/data.b64
+          openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -in /tmp/k | base64 -w0 > /tmp/key.b64
+          rm -f /tmp/out.json /tmp/k
+          echo "KEY:$(cat /tmp/key.b64)"
+          echo "DATA:$(cat /tmp/data.b64)"
