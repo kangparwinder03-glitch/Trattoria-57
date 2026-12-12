@@ -187,6 +187,7 @@ footer{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bo
 .stat.w b{color:var(--wine)}.stat.g b{color:var(--pine)}
 
 /* Sheet */
+.note.depnote{color:#2f4a2a;background:#e4f1dc;font-size:14px}.depchip{color:#2f6b2a;font-weight:700}
 .overlay{position:fixed;inset:0;background:rgba(46,43,31,.58);display:none;align-items:flex-end;justify-content:center;z-index:50}
 .overlay.show{animation:ovIn .16s ease-out}@keyframes ovIn{from{background:rgba(46,43,31,0)}}
 .overlay.show{display:flex}
@@ -1128,7 +1129,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="x" id="shClose" aria-label="Close">×</button>
     </div>
     <div class="sh-body">
-      <div id="shDay"></div><div id="shNote"></div><div id="shRef"></div><div id="shReg"></div>
+      <div id="shDay"></div><div id="shNote"></div><div id="shRef"></div><div id="shDepNote"></div><div id="shReg"></div>
       <div class="row2">
         <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
         <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
@@ -1152,6 +1153,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="btn sec" id="shSplit">Split tables</button>
       <button class="btn sec" id="shJoin">🔗 Join / extra table</button>
       <button class="btn sec" id="shMail" hidden>✉ Emails</button>
+      <button class="btn sec" id="shDep">💷 Deposit</button>
       <button class="btn sec" id="shOrder">🍽 Order</button>
       <button class="btn sec" id="shWalk">🚶 Walk-in · seat now</button>
       <button class="btn pri" id="shSave">Save booking</button>
@@ -1509,8 +1511,13 @@ async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;con
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
 }
+// ---- deposits (Dec 2026): money a party paid before the night (card, cash or bank transfer), kept on the booking.
+// On the night it goes on the bill as "Deposit paid" and only the rest is left to pay.
+const DEP_M={card:"card",cash:"cash",bank:"bank transfer"};
+function cleanDep(d){if(!d||typeof d!=="object")return null;const a=Math.round(Math.min(5000,Math.max(0,+d.a||0))*100)/100;if(!(a>0))return null;
+  return {a,m:DEP_M[d.m]?d.m:"card",at:+d.at||0,who:str(d.who,40)}}
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
 function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
@@ -2050,7 +2057,7 @@ function openSheet(id,slot){
   $("guestList").innerHTML=h;
   sizeNote();
   $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
-  showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);
+  showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);showDep(b);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
@@ -2073,6 +2080,38 @@ $("shRef").addEventListener("click",async e=>{const t=e.target.closest("[data-re
   try{const r=await fetch(WEB_FN,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({a:"bksms",ref:t.dataset.reftxt})}),j=await r.json().catch(()=>null);
     if(j&&j.ok){t.textContent="✓ Texted "+(j.to||"");toast("📲 Text sent: booking reference and the app link")}else{t.textContent="📲 Text the app link";t.disabled=false;toast((j&&j.msg)||"The text didn't go — read the reference out instead",5000)}}
   catch(_){t.textContent="📲 Text the app link";t.disabled=false;toast("No connection — read the reference out instead")}});
+// the booking being looked at in the sheet (saved bookings only)
+function sheetBk(){if(!sheetGroup)return null;const r=sheetSlotRef();return r?bkRef(state,r):null}
+const depTxt=d=>`${money(d.a)} by ${DEP_M[d.m]||d.m}${d.at?" · "+new Date(d.at).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):""}${d.who?" · "+d.who:""}`;
+function showDep(b){const el=$("shDepNote"),bt=$("shDep");if(!el)return;
+  const ok=!!(b&&!b.walkin);bt.style.display=ok?"":"none";bt.textContent=b&&b.dep?"💷 Deposit "+money(b.dep.a):"💷 Deposit";
+  el.innerHTML=ok&&b.dep?`<div class="note depnote"><span>💷 <b>Deposit paid ${esc(depTxt(b.dep))}</b><br><small>It comes off their bill on the night.</small></span></div>`:""}
+let depSel={m:"card"};
+function openDep(){
+  if(readOnly){toast("View only");return}
+  const b=sheetBk();if(!b){toast("Save the booking first, then add the deposit");return}
+  const who=(b.guests[0]&&b.guests[0].name)||"this booking",size=partyOf(b),d=b.dep;depSel={m:d?d.m:"card"};
+  ask(`💷 Deposit · ${who}`,`Party of ${size}${b.time?" at "+b.time:""}. Type what they paid: it comes off their bill on the night.`,()=>{
+    const v=Math.round(parseFloat(String($("depAmt").value||"").replace(/[£,\s]/g,""))*100)/100;
+    const b2=sheetBk();if(!b2){toast("That booking was changed on another tablet");return}
+    if(!(v>0)){if(b2.dep){delete b2.dep;save();showDep(b2);toast("Deposit taken off the booking")}return}
+    if(v>5000){toast("That deposit looks too big");return}
+    b2.dep={a:v,m:depSel.m,at:Date.now(),who:waiter?waiter.name:""};save();showDep(b2);
+    toast(`💷 Deposit ${money(v)} (${DEP_M[depSel.m]}) saved on ${who}'s booking`,3500)});
+  $("confYes").textContent="Save deposit";
+  const per=[5,10,20].map(x=>`<button type="button" data-depq="${x*size}">£${x} a head<small>${money(x*size)}</small></button>`).join("");
+  $("confTip").innerHTML=`<div class="gl-title"><span>Amount paid</span></div>
+    <div class="tipother" style="display:flex"><b>£</b><input id="depAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${d?d.a.toFixed(2):""}"></div>
+    <div class="tiprow" style="margin-top:8px">${per}</div>
+    <div class="gl-title" style="margin-top:12px"><span>Paid by</span></div>
+    <div class="tiprow">${Object.entries(DEP_M).map(([k,l])=>`<button type="button" data-depm="${k}" class="${depSel.m===k?"on":""}">${k==="card"?"💳 Card":k==="cash"?"💵 Cash":"🏦 Bank transfer"}</button>`).join("")}</div>
+    ${d?`<div style="margin-top:12px"><button type="button" class="btn dng" data-depdel="1" style="width:100%">Remove the deposit</button></div>`:""}`;
+  setTimeout(()=>{const f=$("depAmt");if(f&&!d)f.focus()},50)}
+$("shDep").onclick=openDep;
+$("confTip").addEventListener("click",e=>{
+  const q=e.target.closest("[data-depq]");if(q){$("depAmt").value=(+q.dataset.depq).toFixed(2);return}
+  const m=e.target.closest("[data-depm]");if(m){depSel.m=m.dataset.depm;$("confTip").querySelectorAll("[data-depm]").forEach(x=>x.classList.toggle("on",x===m));return}
+  if(e.target.closest("[data-depdel]")){$("depAmt").value="";askAt=0;$("confYes").click()}});
 function setXc(n){n=Math.max(0,Math.min(60,n|0));$("fXc").dataset.v=n;$("fXc").textContent=n}
 function needChairs(){if(!sheetGroup)return;const base=seatsOf(sheetGroup),size=+$("fSize").value||0,
   named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length,need=Math.max(size,named)-base;if(need>xcN())setXc(need)}
@@ -2113,7 +2152,7 @@ $("shSave").onclick=()=>{
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
     sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
-  if(old){if(old.pre)nb.pre=old.pre;if(old.web)nb.web=true;if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
+  if(old){if(old.pre)nb.pre=old.pre;if(old.dep)nb.dep=old.dep;if(old.web)nb.web=true;if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
@@ -2682,7 +2721,7 @@ function cleanTicket(id,d){
 }
 function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
 function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,80).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
-  return {a:Math.max(0,Math.round((+x.a||0)*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,it,who:str(x.who,40),tab:str(x.tab,20)}})}
+  return {a:Math.max(0,Math.round((+x.a||0)*100)/100),m:x.m==="cash"?"cash":x.m==="deposit"?"deposit":"card",at:+x.at||0,it,who:str(x.who,40),tab:str(x.tab,20)}})}
 const lv=x=>x.v?0:x.q*x.p;   // line value (voided lines are free)
 const ALG=/allerg|gluten|coeliac|celiac|dairy|lactose|\bnuts?\b|peanut|shellfish|prawn|\begg|sesame|vegan|soya|\bfish\b|mustard|celery|anaphyl/i;
 const isAlg=t=>!!t&&ALG.test(t);
@@ -3278,10 +3317,25 @@ function renderOrder(){
         ${t.hold?`<div class="qrbtns"><button class="btn no2" data-f="qrno" data-id="${t.id}">✕ Reject</button><button class="btn ok2" data-f="qrok" data-id="${t.id}">✓ Approve &amp; send</button></div>`:""}</div>`}).join("")+tabsHtml(all)+receiptHtml(billOf(all))
       :`<div class="empty">No orders sent for this table yet.</div>`}</div>`;
     const BB=billOf(all),part=BB.paidSoFar>0||(!ord.pickup&&all.some(t=>t.items.some(x=>x.g||shOf(x))));
+    if(!ord.pickup&&!ord.pre&&dateKey===todayKey())depSync();
     foot.typingHTML=all.length?`<button class="btn sec" data-f="tomenu">+ Add</button><div class="payrow"><button class="btn card" data-f="close" data-pay="card">💳 ${part?"Rest card · "+money(BB.left):"Paid card"}</button><button class="btn cash" data-f="close" data-pay="cash">💵 ${part?"Rest cash · "+money(BB.left):"Paid cash"}</button></div>`
       :`<button class="btn pri" data-f="tomenu">Open menu</button>`;
   }
 }
+// the booking's deposit goes on the bill as a payment (on the first order), and follows the booking if it's changed
+let depBusy=false;
+async function depSync(){if(depBusy||readOnly||!ord||ord.pickup||ord.pre)return;
+  const g=curGroup(),bk=state.bookings[leadOf(g)],B=billOf(ordTickets());if(!B.anchor)return;
+  const want=bk&&bk.dep?bk.dep:null,i=B.pays.findIndex(p=>p.m==="deposit"),cur=i>=0?B.pays[i]:null;
+  // never more than the bill (other payments taken off first): any deposit left over is shown to give back
+  const other=Math.round(B.pays.filter(p=>p.m!=="deposit").reduce((a,p)=>a+p.a,0)*100)/100,amt=want?Math.round(Math.max(0,Math.min(want.a,B.total-other))*100)/100:0;
+  if(amt>0?(cur&&Math.abs(cur.a-amt)<0.005):!cur)return;
+  depBusy=true;try{const pays=B.pays.filter(p=>p.m!=="deposit");
+    if(amt>0)pays.unshift({a:amt,m:"deposit",at:want.at||Date.now(),it:{},who:want.who||"",tab:""});
+    await patchTicket(B.anchor,{pays});ticketsChanged()}catch(e){}finally{depBusy=false}}
+// the deposit was more than the bill: what to give back
+function depBack(x){const bk=ord&&!ord.pickup&&state.bookings[leadOf(curGroup())],d=bk&&bk.dep;const back=d?Math.round((d.a-x.a)*100)/100:0;
+  return back>0.004?`<i>Deposit was ${money(d.a)}: give back ${money(back)}</i>`:""}
 function receiptHtml(B){
   if(!B.live.length)return "";
   const who=ord&&ord.pickup?`Takeaway #${ord.pno}${ord.pname?" · "+esc(ord.pname):""}`:esc(gnameLong(curGroup()));
@@ -3295,7 +3349,7 @@ function receiptHtml(B){
     ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}<i>Food only · not sides, sauces or deals</i></span><span>−${money(B.autoDisc)}</span></div>`:""}
     ${B.disc?`<div class="rc-l rc-disc"><span>Discount (${esc(discLabel(B.disc))})${B.disc.note?`<i>${esc(B.disc.note)}</i>`:""}</span><span>−${money(B.orderDiscAmt)}</span></div>`:""}
     <div class="rc-l rc-tot"><span>TOTAL</span><span>${money(B.total)}</span></div>
-    ${B.pays.length?B.pays.map(x=>`<div class="rc-l rc-pay"><span>Paid ${x.m==="cash"?"cash":"card"}${x.who?" · "+esc(x.who):""}</span><span>−${money(x.a)}</span></div>`).join("")+`<div class="rc-l rc-tot"><span>LEFT TO PAY</span><span>${money(B.left)}</span></div>`:""}
+    ${B.pays.length?B.pays.map(x=>`<div class="rc-l rc-pay"><span>${x.m==="deposit"?"💷 Deposit paid before":"Paid "+(x.m==="cash"?"cash":"card")}${x.who?" · "+esc(x.who):""}${x.m==="deposit"?depBack(x):""}</span><span>−${money(x.a)}</span></div>`).join("")+`<div class="rc-l rc-tot"><span>LEFT TO PAY</span><span>${money(B.left)}</span></div>`:""}
     ${loyBtnHtml(B)}
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sec" data-f="disc" style="flex:1">🏷 ${B.disc?"Change whole-bill discount":"Whole-bill discount"}</button><button class="btn sec" data-f="rpdf" style="flex:1">🧾 Receipt PDF</button>${canThermal()?`<button class="btn sec" data-f="tprint" style="flex:1">🧾 Print bill · ${prName(rcpPrinter())}</button>`:""}</div>
     <div class="rc-f">Grazie! · Thank you for dining with us</div></div>`;
@@ -4247,7 +4301,7 @@ function buildReport(src){
   const paid=all.filter(t=>t.closed&&t.paid),open=all.filter(t=>!t.closed);
   const net=t=>sub(t)-(t.discAmt||0);
   const payM=m=>paid.reduce((a,t)=>a+(t.pays||[]).filter(x=>x.m===m).reduce((b2,x)=>b2+x.a,0),0);
-  const card=paid.filter(t=>t.paid==="card").reduce((a,t)=>a+net(t),0)+payM("card"),cash=paid.filter(t=>t.paid==="cash").reduce((a,t)=>a+net(t),0)+payM("cash");
+  const card=paid.filter(t=>t.paid==="card").reduce((a,t)=>a+net(t),0)+payM("card"),cash=paid.filter(t=>t.paid==="cash").reduce((a,t)=>a+net(t),0)+payM("cash"),dep=Math.round(payM("deposit")*100)/100;   // deposits were paid before the night
   const tipM=m=>Math.round(paid.reduce((a,t)=>a+tipOf(t,x=>x.m===m),0)*100)/100,tipCard=tipM("card"),tipCash=tipM("cash"),tipN=paid.reduce((a,t)=>a+(t.tips||[]).length,0);
   const voids=[];all.forEach(t=>t.items.forEach(x=>{if(x.v)voids.push({n:x.n,q:x.q,v:x.q*x.p,r:x.vr,by:x.vb,label:t.label})}));
   const byW={};all.forEach(t=>{const k=t.byName||(t.qr?"QR (customers)":t.walk?"Bar walk-up":t.pickup?"Takeaway":"Not logged in");byW[k]=(byW[k]||0)+net(t)});
@@ -4268,7 +4322,7 @@ function buildReport(src){
     let ms=en-st;x.breaks.forEach(b=>{const bs=Math.max(b.s,st),be=Math.min(b.e||en,en);if(be>bs)ms-=be-bs});staffH[x.staff]=(staffH[x.staff]||0)+Math.max(0,ms)});
   const labour=Object.values(staffH).reduce((a,x)=>a+x,0);
   const bk=src?src.bk:Object.values(state.bookings).concat(Object.values(state.later||{}),state.done||[]);const bGuests=bk.reduce((a,b)=>a+partyOf(b),0),bConf=bk.filter(b=>b.status==="confirmed").length,noShows=bk.filter(b=>b.status==="noshow").length,cancels=bk.filter(b=>b.status==="cancelled").length,walkouts=bk.filter(b=>b.status==="walkout").length;
-  return {voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash,card,cash,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
+  return {voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash+dep,card,cash,dep,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
 }
 const mins=ms=>Math.round(ms/60000)+" min";
 function hbars(rows,fmt){const max=Math.max(...rows.map(r=>r[1]),1);
@@ -4289,7 +4343,7 @@ function renderReport(){
   <div class="kpis">
     <div class="kpi hero"><span>Takings (paid)</span><b>${money(R.paidAmt)}</b><small>${R.openAmt?`+ ${money(R.openAmt)} still open on ${R.openTables} ${R.openTables===1?"table":"tables"}`:"All bills closed"}</small></div>
     <div class="kpi"><span>💳 Card</span><b>${money(R.card)}</b></div>
-    <div class="kpi"><span>💵 Cash</span><b>${money(R.cash)}</b><small>for the till count</small></div>
+    <div class="kpi"><span>💵 Cash</span><b>${money(R.cash)}</b><small>for the till count</small></div>${R.dep?`<div class="kpi"><span>💷 Deposits</span><b>${money(R.dep)}</b><small>paid before the night</small></div>`:""}
     <div class="kpi"><span>🙏 Tips</span><b>${money(R.tips)}</b><small>${R.tips?`💳 ${money(R.tipCard)} · 💵 ${money(R.tipCash)} · not in takings`:"none taken"}</small></div>
     <div class="kpi"><span>🏷 Discounts</span><b>${money(R.discTotal)}</b><small>${R.discN} ${R.discN===1?"bill":"bills"}${Object.keys(R.discBy).length?" · "+Object.entries(R.discBy).map(([k,v])=>esc(k)+" "+money(v)).join(", "):""}</small></div>
     <div class="kpi"><span>Covers</span><b>${R.covers}</b><small>guests served</small></div>
@@ -4318,7 +4372,7 @@ function renderReport(){
 function reportText(){
   const R=buildReport(),L=longDate(dateKey);
   const top=Object.entries(R.items).sort((a,b)=>b[1].q-a[1].q).slice(0,10);
-  let t=`TRATTORIA 57 — DAY REPORT\n${L}\n\nTakings (paid): ${money(R.paidAmt)}\n  Card: ${money(R.card)}\n  Cash: ${money(R.cash)}\nTips (not in takings): ${money(R.tips)}\n  Card tips: ${money(R.tipCard)}\n  Cash tips: ${money(R.tipCash)}\n`;
+  let t=`TRATTORIA 57 — DAY REPORT\n${L}\n\nTakings (paid): ${money(R.paidAmt)}\n  Card: ${money(R.card)}\n  Cash: ${money(R.cash)}\n${R.dep?`  Deposits (paid before): ${money(R.dep)}\n`:""}Tips (not in takings): ${money(R.tips)}\n  Card tips: ${money(R.tipCard)}\n  Cash tips: ${money(R.tipCash)}\n`;
   if(R.discTotal)t+=`Discounts given: ${money(R.discTotal)} (${Object.entries(R.discBy).map(([k,v])=>k+" "+money(v)).join(", ")})\n`;
   if(R.openAmt)t+=`Still open: ${money(R.openAmt)} on ${R.openTables} table(s)\n`;
   t+=`\nCovers: ${R.covers}\nSpend per head: ${R.covers?money((R.sales-R.discTotal)/R.covers):"—"}\nOrders: ${R.all.length} (${R.itemsSold} dishes)\nAvg kitchen time: ${R.served.length?mins(R.avgKitchen):"—"}\n`;
@@ -4600,7 +4654,7 @@ function dayXlsx(){
   const R=buildReport();
   const kv=(k,v)=>[{v:k,s:"b"},v];
   const sum={name:"Summary",widths:[30,16],rows:[[{v:"Trattoria 57 — Day report",s:"title"}],[longDate(dateKey)],[],
-    kv("Takings (paid)",{v:r2(R.paidAmt),s:"bmoney"}),kv("Card",xm(R.card)),kv("Cash",xm(R.cash)),kv("Still open",xm(R.openAmt)),[],
+    kv("Takings (paid)",{v:r2(R.paidAmt),s:"bmoney"}),kv("Card",xm(R.card)),kv("Cash",xm(R.cash)),...(R.dep?[kv("Deposits (paid before)",xm(R.dep))]:[]),kv("Still open",xm(R.openAmt)),[],
     kv("Tips (not in takings)",xm(R.tips)),kv("Card tips",xm(R.tipCard)),kv("Cash tips",xm(R.tipCash)),[],
     kv("Discounts",xm(R.discTotal)),...Object.entries(R.discBy).map(([k,v])=>["   "+k,xm(v)]),kv("Voids",xm(R.voidTotal)),[],
     kv("Covers",R.covers),kv("Spend per head",R.covers?xm((R.sales-R.discTotal)/R.covers):"—"),kv("Orders",R.all.length),kv("Dishes / drinks",R.itemsSold),
@@ -4858,7 +4912,7 @@ async function openBookings(){
     if(!rows.length)continue;total+=rows.length;
     const guests=rows.reduce((a,x)=>a+partyOf(x.b),0);
     html+=`<div class="bkday"><h4><span>${esc(dayLabel(k).toUpperCase())}</span><span>${rows.length} · ${guests} guests</span></h4>`+rows.map(x=>{const n=x.b.guests[0]||{};
-      return `<div class="bkrow" data-d="${k}" data-l="${x.L}" data-r="${x.later?x.ref:""}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}${webBkBadge(x.b," sm")}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}</small></div>
+      return `<div class="bkrow" data-d="${k}" data-l="${x.L}" data-r="${x.later?x.ref:""}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}${webBkBadge(x.b," sm")}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}${x.b.dep?` · <span class="depchip">💷 ${money(x.b.dep.a)} deposit</span>`:""}</small></div>
         <div class="tb">${esc(gname(x.g))}${turns[leadOf(x.g)]>1?`<em class="turn">${nthTxt(nth[x.ref])} of ${turns[leadOf(x.g)]} here</em>`:""}<i class="${x.b.status==="confirmed"?"":"p"}">${x.b.walkin?"seated":x.b.status==="confirmed"?"confirmed":"pending"}</i></div></div>`}).join("")+`</div>`;}
   $("bkSub").textContent=total?`${total} booking${total===1?"":"s"} from today onwards`:"Today and upcoming";
   const eh=enqBkHtml();
@@ -5475,7 +5529,7 @@ function deleteOrders(ids){
   if(readOnly){toast("View only");return}
   const all=ordTickets().filter(t=>!t.hold&&!t.rejected),list=ids?all.filter(t=>ids.includes(t.id)):all;
   if(!list.length)return;
-  const B=billOf(ordTickets());if(B.paidSoFar>0&&!ids){toast("Part of this bill is already paid — void items instead");return}
+  const B=billOf(ordTickets());if(B.pays.some(p=>p.m!=="deposit")&&!ids){toast("Part of this bill is already paid — void items instead");return}
   const val=list.reduce((a,t)=>a+t.items.reduce((s,x)=>s+lv(x),0),0),n=list.length;
   mgrCheck(()=>{
     openX("del",ids?`Delete order ${list[0].no||""}`:`Delete the whole order`,`${ids?list[0].label:gname(curGroup())} · ${n} order${n===1?"":"s"} · ${money(val)}`,async e=>{
@@ -6280,7 +6334,7 @@ function openSplit(){
     const sp=e.target.closest("[data-sp]"),si=e.target.closest("[data-si]"),un=e.target.closest("[data-sundo]");
     if(si){const B=billOf(ordTickets()),l=B.lines.find(x=>x.k===si.dataset.si);if(!l)return;let r=l.q-(B.itPaid[l.k]||0);if(r<0.01)r=0;
       spl.sel[l.k]=Math.max(0,Math.min(r,(spl.sel[l.k]||0)+(+si.dataset.d)));renderSplit();return}
-    if(un){const B=billOf(ordTickets());const i=+un.dataset.sundo;const p=B.pays[i];if(!p)return;
+    if(un){const B=billOf(ordTickets());const i=+un.dataset.sundo;const p=B.pays[i];if(!p)return;if(p.m==="deposit"){toast("That's the booking's deposit: change it on the booking (💷 Deposit)",4500);return}
       const pt=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);
       ask(`Remove ${money(p.a)} ${p.m} payment?`,"Only if it was taken by mistake."+(pt?` Its ${money(pt)} tip comes off too.`:""),async()=>{await patchTicket(B.anchor,{pays:B.pays.filter((_,j)=>j!==i),tips:B.tips.filter(x=>x.at!==p.at)});ticketsChanged();renderSplit()});return}
     if(!sp)return;const k=sp.dataset.sp;
@@ -6319,7 +6373,7 @@ function renderSplit(){
    ${B.lines.map(l=>{let r=Math.max(0,l.q-(B.itPaid[l.k]||0));if(r<0.01)r=0;const q=spl.sel[l.k]||0;
      return `<div class="spit${r?"":" paid"}"><span>${esc(l.n)}<small>${money(l.p)} · ${r?qf(r)+" to pay":"paid ✓"}</small></span>${r?`<div class="step">${q?`<button data-si="${esc(l.k)}" data-d="-1">−</button><span>${q}</span>`:""}<button class="add" data-si="${esc(l.k)}" data-d="1">+</button></div>`:""}</div>`}).join("")}
    <div class="payrow" style="margin-top:10px"><button class="btn card" data-sp="ic"${selAmt?"":" disabled"}>💳 Card ${money(selAmt)}</button><button class="btn cash" data-sp="ih"${selAmt?"":" disabled"}>💵 Cash ${money(selAmt)}</button></div>
-   ${B.pays.length?`<div class="gl-title" style="margin-top:18px"><span>Paid so far</span></div>`+B.pays.map((p,i)=>`<div class="spit"><span>${p.m==="cash"?"💵 Cash":"💳 Card"} · ${timeOf(p.at)}${p.who?" · "+esc(p.who):""}<small>${Object.keys(p.it||{}).length?Object.entries(p.it).map(([k,q])=>qf(q)+"× "+esc(k.split("|")[0])).join(", "):"Even share"}${p.tab?" · 👤 "+esc(p.tab):""}${(()=>{const t=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);return t?" · + "+money(t)+" tip":""})()}</small></span><b>${money(p.a)}</b><button class="vd" data-sundo="${i}" title="Remove">✕</button></div>`).join(""):""}`;
+   ${B.pays.length?`<div class="gl-title" style="margin-top:18px"><span>Paid so far</span></div>`+B.pays.map((p,i)=>`<div class="spit"><span>${p.m==="cash"?"💵 Cash":p.m==="deposit"?"💷 Deposit":"💳 Card"} · ${timeOf(p.at)}${p.who?" · "+esc(p.who):""}<small>${Object.keys(p.it||{}).length?Object.entries(p.it).map(([k,q])=>qf(q)+"× "+esc(k.split("|")[0])).join(", "):"Even share"}${p.tab?" · 👤 "+esc(p.tab):""}${(()=>{const t=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);return t?" · + "+money(t)+" tip":""})()}</small></span><b>${money(p.a)}</b><button class="vd" data-sundo="${i}" title="Remove">✕</button></div>`).join(""):""}`;
   $("xFoot").innerHTML=`<button class="btn pri" data-xdone style="max-width:none">Done</button>`;
 }
 // ---- split by person: add people (a name or Person 1, 2 …), tap a person, tap what they had, each pays their own ----
@@ -6407,7 +6461,7 @@ async function recordPay(amt,m,it,tab,tip){
   toast(`${tab?tab+": ":""}${money(amt)} paid by ${m}${tip>0?` + ${money(tip)} tip`:""} · ${money(B2.left)} left`);ticketsChanged();renderSplit();if(tab)renderOrder();
 }
 async function finishBill(pay,tip){
-  if(!ord)return;const g=curGroup(),all=ordTickets(),act=all.filter(t=>!t.hold),held=all.filter(t=>t.hold);
+  if(!ord)return;await depSync();const g=curGroup(),all=ordTickets(),act=all.filter(t=>!t.hold),held=all.filter(t=>t.hold);
   const B=billOf(all),isP=ord.pickup,pno=ord.pno,now=Date.now();
   let pays=B.pays.slice();if(pays.length&&B.left>0)pays.push({a:B.left,m:pay,at:now,it:{},who:waiter?waiter.name:""});
   const tips=tip>0?B.tips.concat([tipRec(tip,pay)]):B.tips;
@@ -6654,7 +6708,7 @@ function billLines(B,tab,cx){cx=cx||{};
   if(B.autoDisc)L.push(PL.lr(tkLabel(B),"-"+money(B.autoDisc)),PL.t("Food only: no sides/sauces/deals"));
   if(B.disc)L.push(PL.lr(`Discount ${B.disc.type==="pct"?B.disc.value+"%":""}${B.disc.reason?" ("+B.disc.reason+")":""}`,"-"+money(B.orderDiscAmt)));
   L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
-  if(!cx.noPays){B.pays.forEach(p=>L.push(PL.lr(`Paid ${p.m}`,"-"+money(p.a))));
+  if(!cx.noPays){B.pays.forEach(p=>L.push(PL.lr(p.m==="deposit"?"Deposit paid":`Paid ${p.m}`,"-"+money(p.a))));
   if(B.pays.length)L.push(PL.lr("LEFT TO PAY",money(B.left),1))}
   L.push(PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));
   return L;
@@ -6662,7 +6716,7 @@ function billLines(B,tab,cx){cx=cx||{};
 function reportLines(){
   const R=buildReport(),top=Object.entries(R.items).sort((a,b)=>b[1].q-a[1].q).slice(0,8);
   const L=[PL.t("END OF DAY REPORT","c",1,2),PL.t("Trattoria 57","c",1),PL.t(longDate(dateKey),"c"),PL.rule(),
-    PL.lr("TAKINGS",money(R.paidAmt),1),PL.lr("Card",money(R.card)),PL.lr("Cash",money(R.cash)),PL.rule(),
+    PL.lr("TAKINGS",money(R.paidAmt),1),PL.lr("Card",money(R.card)),PL.lr("Cash",money(R.cash)),...(R.dep?[PL.lr("Deposits (before)",money(R.dep))]:[]),PL.rule(),
     PL.lr("TIPS (not in takings)",money(R.tips),1),PL.lr("Card tips",money(R.tipCard)),PL.lr("Cash tips",money(R.tipCash))];
   if(R.discTotal)L.push(PL.lr(`Discounts (${R.discN} bills)`,money(R.discTotal)));
   if(R.voids.length)L.push(PL.lr(`Voids (${R.voids.length})`,money(R.voidTotal)));
@@ -6862,7 +6916,7 @@ addEventListener("hashchange",()=>setTimeout(keepAwake,50));document.addEventLis
 // confirm dialog
 let confCb=null;
 function hideUndo(){const b=$("undoBar");if(b){b.remove();clearInterval(undoT)}}   // a question or payment box never sits under the Undo bar
-let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("confTitle").textContent=title;$("confText").textContent=text;confCb=cb;askAt=Date.now();$("confOv").classList.add("show")}
+let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("confYes").textContent="Yes";$("confTitle").textContent=title;$("confText").textContent=text;confCb=cb;askAt=Date.now();$("confOv").classList.add("show")}
 $("confNo").onclick=()=>{$("confOv").classList.remove("show");confCb=null};
 // ---- tips: every payment (whole bill, split, each person, part cash part card) asks "Tip?" before it's taken ----
 // the tip is kept apart from the bill: it never changes what's owed, takings or discounts; it shows on the receipt and as its own line on the reports
@@ -7194,7 +7248,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261212102539";const APP_VER=108;   // both stamped by the publish script
+const APP_BUILD="20261212110304";const APP_VER=109;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
