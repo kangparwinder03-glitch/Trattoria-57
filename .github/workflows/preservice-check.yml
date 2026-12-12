@@ -1,0 +1,60 @@
+name: Pre-service check (read-only, encrypted output)
+# Reads today's floor plan, printers, print jobs, tickets and settings. Nothing is written.
+# The result holds personal details and this repository's logs are public, so it is printed only encrypted.
+on:
+  push:
+    paths: ["tools/precheck.txt"]
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read (signed in as the restaurant, read only)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          now = datetime.now(ZoneInfo("Europe/London")); y = (now - timedelta(days=1)).strftime("%Y-%m-%d")
+          out = {"now": now.isoformat()}
+          out["plans"] = call("/rest/v1/t57_docs?coll=eq.plan23&id=gte." + y + "&select=id,updated_at,data", headers=A)
+          out["printers"] = call("/rest/v1/t57_docs?coll=eq.printers&select=id,updated_at,data", headers=A)
+          out["printjobs"] = call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,updated_at,data&order=updated_at.desc&limit=400", headers=A)
+          out["tickets"] = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=gte." + y + "&select=id,updated_at,data&order=updated_at.asc", headers=A)
+          out["settings"] = call("/rest/v1/t57_docs?coll=eq.settings&select=id,updated_at,data", headers=A)
+          out["webbook"] = call("/rest/v1/t57_docs?coll=eq.webbook&select=id,updated_at,data&order=updated_at.desc&limit=80", headers=A)
+          print("read:", {k: len(v) for k, v in out.items() if isinstance(v, list)})
+          open("/tmp/out.json", "w").write(json.dumps(out, ensure_ascii=False))
+      - name: Encrypt
+        run: |
+          cat > /tmp/pub.pem <<'K'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAsOplKjuWGKYmpTNa4OnT
+          pTtnWgp2m3PcsmrZVEOEPLpgCfZVcp2sJaQA+RLMOHQ+m7mQE+DM9gZT6nllfKKG
+          OYaLZrfce80s9sGQunGD8kbclD4qHsnYKtzx0NhxXxAxBzFrLyNi3DIwuY1VgaLI
+          YBCzysElWcjwKWohpT1qzw4Tbjb2MwjrguoDLtIpLNdUno31hISiXZ9nyF17oJrk
+          4hB2TWaAPphgDMGMXZ27fS44h+e7LbCMan3DTY2i53sePBjRLA0Mby8FO0rPqJGo
+          jDga29yONxZEAMSxr/iFR0DQtewGvEE6fAV3fIPLm8ClOr6ANK4vqTBBIKGhfiQW
+          vEEmr7Um995AwmVuYUNP1bCmS7WYsFtB0jfebRJLoqY75LzoKGSeMBPlCmnkkJXK
+          fvArJV6OIJS/roSonJ8TrLW/BCiOUNAMh3TvSYcYsvYEAiXGni1dv9pQm5Zg+fxw
+          u0cchikQ/cdxgvCXCqwFkNGQbr/SFu5Q9+1oLjd3KGSXAgMBAAE=
+          -----END PUBLIC KEY-----
+          K
+          sed -i 's/^ *//' /tmp/pub.pem
+          openssl rand -hex 32 > /tmp/k
+          gzip -9 /tmp/out.json
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/out.json.gz -pass file:/tmp/k | base64 -w0 > /tmp/data.b64
+          openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -in /tmp/k | base64 -w0 > /tmp/key.b64
+          rm -f /tmp/out.json.gz /tmp/k
+          echo "KEY:$(cat /tmp/key.b64)"
+          echo "DATA:$(cat /tmp/data.b64)"
