@@ -3835,18 +3835,21 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     const no0=tickets.reduce((m,t)=>Math.max(m,t.no||0),0)+1;bt.disabled=true;
     const lead0=ord.lead,no=await claimNo("no",Array.from({length:30},(_,i)=>no0+i)).finally(()=>{bt.disabled=false});if(!ord||ord.lead!==lead0)return;
     const first=!ordTickets().length&&!ord.pickup;let coversLeft=first?(ord.covers||0):0;
-    let parts=[["kitchen",c.filter(x=>ITEMS[x.n].station!=="bar")],["bar",c.filter(x=>ITEMS[x.n].station==="bar")]].filter(p=>p[1].length);
+    const preDone=(()=>{const bb=!ord.pickup&&state.bookings[leadOf(curGroup())];return bb&&bb.pre&&bb.pre.pv&&bb.pre.pv===bb.pre.ver?bb.pre.ver:0})();   // the pre-order already printed in the kitchen
+    const silentPre=x=>preDone&&x.fp===preDone;
+    let parts=[["kitchen",c.filter(x=>ITEMS[x.n].station!=="bar"&&silentPre(x)),false,true],["kitchen",c.filter(x=>ITEMS[x.n].station!=="bar"&&!silentPre(x))],["bar",c.filter(x=>ITEMS[x.n].station==="bar")]].filter(p=>p[1].length);
     const pace=false;   // everything goes to the kitchen together (one ticket, grouped STARTERS / MAINS / DESSERTS)
     if(pace)parts=[["kitchen",pace.st],["kitchen",pace.mn,true]].concat(parts.filter(p=>p[0]==="bar"));
-    const made=parts.map(([st,list,hold])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
+    const made=parts.map(([st,list,hold,quiet])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
       label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:(x.note||"").trim(),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},x.lid?{lid:x.lid}:{},x.of?{of:x.of}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
       note:[st==="kitchen"?bkAlg:"",(ord.note||"").trim()].filter(Boolean).join(" · ").slice(0,200),status:"new",createdAt:Date.now(),updatedAt:Date.now(),closed:false,no,covers:coversLeft,by:waiter?waiter.id:"",byName:waiter?waiter.name:"",
       pickup:!!ord.pickup,walk:!!(ord.pickup&&ord.walk),pno:ord.pickup?ord.pno:0,pname:ord.pickup?(ord.pname||"").trim():"",pphone:ord.pickup?(ord.pphone||"").trim():""};coversLeft=0;
+      if(quiet){t.printed=Date.now();t.printedBy="pre-order (printed earlier)"}   // the kitchen already has the printed pre-order: on the kitchen screen and the bill, no new ticket
       if(ord.pickup&&!ord.walk&&ord.pat)t.pat=ord.pat;   // pickups go to the kitchen straight away, collection time printed big on top
       if(ord.pickup&&!ord.walk&&tkPct()>0)t.tko=tkPct();   // automatic takeaway discount: the % is saved on the order, so changing the setting never changes old bills
       return t});
     bt.disabled=true;const unstick=setTimeout(()=>{if(bt.isConnected)bt.disabled=false},15000);
-    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk),fromPre=ord.fromPre||0;
+    const cartCopy=JSON.parse(JSON.stringify(c)),noteCopy=ord.note,leadNow=ord.lead,isTk=!!(ord.pickup&&!ord.walk),fromPre=ord.fromPre||(c.find(x=>x.fp)||{}).fp||0;   // the pre-order's lines carry its version, so it's marked sent even if the screen was closed in between
     try{for(const t of made){await putTicket(t);if(!tickets.find(x=>x.id===t.id))tickets.push(t)}
       showUndo(made.map(t=>t.id),cartCopy,noteCopy,leadNow);alexaSay(made);
       carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;
@@ -5143,7 +5146,7 @@ function openAllOrders(){aoOpen=null;aoDel=null;aoF="all";
       {const f0=aoF;pickPrinter(to=>{printJob(to,"orders","Orders list",aoListLines(all),"small");openAllOrders();aoF=f0;renderAllOrders()},"Print the orders list")};return}
     const rc=e.target.closest("[data-aorcp]");if(rc){const t=tickets.find(x=>x.id===rc.dataset.aorcp),R=t&&aoBill(t);if(R){const f0=aoF,id0=aoOpen;pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",...qrPair());openAllOrders();aoF=f0;aoOpen=id0;renderAllOrders()},"Reprint the customer's receipt")};return}
     const rf=e.target.closest("[data-aorpdf]");if(rf){const t=tickets.find(x=>x.id===rf.dataset.aorpdf),R=t&&aoBill(t);if(R)offerPdf(receiptPdf(R.B,{who:R.who,at:R.cx.at,notes:R.cx.notes,tnotes:R.cx.tnotes,pays:R.pays}),`Trattoria57_Receipt_${R.head.replace(/[^A-Za-z0-9+]/g,"")}_${dateKey}.pdf`);return}
-    const rp=e.target.closest("[data-aorep]");if(rp){const t=tickets.find(x=>x.id===rp.dataset.aorep);if(t){const f0=aoF;pickPrinter(to=>{printJob(to,"order","Order "+(t.no||"")+" "+t.label,orderLines(t),"small");openAllOrders();aoF=f0;aoOpen=t.id;renderAllOrders()},"Reprint this order")};return}
+    const rp=e.target.closest("[data-aorep]");if(rp){const t=tickets.find(x=>x.id===rp.dataset.aorep);if(t){const f0=aoF;pickPrinter(to=>{reprintTo(to,t,"Order "+(t.no||"")+" "+t.label);openAllOrders();aoF=f0;aoOpen=t.id;renderAllOrders()},"Reprint this order")};return}
     const d=e.target.closest("[data-aodel]");if(d){const go=()=>{aoDel=d.dataset.aodel;renderAllOrders()};if(Date.now()<repUnlockUntil)go();else mgrCheck(go,"Deleting orders needs a manager");return}
     if(e.target.closest("[data-aoback]")){aoDel=null;renderAllOrders();return}
     const r=e.target.closest("[data-aodr]");if(r){const t=tickets.find(x=>x.id===aoDel);if(!t)return;
@@ -5198,6 +5201,16 @@ function renderAllOrders(){
 function aoListLines(list){const L=[PL.t("ORDERS · "+$("dateLabel").textContent.toUpperCase(),"c",1),PL.t({all:"All",open:"Open",paid:"Paid",del:"Deleted"}[aoF]+" · "+list.length+" orders","c"),PL.rule()];let tot=0;
   list.slice().reverse().forEach(t=>{const v=t.items.reduce((a,x)=>a+lv(x),0);tot+=v;L.push(PL.lr(`${timeOf(t.createdAt)} #${t.no||""} ${t.label}`,money(v)),PL.t(`  ${stOf(t)==="bar"?"Bar":"Kitchen"} · ${aoState(t)[1]}${t.byName?" · "+t.byName:""}`))});
   L.push(PL.rule(),PL.lr("TOTAL",money(tot),1));return L}
+// the kitchen printer's copies setting (T57 Printer app, sent with its heartbeat): print jobs to the kitchen come out that many times
+const kitCopies=()=>Math.max(1,Math.min(5,Math.floor(+((typeof printers!=="undefined"&&printers.kitchen)||{}).copies)||1));
+// a kitchen order slip in the chef's wording, big and bold (no prices): what anything reprinted on the kitchen printer looks like
+function kitLines(t,head){const L=[PL.t("*** KITCHEN ***","c",1)];if(head)L.push(PL.t(head,"c",1,2));
+  L.push(PL.t(t.label,"c",1,3),PL.t("order #"+(t.no||"")+" · "+timeOf(t.createdAt)+(t.byName?" · "+t.byName:""),"c",1),PL.rule("="));
+  t.items.filter(x=>!x.v).forEach(x=>{L.push(PL.t(`${x.q} x ${x.en||kitchenEn(x.n)}`,"l",1,2));if(x.g)L.push(PL.t("   for: "+x.g,"l",1));
+    if(x.note)L.push(PL.t((isAlg(x.note)?"   > !! ":"   > ")+x.note,"l",1,isAlg(x.note)?2:1))});
+  if(t.note)L.push(PL.rule(),PL.t("NOTE: "+t.note,"l",1,2));L.push(PL.rule("="));return L}
+function reprintTo(to,t,title){if(to==="kitchen"){const L=kitLines(t,"REPRINT");for(let i=0;i<kitCopies();i++)printJob("kitchen","order","REPRINT "+title,L,"small",null,null,i>0)}
+  else printJob(to,"order",title,orderLines(t),"small")}
 function orderLines(t){const L=[PL.t(t.label+" · order #"+(t.no||""),"c",1),PL.t(timeOf(t.createdAt)+" · "+(stOf(t)==="bar"?"Bar":"Kitchen")+(t.byName?" · "+t.byName:"")+" · "+aoState(t)[1],"c"),PL.rule()];
   t.items.forEach(x=>{L.push(PL.lr((x.v?"VOID ":"")+x.q+" x "+x.n,money(x.q*x.p)));if(x.note)L.push(PL.t("  "+x.note));if(x.v&&x.vr)L.push(PL.t("  "+x.vr+(x.vb?" · "+x.vb:"")))});
   if(t.note)L.push(PL.t("Note: "+t.note));L.push(PL.rule(),PL.lr("TOTAL",money(t.items.reduce((a,x)=>a+lv(x),0)),1));return L}
@@ -5254,7 +5267,7 @@ function coClick(e){
   if(e.target.closest("[data-copdf]")&&C&&C.R){const R=C.R;
     offerPdf(receiptPdf(R.B,{who:R.who,at:R.cx.at,notes:R.cx.notes,tnotes:R.cx.tnotes,pays:R.pays}),`Trattoria57_Receipt_${R.head.replace(/[^A-Za-z0-9+]/g,"")}_${coDay}.pdf`);return}
   const sl=e.target.closest("[data-coslip]");if(sl&&C){const t=C.list.find(x=>x.id===sl.dataset.coslip);
-    if(t)pickPrinter(to=>{printJob(to,"order","Order "+(t.no||"")+" "+t.label+" (copy)",orderLines(t),"small");openClosedOrders(true)},"Reprint this order slip");return}
+    if(t)pickPrinter(to=>{reprintTo(to,t,"Order "+(t.no||"")+" "+t.label+" (copy)");openClosedOrders(true)},"Reprint this order slip");return}
   const o=e.target.closest("[data-coid]");if(o){coOpen=o.dataset.coid;coTab="bill";renderClosed();$("xBody").scrollTop=0}}
 function renderClosed(){
   if(xKind!=="closed")return;
@@ -6657,9 +6670,10 @@ function preWho(p){const its=(p&&Array.isArray(p.items)?p.items:[]).filter(i=>!i
   if(!its.some(i=>i.g))return [];its.forEach(i=>{const k=i.g||"Table";if(!by.has(k))by.set(k,[]);by.get(k).push(i)});
   const t=by.get("Table");by.delete("Table");const out=[...by.entries()];if(t)out.push(["Table",t]);return out}
 function preTodayStrip(b){const p=b.pre;
-  if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
+  if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b><button data-prerp>🖨 Reprint pre-order</button></div>`;
+  if(ord&&(carts[ord.lead]||[]).some(x=>x.fp===p.ver))return `<div class="ostrip pre"><b>📋 Pre-order is in the basket: check it, then tap Send to kitchen</b></div>`;   // tapped once already: no second button
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
-  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
+  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv?`<button data-prerp>🖨 Reprint pre-order</button>`:""}
     ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
 async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
   if(readOnly){toast("View only — you can't save bookings");return}
@@ -6671,11 +6685,21 @@ async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
 $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
   const w=e.target.closest("[data-prew]");if(w&&ord.pre){ord.pre.when=w.dataset.prew;renderOrder();return}
   if(e.target.closest("[data-predel]")&&ord.pre){const ref=ord.pre.ref;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=bkRef(state,ref);if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
+  if(e.target.closest("[data-prerp]")){const g=curGroup(),b=state.bookings[leadOf(g)];if(!b||!b.pre)return;
+    const L=preLines(dateKey,{b,g,ref:"b:"+leadOf(g)},false);L.splice(1,0,PL.t("REPRINT","c",1,2));
+    for(let i=0;i<kitCopies();i++)printJob("kitchen","preorder","REPRINT PRE-ORDER "+shortDate(dateKey)+" "+(b.time||""),L,"small",null,null,i>0);return}
   if(e.target.closest("[data-preedit]")){startPre("b:"+ord.lead);renderOrder();return}
   if(e.target.closest("[data-prego]")){const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
-    carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).concat(carts[ord.lead]||[]);keepCarts();
+    // already sent once (the "sent" mark can go missing if the order screen was closed before Send): ask before a second copy
+    const key=x=>(x.g||"")+"|"+x.n,want=b.pre.items.map(key),same=activeFor(curGroup()).find(t=>{const have=t.items.filter(x=>!x.v).map(key);return want.length&&want.filter(k=>have.includes(k)).length>=Math.ceil(want.length*0.6)});
+    // already in the basket (tapped twice, or loaded on this table before): never add it a second time
+    const inCart=()=>{const c=carts[ord.lead]||[];if(c.some(x=>x.fp===b.pre.ver))return true;const have=c.filter(x=>!x.v).map(key);return want.length&&want.filter(k=>have.includes(k)).length>=Math.ceil(want.length*0.6)};
+    if(inCart()){ord.tab="menu";ord.review=true;renderOrder();toast("The pre-order is already in the basket: check it, then tap Send to kitchen",4000);return}
+    const go=()=>{if(!ord||inCart())return;
+    carts[ord.lead]=JSON.parse(JSON.stringify(b.pre.items)).map(x=>Object.assign(x,{fp:b.pre.ver})).concat(carts[ord.lead]||[]);keepCarts();
     ord.note=["PRE-ORDER",b.pre.note].filter(Boolean).join(" · ");ord.fromPre=b.pre.ver;ord.tab="menu";ord.review=true;ord.covers=Math.max(1,partyOf(b));renderOrder();
-    toast("Check it, then tap Send to kitchen");return}
+    toast("Check it, then tap Send to kitchen")};
+    if(same)ask("This pre-order looks like it's already been sent",`Order ${same.no||""} at ${timeOf(same.createdAt)} already has these dishes. Send them all again?`,go);else go();return}
 });
 // the ticket: big and bold so it can't be mistaken for tonight's orders
 function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
@@ -6726,7 +6750,9 @@ async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;pr
       const target=TRAIN&&db.base?db.base:db,ref=target.collection("printjobs").doc(id);
       if(!ok){try{const sn=await ref.get();if(sn.exists)continue}catch(e){continue}}   // claimed by another tablet that hasn't finished: it will
       if(!trainNoPrint()){let lines=preLines(key,x,p.pv>0);if(TRAIN)lines=[PL.t("** TRAINING - NOT REAL **","c",1),PL.rule()].concat(lines);
-        try{await ref.set({to:"kitchen",kind:"preorder",title:(TRAIN?"TRAINING ":"")+"PRE-ORDER "+shortDate(key)+" "+(x.b.time||""),lines,logo:"small",social:[],review:"",reviews:[],date:key,createdAt:Date.now(),by:"Pre-order"})}catch(e){continue}}
+        const job={to:"kitchen",kind:"preorder",title:(TRAIN?"TRAINING ":"")+"PRE-ORDER "+shortDate(key)+" "+(x.b.time||""),lines,logo:"small",social:[],review:"",reviews:[],date:key,createdAt:Date.now(),by:"Pre-order"};
+        try{await ref.set(job)}catch(e){continue}
+        for(let c=2;c<=kitCopies();c++){try{await target.collection("printjobs").doc(id+"-c"+c).set(Object.assign({},job,{createdAt:Date.now()}))}catch(e){}}}   // the printer's copies setting (3): one job per copy
       const st=await loadDay(key),bb=bkRef(st,x.ref);if(bb&&bb.pre&&bb.pre.ver===p.ver){bb.pre.pv=p.ver;bb.pre.printedAt=Date.now();await saveDay(key,st)}
       toast(`📋 Pre-order for ${(x.b.guests[0]&&x.b.guests[0].name)||"a party"} (${shortDate(key)} ${x.b.time||""}) sent to the kitchen printer`,5000)}}}
   catch(e){}finally{preBusy=false}}
@@ -7293,7 +7319,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261213201028";const APP_VER=114;   // both stamped by the publish script
+const APP_BUILD="20261213210644";const APP_VER=115;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
