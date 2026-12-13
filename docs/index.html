@@ -1149,6 +1149,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="btn dng" id="shClear">Cancel booking</button>
       <button class="btn dng" id="shNoShow">🚫 No-show</button>
       <button class="btn dng" id="shWalkOut">🚶 Walked out</button>
+      <button class="btn sec" id="shMove">↔ Move table</button>
       <button class="btn sec" id="shSplit">Split tables</button>
       <button class="btn sec" id="shJoin">🔗 Join / extra table</button>
       <button class="btn sec" id="shMail" hidden>✉ Emails</button>
@@ -2049,7 +2050,7 @@ function openSheet(id,slot){
       <input class="gp" type="tel" inputmode="tel" placeholder="Phone" maxlength="30" value="${esc(gu.phone)}"></div>`}
   $("guestList").innerHTML=h;
   sizeNote();
-  $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
+  $("shMove").style.display=b&&(later||!activeFor(g).length)?"":"none";$("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
   showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
@@ -2196,6 +2197,37 @@ $("shSplit").onclick=()=>{
   closeSheet();if(commit(ng,moved))toast("Tables split — back in their places");
 };
 
+// ↔ Move a booking to another table before the party has ordered (owner, 13 Dec 2026). Only the table on the floor plan changes:
+// the customer's online booking and reference stay the same and no email or text goes out (booking emails are matched on the
+// customer's phone/email and time, never the table). Once they have ordered, Move table on the order screen moves the bill too.
+function bkMoveTargets(g,b,ref){const t=tMin(b.time);
+  return unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&!(activeFor(o).length&&!state.bookings[leadOf(o)])&&!(state.bookings[leadOf(o)]&&state.bookings[leadOf(o)].walkin&&t!=null&&t<=tMin(state.bookings[leadOf(o)].time)+turnMins()))
+    .map(o=>({o,cl:clashesAt(state,o,b.time,ref)}))}
+$("shMove").onclick=()=>{
+  if(readOnly){toast("View only");return}
+  const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,later=String(slot).startsWith("q:"),ref=later?slot:"b:"+L,b=bkRef(state,ref);if(!b)return;
+  if(!later&&activeFor(g).length){toast("They've ordered already — open the table and use ↔ Move table on the order");return}
+  const who=(b.guests[0]&&b.guests[0].name)||"this booking",list=bkMoveTargets(g,b,ref);
+  if(!list.length){toast("No other table is free at "+(b.time||"that time"));return}
+  closeSheet();
+  openX("bkmove","↔ Move "+who+"'s "+(b.time||"")+" booking to…","From "+gname(g)+" · the online booking doesn't change and no email is sent",ev=>{const bt=ev.target.closest("[data-bm]");if(!bt)return;
+    const it=list.find(x=>leadOf(x.o)===+bt.dataset.bm);if(!it)return;const to=it.o;closeX();
+    const go=()=>{
+      const cur=bkRef(state,ref);if(!cur||cur.time!==b.time||((cur.guests[0]||{}).name||"")!==((b.guests[0]||{}).name||"")){toast("That booking was changed on another tablet — open it again");return}
+      const Lt=leadOf(to),mv=later?bareBk(cur):cur;
+      if(later)delete state.later[ref.slice(2)];else delete state.bookings[L];
+      const nref=placeBooking(state,Lt,mv);
+      if(!later){if(carts[L]&&!(carts[Lt]&&carts[Lt].length)){carts[Lt]=carts[L];delete carts[L];if(cartOwner[L]){cartOwner[Lt]=cartOwner[L];delete cartOwner[L]}keepCarts()}}
+      save();render();toast(`${who} (${b.time}) moved to ${gname(to)}`+(nref.startsWith("q:")?" · after the booking already there":""),4000)};
+    if(it.cl.length)ask(`${gname(to)} has another booking close to ${b.time}`,`${clashTxt(it.cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Move anyway?`,go);
+    else ask(`Move ${who} → ${gname(to)}?`,`The ${b.time} booking moves from ${gname(g)} to ${gname(to)}. The customer's online booking stays the same and nothing is emailed.`,go)});
+  const ok=list.filter(x=>!x.cl.length),near=list.filter(x=>x.cl.length);
+  const btn=x=>`<button data-bm="${leadOf(x.o)}"><span class="ic">${T[x.o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(x.o))}</b><small>${seatsOf(x.o)} seats${x.cl.length?" · has "+esc(clashTxt(x.cl)):""}</small></button>`;
+  const sec=(z,t,l)=>{const m=l.filter(x=>T[x.o[0]].zone===z);return m.length?`<div class="gl-title"><span>${t}</span><em>${m.length}</em></div><div class="hubg">${m.map(btn).join("")}</div>`:""};
+  $("xBody").innerHTML=(sec("din","Free at "+b.time+" · Restaurant",ok)+sec("bar","Free at "+b.time+" · Bar",ok))||`<div class="empty">No table is completely free at ${esc(b.time)}.</div>`;
+  if(near.length)$("xBody").innerHTML+=`<div class="gl-title"><span>Another booking close by</span></div><div class="hubg">${near.map(btn).join("")}</div>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`;
+};
 $("shMail").onclick=()=>{const L=leadOf(groupFor(sheetGroup[0])),slot=sheetSlot;closeSheet();openMail(String(slot).startsWith("q:")?slot:"b:"+L)};
 
 // ---------- emails (trial: compose only, sent from the user's own mail app) ----------
@@ -7203,7 +7235,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261213014000";const APP_VER=110;   // both stamped by the publish script
+const APP_BUILD="20261213153729";const APP_VER=111;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
