@@ -193,7 +193,7 @@ async function loadCfg() {
     tko: tk,
     loy,                                                                   // app loyalty card % today (⭐ Manager → Settings; 0 = off)
     loyEv,                                                                 // the special event giving that %, or null
-    from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "12:00",    // online orders open at this time of day (owner, 5 Dec: from 12 noon)
+    from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "00:00",    // online orders open at this time of day: set on the till (⭐ Manager → 🌐 Website takeaway orders). Owner, 13 Dec: any time (00:00)
   };
 }
 async function loadMenu() {
