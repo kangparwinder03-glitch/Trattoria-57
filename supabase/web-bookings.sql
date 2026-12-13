@@ -83,9 +83,9 @@ declare
   today date := (now() at time zone 'Europe/London')::date;
   now_m int := extract(hour from now() at time zone 'Europe/London')::int * 60 + extract(minute from now() at time zone 'Europe/London')::int;
   turn int; plan jsonb; bk jsonb; lt jsonb; grp jsonb; k text; v jsonb;
-  dining int[] := array[10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25];   -- 1A,1B,2,3..9,10A,10B,11A,11B,12,13
+  dining int[] := array[10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25];   -- 4A,4B,3,2,1,5..9,10A,10B,11A,11B,12,13
   seats int[]  := array[2,2,2,4,2,2,2,4,4, 2,2,2,4,4,4,4,4,4,4, 4,2,4,2,4,4];  -- seats of tables 1..25 (as on the tablets)
-  names text[] := array['B1','B2','B3','B4','B5','B6','B7','B8','B9','1A','1B','2','3','4','5','6','7','8','9','10A','10B','11A','11B','12','13'];
+  names text[] := array['B1','B2','B3','B4','B5','B6','B7','B8','B9','4A','4B','3','2','1','5','6','7','8','9','10A','10B','11A','11B','12','13'];
   ulist jsonb; u jsonb; ids int[]; used int[] := '{}'; i int; s int; lead int;
   busy int[] := '{}';                       -- tables with an open order today
   best_lead int := 0; best_seats int := 999; best_name text; best_ids int[];
@@ -152,7 +152,7 @@ begin
        and x ~ '^\d{1,2}$';
   end if;
 
-  -- joined tables that day (1A+1B, 10A+10B and 11A+11B are joined unless staff split them)
+  -- joined tables that day (4A+4B, 10A+10B and 11A+11B are joined unless staff split them)
   grp := case when jsonb_typeof(plan -> 'groups') = 'array' then plan -> 'groups' else '[[10,11],[20,21],[22,23]]'::jsonb end;
 
   -- every unit: each joined group, then every dining table not in a group
@@ -197,7 +197,7 @@ begin
 
   if best_lead > 0 then
     best_name := 'Table ' || replace(replace(replace(
-      (select string_agg(names[x], '+' order by x) from unnest(best_ids) as x), '1A+1B', '1'), '10A+10B', '10'), '11A+11B', '11');
+      (select string_agg(names[x], '+' order by x) from unnest(best_ids) as x), '4A+4B', '4'), '10A+10B', '10'), '11A+11B', '11');
   end if;
 
   -- the booking's reference (KX4P), when it fits
