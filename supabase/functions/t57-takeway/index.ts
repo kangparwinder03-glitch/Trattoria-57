@@ -45,7 +45,7 @@
 //   STRIPE_PUBLISHABLE_KEY  pk_test_… / pk_live_… (same mode as the secret key): Apple Pay inside the iOS app
 //                           (POST {a:"order", wallet:"apple"} → a PaymentIntent the app pays with the Apple Pay sheet)
 //   STRIPE_WEBHOOK_SECRET   whsec_… from Stripe → Developers → Webhooks
-//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID                        (missing → cash hidden)
+//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID                        (missing → cash hidden when the text code is on)
 //   TURNSTILE_SECRET        optional Cloudflare Turnstile bot check
 //   SITE_URL                optional, defaults to the GitHub Pages website
 //   RESEND_API_KEY          emails for website bookings and takeaway orders (see mail.ts)  (missing → no emails)
@@ -188,7 +188,8 @@ async function loadCfg() {
     last: Math.max(clampMin(c.at, 990), clampMin(c.last, 1260)),           // last collection (21:00)
     perSlot: Math.max(1, Math.min(30, +c.perSlot || 4)),                   // orders per 15-minute collection time
     cap: Math.max(20, Math.min(1000, +c.cap || 100)),                      // most a card order can be
-    cash: c.cash !== false,                                                // cash on collection allowed (needs the text-code service)
+    cash: c.cash !== false,                                                // cash on collection allowed
+    sms: c.sms === true,                                                   // text a code to check the number on cash orders (Twilio Verify). Owner, 13 Dec: off for now
     card: c.card !== false,
     tko: tk,
     loy,                                                                   // app loyalty card % today (⭐ Manager → Settings; 0 = off)
@@ -637,7 +638,7 @@ async function menu() {
   const [cfg, m, appDoc, webDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app"), getDoc("settings", "web")]);
   const dc = delCfg(appDoc);
   const [sl, dsl] = await Promise.all([slotsFor(cfg), dc.on ? slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : null]);
-  const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
+  const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && (!cfg.sms || twilioOn());
   const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
   const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
   const extra = m.items.filter((x) => x.only).map(dish);   // dishes only offered inside a deal
@@ -663,7 +664,7 @@ async function menu() {
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cashCode: cfg.sms, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
@@ -736,10 +737,10 @@ async function order(b: Doc, ip: string) {
     if (!cfg.card || !env("STRIPE_SECRET_KEY")) return fail("Card payment isn't available right now.");
     if (sum.total > cfg.cap) return fail(`Online card orders can be up to £${cfg.cap}. For bigger orders, please call us.`);
   } else {
-    if (!cfg.cash || !twilioOn()) return fail("Cash on collection isn't available right now.");
+    if (!cfg.cash || (cfg.sms && !twilioOn())) return fail("Cash on collection isn't available right now.");
   }
   let mobile = "";
-  if (pay === "cash") { mobile = ukMobile(phone); if (!mobile) return fail("For cash on collection we text you a code, so please use a UK mobile number (07…)."); }
+  if (pay === "cash") { mobile = ukMobile(phone); if (!mobile && cfg.sms) return fail("For cash on collection we text you a code, so please use a UK mobile number (07…)."); }
 
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
   const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, email, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: dlv ? 0 : cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
@@ -775,6 +776,12 @@ async function order(b: Doc, ip: string) {
     o.session = ses.id;
     await putDoc("weborders", id, o);
     return json({ ok: true, id, url: ses.url });
+  }
+  // cash with no text code (⭐ Manager → 🌐 Website takeaway orders → text code switched off): straight to the till
+  if (!cfg.sms) {
+    await putDoc("weborders", id, o);
+    const done = await place(id, { pay: "cash" });
+    return json({ ok: true, id, order: pub(done) });
   }
   const v = await twilio("Verifications", { To: mobile, Channel: "sms" });
   if (!v.ok) return fail("We couldn't text that number. Please check it, or pay by card.");
