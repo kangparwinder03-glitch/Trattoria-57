@@ -109,6 +109,16 @@ object Format {
             align(1).line("TAKEAWAY").size(if (bar) 2 else 4, if (bar) 2 else 4).line("#" + t.optInt("pno")).size(1, 1).align(0)
             val who = listOf(t.optString("pname"), t.optString("pphone")).filter { it.isNotBlank() }.joinToString(" · ")
             if (who.isNotBlank()) wline(who)
+            // website orders (owner, Dec 2026): a big white-on-black banner so nobody misses how it's paid
+            if (t.optBoolean("web")) {
+                val card = t.optString("paid") == "card"
+                val amt = Regex("£\\s?([0-9]+(?:\\.[0-9]{1,2})?)").find(t.optString("note"))?.groupValues?.get(1)
+                val cash = if (amt != null) "CASH £" + String.format(Locale.UK, "%.2f", amt.toDouble()) else "CASH"
+                align(1).feed(1).reverse(true).size(2, 2).line(" ONLINE ORDER ")
+                line(if (card) " CARD - PAID " else " $cash ")
+                if (!card) line(" TAKE PAYMENT ")
+                size(1, 1).reverse(false).feed(1).align(0)
+            }
         } else size(2, 2).line(t.optString("label").uppercase(Locale.UK)).size(1, 1)
         bold(false)
         val time = SimpleDateFormat("HH:mm", Locale.UK).format(Date(t.optLong("createdAt", System.currentTimeMillis())))
