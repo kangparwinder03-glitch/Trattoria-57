@@ -28,6 +28,7 @@ jobs:
           lines = lines[:1] + [{"t": "REPRINT", "a": "c", "b": 1, "s": 2}] + lines[1:]
           job = dict(d, lines=lines, title="REPRINT " + d.get("title", "PRE-ORDER"), createdAt=int(time.time() * 1000), by="Reprint")
           for k in ("printed", "printedBy"): job.pop(k, None)
-          jid = "reprint-" + rows[0]["id"] + "-" + str(int(time.time()))
-          call("/rest/v1/t57_docs", {"coll": "printjobs", "id": jid, "data": job}, "POST", {**A, "Prefer": "return=minimal"})
-          print("sent reprint,", len(lines), "lines")
+          for c in (2, 3):
+              job["createdAt"] = int(time.time() * 1000); jid = "reprint-" + rows[0]["id"] + "-" + str(int(time.time())) + "-" + str(c)
+              call("/rest/v1/t57_docs", {"coll": "printjobs", "id": jid, "data": job}, "POST", {**A, "Prefer": "return=minimal"}); time.sleep(1)
+          print("sent 2 more copies,", len(lines), "lines")
