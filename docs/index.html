@@ -5581,7 +5581,7 @@ function taHistory(P){const L=Array.isArray(P.taOrders)?P.taOrders:[];if(!P.ta&&
     L.slice(0,15).map(o=>`<div class="gprow"><span><b>${esc(shortDate(o.d||""))} · #${+o.pno||0} · ${money(+o.t||0)}</b><small>${o.pay==="cash"?"Cash on collection":"Paid by card"}${o.pat?" · for "+esc(o.pat):""} · ${esc(o.list||"")}</small></span></div>`).join("")}
 // ⭐ Manager → 🌐 Website takeaway orders: switch on/off, how to pay, how many per collection time
 var webCfgDoc={},webCfgUnsub=null;
-function webCfg(){const c=webCfgDoc||{};return {on:c.on!==false,card:c.card!==false,cash:c.cash!==false,perSlot:Math.max(1,Math.min(30,+c.perSlot||4)),cap:Math.max(20,Math.min(1000,+c.cap||100)),lead:Math.max(15,Math.min(180,+c.lead||30)),at:wMin(c.at,990),last:Math.max(wMin(c.at,990),wMin(c.last,1260)),fromMin:wFrom(c.from),msg:str(c.msg,160)}}
+function webCfg(){const c=webCfgDoc||{};return {on:c.on!==false,card:c.card!==false,cash:c.cash!==false,sms:c.sms===true,perSlot:Math.max(1,Math.min(30,+c.perSlot||4)),cap:Math.max(20,Math.min(1000,+c.cap||100)),lead:Math.max(15,Math.min(180,+c.lead||30)),at:wMin(c.at,990),last:Math.max(wMin(c.at,990),wMin(c.last,1260)),fromMin:wFrom(c.from),msg:str(c.msg,160)}}
 // what time of day online orders open, saved as "HH:MM" (owner, 13 Dec: any time, so 00:00 unless changed here)
 function wFrom(v){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(v||"");return m?+m[1]*60+ +m[2]:0}
 // first and last collection time every day, minutes after midnight (4:30pm and 9pm unless changed here)
@@ -5600,7 +5600,7 @@ function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
   const tog=(k,on,off)=>`<button class="gprow gbtn" data-wt="${k}"><span><b>${c[k]?on:off}</b><small>Tap to ${c[k]?"switch off":"switch on"}</small></span><span class="chev">${c[k]?"✅":"⛔"}</span></button>`;
   const num=(k,label,fmt)=>`<div class="gprow"><span><b>${label}</b><small>${fmt(c[k])}</small></span><span style="display:flex;gap:6px"><button class="btn sec" data-wn="${k}:-1">−</button><button class="btn sec" data-wn="${k}:1">+</button></span></div>`;
   const today=tickets.filter(t=>t.web&&t.station!=="bar"||t.web&&!tickets.some(x=>x.web&&x.pno===t.pno&&x.station!=="bar")).sort((a,b)=>(a.pat||"99").localeCompare(b.pat||"99"));
-  $("xBody").innerHTML=tog("on","🌐 Taking online orders","⛔ Online orders are OFF")+tog("card","💳 Card, Apple Pay & Google Pay","💳 Card payment is off")+tog("cash","💷 Cash on collection (text code check)","💷 Cash on collection is off")+
+  $("xBody").innerHTML=tog("on","🌐 Taking online orders","⛔ Online orders are OFF")+tog("card","💳 Card, Apple Pay & Google Pay","💳 Card payment is off")+tog("cash","💷 Cash on collection","💷 Cash on collection is off")+tog("sms","📱 Text a code to check the number on cash orders","📱 No text code on cash orders (they go straight through)")+
     num("fromMin","Take online orders from",v=>v?wClock(v)+" every day (the website shows the menu before then)":"Any time, day or night")+num("perSlot","Orders per 15-minute collection time",v=>v+" order"+(v===1?"":"s"))+num("at","First collection time",v=>wClock(v)+" every day")+num("last","Last collection time",v=>wClock(v)+" (never after closing)")+num("lead","Earliest collection",v=>v+" minutes after ordering")+num("cap","Biggest card order",v=>"£"+v)+
     `<div class="fld" style="margin:10px 0"><label for="wMsg">Message on the website when orders are off</label><div class="pqrow"><input id="wMsg" maxlength="160" value="${esc(c.msg)}" placeholder="We're not taking online orders right now. Please call us."><button class="pdone" data-wmsg>Save</button></div></div>`+
     `<div class="gl-title" style="margin-top:14px"><span>Today's website orders</span><em>${today.length}</em></div>`+
@@ -7203,7 +7203,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261213014000";const APP_VER=110;   // both stamped by the publish script
+const APP_BUILD="20261213020000";const APP_VER=111;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
