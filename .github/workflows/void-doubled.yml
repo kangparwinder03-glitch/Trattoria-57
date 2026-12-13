@@ -1,4 +1,4 @@
-name: Bar order 5 check (9+10+11, 13 Dec)
+name: Bar order 5 put back (9+10+11, 13 Dec)
 on:
   push:
     paths: ["tools/void.txt"]
@@ -11,7 +11,7 @@ jobs:
           T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
         shell: python
         run: |
-          import json, os, time, urllib.request
+          import json, os, time, urllib.request, urllib.parse
           BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
           def call(url, data=None, method="GET", headers={}):
               req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
@@ -21,8 +21,16 @@ jobs:
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
           A = {"Authorization": "Bearer " + tok}
           rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-13&select=id,updated_at,data", headers=A) or []
-          for r in rows:
-              d = r["data"]
-              if d.get("station") == "bar" or 19 in d.get("tables", []):
-                  print("ORDER", d.get("no"), d.get("label"), d.get("station"), "updated", r["updated_at"], "printed", d.get("printed"), "closed", d.get("closed"), "by", d.get("byName"))
-                  for x in d["items"]: print("   ", x.get("q"), x["n"], x.get("p"), "VOID" if x.get("v") else "", x.get("vr", ""), x.get("vb", ""))
+          hit = [r for r in rows if r["data"].get("no") == 5 and r["data"].get("station") == "bar" and 19 in r["data"].get("tables", [])]
+          if len(hit) != 1: raise SystemExit("bar order 5 not found exactly once")
+          r = hit[0]; d = r["data"]; n = 0
+          for x in d["items"]:
+              if x.get("v") and str(x.get("vr", "")).startswith("Deleted"):
+                  for k in ("v", "vr", "vb"): x.pop(k, None)
+                  n += 1
+          if n != 3: raise SystemExit("expected 3 deleted drinks, found %d: nothing changed" % n)
+          d["updatedAt"] = int(time.time() * 1000)
+          q = "/rest/v1/t57_docs?coll=eq.tickets&id=eq." + urllib.parse.quote(r["id"]) + "&updated_at=eq." + urllib.parse.quote(r["updated_at"])
+          out = call(q, {"data": d, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}, "PATCH", {**A, "Prefer": "return=representation"})
+          if not out: raise SystemExit("the order changed meanwhile: nothing written")
+          print("done: put back", n, "drinks")
