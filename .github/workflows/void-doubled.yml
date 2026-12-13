@@ -1,9 +1,10 @@
-name: Bar order 5 put back (9+10+11, 13 Dec)
+name: Reprint 9+10+11 pre-order ticket (13 Dec)
+# Copies today's PRE-ORDER kitchen print job for 9+10+11 and sends it again to the kitchen printer, marked REPRINT. Orders and bills are not touched.
 on:
   push:
     paths: ["tools/void.txt"]
 jobs:
-  look:
+  reprint:
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -11,7 +12,7 @@ jobs:
           T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
         shell: python
         run: |
-          import json, os, time, urllib.request, urllib.parse
+          import json, os, time, urllib.request
           BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
           def call(url, data=None, method="GET", headers={}):
               req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
@@ -20,17 +21,13 @@ jobs:
                   b = r.read(); return json.loads(b) if b else None
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
           A = {"Authorization": "Bearer " + tok}
-          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-13&select=id,updated_at,data", headers=A) or []
-          hit = [r for r in rows if r["data"].get("no") == 5 and r["data"].get("station") == "bar" and 19 in r["data"].get("tables", [])]
-          if len(hit) != 1: raise SystemExit("bar order 5 not found exactly once")
-          r = hit[0]; d = r["data"]; n = 0
-          for x in d["items"]:
-              if x.get("v") and str(x.get("vr", "")).startswith("Deleted"):
-                  for k in ("v", "vr", "vb"): x.pop(k, None)
-                  n += 1
-          if n != 3: raise SystemExit("expected 3 deleted drinks, found %d: nothing changed" % n)
-          d["updatedAt"] = int(time.time() * 1000)
-          q = "/rest/v1/t57_docs?coll=eq.tickets&id=eq." + urllib.parse.quote(r["id"]) + "&updated_at=eq." + urllib.parse.quote(r["updated_at"])
-          out = call(q, {"data": d, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}, "PATCH", {**A, "Prefer": "return=representation"})
-          if not out: raise SystemExit("the order changed meanwhile: nothing written")
-          print("done: put back", n, "drinks")
+          rows = call("/rest/v1/t57_docs?coll=eq.printjobs&id=like.pre-2026-12-13-b19-*&select=id,updated_at,data&order=updated_at.desc", headers=A) or []
+          print("found", len(rows), [r["id"] for r in rows])
+          if not rows: raise SystemExit("no pre-order print job for 9+10+11 today")
+          d = rows[0]["data"]; lines = list(d["lines"])
+          lines = lines[:1] + [{"t": "REPRINT", "a": "c", "b": 1, "s": 2}] + lines[1:]
+          job = dict(d, lines=lines, title="REPRINT " + d.get("title", "PRE-ORDER"), createdAt=int(time.time() * 1000), by="Reprint")
+          for k in ("printed", "printedBy"): job.pop(k, None)
+          jid = "reprint-" + rows[0]["id"] + "-" + str(int(time.time()))
+          call("/rest/v1/t57_docs", {"coll": "printjobs", "id": jid, "data": job}, "POST", {**A, "Prefer": "return=minimal"})
+          print("sent reprint,", len(lines), "lines")
