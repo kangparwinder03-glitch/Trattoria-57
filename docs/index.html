@@ -1359,11 +1359,12 @@ const PLAN=[
  {name:"B9",zone:"bar",x:650,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
  // restaurant
  // table 1 is two 2-seaters (1A + 1B): joined as "Table 1" by default, can be split for two couples
- {name:"1A",zone:"din",x:226,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
- {name:"1B",zone:"din",x:372,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
- {name:"2",zone:"din",x:540,y:670,w:125,h:105,seats:2,ch:"tb",join:1},
- {name:"3",zone:"din",x:1080,y:662,w:150,h:150,seats:4,ch:"round",join:1},
- {name:"4",zone:"din",x:1300,y:662,w:150,h:150,seats:4,ch:"round",join:1},
+ // 13 Dec 2026: the room was rearranged: 4 now stands where 1 was, 3 where 2 was, 2 where 3 was and 1 where 4 was
+ {name:"1A",zone:"din",x:1150,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
+ {name:"1B",zone:"din",x:1296,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
+ {name:"2",zone:"din",x:960,y:670,w:125,h:105,seats:2,ch:"tb",join:1},
+ {name:"3",zone:"din",x:460,y:662,w:150,h:150,seats:4,ch:"round",join:1},
+ {name:"4",zone:"din",x:240,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"5",zone:"din",x:1520,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"6",zone:"din",x:1740,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"7",zone:"din",x:1770,y:1010,w:160,h:160,seats:4,ch:"round",join:1},
@@ -1582,7 +1583,7 @@ function unitsOf(groups){
   return units;
 }
 // the two rows a corner party follows, each listed from the wall end (6 and 7 meet at the corner)
-const LROWS=[["6","5","4","3","2","1B","1A"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
+const LROWS=[["6","5","1B","1A","2","3","4"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
 function lPath(g,pos){
   const [top,bot]=LROWS,t6=top[0],t7=bot[0];if(!g.includes(t6)||!g.includes(t7))return null;
   const np={},order=[];
@@ -7289,7 +7290,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261213162610";const APP_VER=112;   // both stamped by the publish script
+const APP_BUILD="20261213195933";const APP_VER=113;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
