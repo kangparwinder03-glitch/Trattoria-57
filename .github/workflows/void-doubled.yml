@@ -1,4 +1,4 @@
-name: Reprint 9+10+11 pre-order ticket (13 Dec)
+name: Look at 9+10+11 orders (read only)
 # Copies today's PRE-ORDER kitchen print job for 9+10+11 and sends it again to the kitchen printer, marked REPRINT. Orders and bills are not touched.
 on:
   push:
@@ -21,14 +21,9 @@ jobs:
                   b = r.read(); return json.loads(b) if b else None
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
           A = {"Authorization": "Bearer " + tok}
-          rows = call("/rest/v1/t57_docs?coll=eq.printjobs&id=like.pre-2026-12-13-b19-*&select=id,updated_at,data&order=updated_at.desc", headers=A) or []
-          print("found", len(rows), [r["id"] for r in rows])
-          if not rows: raise SystemExit("no pre-order print job for 9+10+11 today")
-          d = rows[0]["data"]; lines = list(d["lines"])
-          lines = lines[:1] + [{"t": "REPRINT", "a": "c", "b": 1, "s": 2}] + lines[1:]
-          job = dict(d, lines=lines, title="REPRINT " + d.get("title", "PRE-ORDER"), createdAt=int(time.time() * 1000), by="Reprint")
-          for k in ("printed", "printedBy"): job.pop(k, None)
-          for c in (2, 3):
-              job["createdAt"] = int(time.time() * 1000); jid = "reprint-" + rows[0]["id"] + "-" + str(int(time.time())) + "-" + str(c)
-              call("/rest/v1/t57_docs", {"coll": "printjobs", "id": jid, "data": job}, "POST", {**A, "Prefer": "return=minimal"}); time.sleep(1)
-          print("sent 2 more copies,", len(lines), "lines")
+          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-13&select=id,updated_at,data", headers=A) or []
+          for r in rows:
+              d = r["data"]
+              if d.get("station") == "bar" or 19 in d.get("tables", []):
+                  print("ORDER", d.get("no"), d.get("label"), d.get("tables"), d.get("station"), "updated", r["updated_at"], "status", d.get("status"), "closed", d.get("closed"), "by", d.get("byName"), "keys", sorted(d.keys()))
+                  for x in d["items"]: print("   ", x.get("q"), x["n"], x.get("p"), "VOID" if x.get("v") else "", x.get("vr", ""), x.get("vb", ""))
