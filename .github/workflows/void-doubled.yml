@@ -1,0 +1,42 @@
+name: Void doubled pre-order dishes (9+10+11 order 4, 13 Dec)
+# Marks the second copy of each doubled dish on one order as VOID (like the till's void button). Nothing else changes.
+on:
+  push:
+    paths: ["tools/void.txt"]
+jobs:
+  void:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request, urllib.parse
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-13&select=id,updated_at,data", headers=A) or []
+          hit = [r for r in rows if r["data"].get("no") == 4 and r["data"].get("station") == "kitchen" and 19 in r["data"].get("tables", [])]
+          if len(hit) != 1: raise SystemExit("order 4 not found exactly once: %d" % len(hit))
+          r = hit[0]; d = r["data"]; items = d["items"]
+          if d.get("closed"): raise SystemExit("order is closed, not touching it")
+          seen = set(); n = 0
+          for x in items:
+              if x.get("v"): continue
+              k = (x["n"], x.get("g", ""), x.get("note", ""), x.get("q", 1))
+              if k in seen:
+                  x.update({"v": True, "vr": "Sent twice", "vb": "Manager"}); n += 1
+              else: seen.add(k)
+          print("voids to apply:", n, "of", len(items))
+          if n != 20: raise SystemExit("expected 20 doubled dishes, found %d: nothing changed" % n)
+          d["updatedAt"] = int(time.time() * 1000)
+          q = "/rest/v1/t57_docs?coll=eq.tickets&id=eq." + urllib.parse.quote(r["id"]) + "&updated_at=eq." + urllib.parse.quote(r["updated_at"])
+          out = call(q, {"data": d, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}, "PATCH", {**A, "Prefer": "return=representation"})
+          if not out: raise SystemExit("the order changed while I was working: nothing written, run again")
+          print("done: voided", n, "dishes")
