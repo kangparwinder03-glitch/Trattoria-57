@@ -22,8 +22,8 @@ jobs:
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
           A = {"Authorization": "Bearer " + tok}
           rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-13&select=id,updated_at,data", headers=A) or []
-          for r in rows:
+          for r in sorted(rows, key=lambda r: r["data"].get("createdAt", 0)):
               d = r["data"]
-              if d.get("station") == "bar" or 19 in d.get("tables", []):
-                  print("ORDER", d.get("no"), d.get("label"), d.get("tables"), d.get("station"), "updated", r["updated_at"], "status", d.get("status"), "closed", d.get("closed"), "by", d.get("byName"), "keys", sorted(d.keys()))
-                  for x in d["items"]: print("   ", x.get("q"), x["n"], x.get("p"), "VOID" if x.get("v") else "", x.get("vr", ""), x.get("vb", ""))
+              if d.get("station") != "bar": continue
+              its = ", ".join(("VOID " if x.get("v") else "") + str(x.get("q")) + "x " + x["n"] for x in d["items"])
+              print("ORDER", d.get("no"), time.strftime("%H:%M", time.gmtime(d.get("createdAt", 0) / 1000)), d.get("label"), "by", d.get("byName"), "closed", d.get("closed"), "|", its)
