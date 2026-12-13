@@ -187,6 +187,7 @@ footer{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bo
 .stat.w b{color:var(--wine)}.stat.g b{color:var(--pine)}
 
 /* Sheet */
+.note.depnote{color:#2f4a2a;background:#e4f1dc;font-size:14px}.depchip{color:#2f6b2a;font-weight:700}
 .overlay{position:fixed;inset:0;background:rgba(46,43,31,.58);display:none;align-items:flex-end;justify-content:center;z-index:50}
 .overlay.show{animation:ovIn .16s ease-out}@keyframes ovIn{from{background:rgba(46,43,31,0)}}
 .overlay.show{display:flex}
@@ -238,6 +239,8 @@ textarea{resize:vertical;min-height:44px}
 .btn:active{transform:scale(.97)}
 .xcstep{display:flex;align-items:center;gap:6px}.xcstep button{width:40px;height:40px;border-radius:10px;border:1px solid var(--parch2);background:#fffaf0;font-size:20px;color:var(--olive-dk)}.xcstep b{min-width:28px;text-align:center;font-size:18px}
 .note{font-size:12px;color:#8a6d00;background:#fdf3d6;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.note.bkref{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:#2f4a2a;background:#e9f3e4;font-size:13px}
+.note.bkref .btn{padding:8px 12px;font-size:13px;min-height:0}
 
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
   background:var(--olive-dk);color:#fff;border:1px solid #2c3518;padding:10px 16px;border-radius:12px;font-size:14px;z-index:80;transition:.25s;max-width:90vw;text-align:center}
@@ -1126,7 +1129,7 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="x" id="shClose" aria-label="Close">×</button>
     </div>
     <div class="sh-body">
-      <div id="shDay"></div><div id="shNote"></div><div id="shReg"></div>
+      <div id="shDay"></div><div id="shNote"></div><div id="shRef"></div><div id="shDepNote"></div><div id="shReg"></div>
       <div class="row2">
         <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
         <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
@@ -1147,9 +1150,11 @@ a[href^="#"]:active{filter:brightness(.9)}
       <button class="btn dng" id="shClear">Cancel booking</button>
       <button class="btn dng" id="shNoShow">🚫 No-show</button>
       <button class="btn dng" id="shWalkOut">🚶 Walked out</button>
+      <button class="btn sec" id="shMove">↔ Move table</button>
       <button class="btn sec" id="shSplit">Split tables</button>
       <button class="btn sec" id="shJoin">🔗 Join / extra table</button>
       <button class="btn sec" id="shMail" hidden>✉ Emails</button>
+      <button class="btn sec" id="shDep">💷 Deposit</button>
       <button class="btn sec" id="shOrder">🍽 Order</button>
       <button class="btn sec" id="shWalk">🚶 Walk-in · seat now</button>
       <button class="btn pri" id="shSave">Save booking</button>
@@ -1353,12 +1358,15 @@ const PLAN=[
  {name:"B8",zone:"bar",x:300,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
  {name:"B9",zone:"bar",x:650,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
  // restaurant
- // table 1 is two 2-seaters (1A + 1B): joined as "Table 1" by default, can be split for two couples
- {name:"1A",zone:"din",x:226,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
- {name:"1B",zone:"din",x:372,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
- {name:"2",zone:"din",x:540,y:670,w:125,h:105,seats:2,ch:"tb",join:1},
- {name:"3",zone:"din",x:1080,y:662,w:150,h:150,seats:4,ch:"round",join:1},
- {name:"4",zone:"din",x:1300,y:662,w:150,h:150,seats:4,ch:"round",join:1},
+ // 13 Dec 2026: the room was rearranged and renumbered so it still reads 1, 2, 3, 4 from the end by the partition:
+ // the two round tables are now 1 and 2, the small square 2-seater is 3, and the old table 1 (two halves) is table 4 (4A + 4B).
+ // The list order (and so each table's id, which bookings and orders are saved under) is unchanged: only the names moved.
+ // table 4 is two 2-seaters (4A + 4B): joined as "Table 4" by default, can be split for two couples
+ {name:"4A",zone:"din",x:1150,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
+ {name:"4B",zone:"din",x:1296,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
+ {name:"3",zone:"din",x:960,y:670,w:125,h:105,seats:2,ch:"tb",join:1},
+ {name:"2",zone:"din",x:460,y:662,w:150,h:150,seats:4,ch:"round",join:1},
+ {name:"1",zone:"din",x:240,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"5",zone:"din",x:1520,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"6",zone:"din",x:1740,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"7",zone:"din",x:1770,y:1010,w:160,h:160,seats:4,ch:"round",join:1},
@@ -1387,7 +1395,7 @@ const WALLS=[[160,4,1822,14],[146,4,14,1056],[1968,4,14,380],[1968,560,14,702],[
 const tname=id=>T[id]?T[id].name:"?";
 const idOf=n=>{for(const k in T)if(T[k].name===n)return +k;return 0};
 // tables that are really one table made of two halves: joined every morning, and named as one when joined
-const PAIRS=[{ids:[idOf("1A"),idOf("1B")],name:"1"},{ids:[idOf("10A"),idOf("10B")],name:"10"},{ids:[idOf("11A"),idOf("11B")],name:"11"}].filter(p=>p.ids.every(Boolean));
+const PAIRS=[{ids:[idOf("4A"),idOf("4B")],name:"4"},{ids:[idOf("10A"),idOf("10B")],name:"10"},{ids:[idOf("11A"),idOf("11B")],name:"11"}].filter(p=>p.ids.every(Boolean));
 const pairName=g=>{if(g.length!==2)return "";const s=g.slice().sort((a,b)=>a-b);const p=PAIRS.find(p=>p.ids[0]===s[0]&&p.ids[1]===s[1]);return p?p.name:""};
 const DEFAULT_GROUPS=()=>PAIRS.map(p=>p.ids.slice());
 // round tables that push together into one bigger table (Dec 2026: 6 + 7 make a ten-seater, 5 chairs round each).
@@ -1395,10 +1403,11 @@ const DEFAULT_GROUPS=()=>PAIRS.map(p=>p.ids.slice());
 const COMBOS=[{names:["6","7"],seats:10,at:{"6":{x:1778,y:860},"7":{x:1770,y:1010}}}]
   .map(c=>({ids:c.names.map(idOf),seats:c.seats,at:Object.fromEntries(c.names.map(n=>[idOf(n),c.at[n]]))})).filter(c=>c.ids.every(Boolean));
 const comboIn=g=>COMBOS.find(c=>c.ids.every(i=>g.includes(i)));
-// table names for a group, with a whole pair written as its own number (1A+1B+2 → 1+2)
+// table names for a group, with a whole pair written as its own number (4A+4B+3 → 4+3)
 function groupNames(g){const ids=g.slice().sort((a,b)=>a-b),used=new Set(),out=[];
   for(const id of ids){if(used.has(id))continue;const p=PAIRS.find(p=>p.ids.includes(id)&&p.ids.every(i=>ids.includes(i)));
-    if(p){p.ids.forEach(i=>used.add(i));out.push(p.name)}else{used.add(id);out.push(tname(id))}}return out}
+    if(p){p.ids.forEach(i=>used.add(i));out.push(p.name)}else{used.add(id);out.push(tname(id))}}
+  return out.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))}   // 1+2, not 2+1 (since the Dec 2026 renumber ids no longer run in table order)
 const isBar=id=>T[id]&&T[id].zone==="bar";
 function tlabel(id){const n=tname(id);return T[id]&&T[id].spare?"Extra table "+n.slice(6):isBar(id)?"Bar "+n.slice(1):"Table "+n}
 function gname(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?groupNames(ids).join("+"):tlabel(ids[0])}
@@ -1462,6 +1471,22 @@ function homePos(id){return {x:T[id].x,y:T[id].y}}
 function defaultState(){const g=DEFAULT_GROUPS();return {groups:g,tables:layoutFrom(g).tables,bookings:{},later:{},done:[]}}
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function str(v,max){return typeof v==="string"?v.slice(0,max):""}
+// 📅 special open & closed days: see the Website manager below
+const WEEK_HOURS=[["16:00","21:30"],["16:30","21:00"],null,null,["16:30","21:00"],["16:00","21:30"],["16:00","21:30"]];   // Sunday first, same as the website
+const spHm=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x)?x:"";
+function cleanSpDays(a){const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{if(!x||typeof x!=="object")return;
+    const d=typeof x.d==="string"&&/^\d{4}-\d\d-\d\d$/.test(x.d)?x.d:"";if(!d||seen.has(d))return;seen.add(d);
+    const open=!!x.open,norm=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];let f=spHm(x.from),t=spHm(x.to);if(!open)f=t="";else if(!f||!t||t<=f){f=norm[0];t=norm[1]}
+    out.push({d,open,from:f,to:t,why:str(x.why,60).trim()})});
+  return out.sort((a,b)=>a.d<b.d?-1:1).slice(-80)}
+// the hours a day has: special day first, else the normal week. null = closed
+let spDays=[];
+function hoursOnDay(k){const x=spDays.find(y=>y.d===k);if(x)return x.open?[x.from,x.to]:null;return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]}
+const t12h=t=>{if(t==="12:00")return "12 noon";let[h,m]=t.split(":").map(Number);const ap=h>=12?"pm":"am";h=h%12||12;return h+(m?":"+String(m).padStart(2,"0"):"")+ap};
+// the floor plan's date banner: "Special opening 12 noon to 8pm" / "Closed: Christmas Day" / "Normally closed"
+function dayNote(k){const x=spDays.find(y=>y.d===k);
+  if(x)return x.open?`🟢 Special opening ${t12h(x.from)} to ${t12h(x.to)}${x.why?" · "+x.why:""}`:`⛔ Closed${x.why?": "+x.why:" (special day)"}`;
+  return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]?"":"⛔ Normally closed"}
 function cleanGroups(gs){
   const seen=new Set(),out=[];
   (Array.isArray(gs)?gs:[]).forEach(g=>{if(!Array.isArray(g))return;
@@ -1475,18 +1500,43 @@ function groupsFromOldTables(t){
   const m={};for(let i=1;i<=N;i++){const r=f(i);(m[r]=m[r]||[]).push(i)}
   return Object.values(m).filter(g=>g.length>1).map(g=>g.sort((a,b)=>(t[a].x-t[b].x)));
 }
+// Booking references (Dec 2026): every booking gets a short reference such as KX4P (no 0, O, 1, I or L, so it can be read out
+// on the phone). The customer types it in the Trattoria 57 app to pre-order food; the pre-order lands on the booking ("pre")
+// as if staff had taken it. Website and app bookings get theirs from the database; bookings taken here get one on Save.
+// Each one is claimed once for good (coll "bkref"), so no two bookings share one.
+const REF_ABC="ABCDEFGHJKMNPQRSTUVWXYZ23456789",okRef=r=>typeof r==="string"&&/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/.test(r);
+async function newBkRef(day){for(let i=0;i<30;i++){const c=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>REF_ABC[x%REF_ABC.length]).join("");
+    if(!db||!db.claim)return c;
+    try{if(await Promise.race([db.claim("bkref",c,{date:day,at:Date.now(),by:waiter?waiter.name:"",...(TRAIN?{train:true}:{})}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))]))return c}catch(e){return ""}}
+  return ""}
+// after Save: give the booking its reference (it's saved again with it a moment later)
+async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;const c=await newBkRef(day);if(!c||dateKey!==day)return;
+  const r=refOf(state,b),bb=r&&bkRef(state,r);if(!bb||okRef(bb.ref))return;bb.ref=c;save();
+  if(sheetGroup&&$("sheetOv").classList.contains("show")&&sheetSlotRef()===r)showRef(bb)}
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
 }
+// ---- deposits (Dec 2026): money a party paid before the night (card, cash or bank transfer), kept on the booking.
+// On the night it goes on the bill as "Deposit paid" and only the rest is left to pay.
+const DEP_M={card:"card",cash:"cash",bank:"bank transfer"};
+function cleanDep(d){if(!d||typeof d!=="object")return null;const a=Math.round(Math.min(5000,Math.max(0,+d.a||0))*100)/100;if(!(a>0))return null;
+  return {a,m:DEP_M[d.m]?d.m:"card",at:+d.at||0,who:str(d.who,40)}}
 // ---- party pre-orders (Dec 2026): food ordered days ahead and saved on the booking. A big PRE-ORDER ticket prints in the
 // kitchen at the set time (Settings, 15:00 unless changed) on the day, or the day before; when the party arrives the waiter sends it as a normal order.
 function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return null;
-  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,150).map(x=>{const y={};
+  const items=p.items.filter(x=>x&&typeof x==="object"&&typeof x.n==="string"&&x.n).slice(0,300).map(x=>{const y={};
     for(const k in x){const v=x[k];if(typeof v==="string")y[k]=v.slice(0,200);else if(typeof v==="number"&&isFinite(v))y[k]=v;else if(typeof v==="boolean")y[k]=v;
-      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
+      else if(Array.isArray(v)&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))
+      // a dish's sauces / extras (ex) and a deal's picked dishes (dl, dx) are small objects: keep them, or the sauce line is dropped on reopen
+      else if(v&&typeof v==="object"&&Object.values(v).every(w=>["string","number","boolean"].includes(typeof w))&&JSON.stringify(v).length<2000)y[k]=JSON.parse(JSON.stringify(v))}
     y.q=Math.max(1,Math.min(99,Math.floor(+y.q)||1));return y});
+  // pre-orders saved before 11 Dec lost those objects: rebuild them from the sauce / extra / deal lines still saved under the dish
+  items.forEach(x=>{const P=x.of&&items.find(y=>y.lid===x.of);if(!P||P===x)return;
+    if(x.ds!=null){P.dl=P.dl&&typeof P.dl==="object"?P.dl:{};if(!(x.ds in P.dl))P.dl[x.ds]=x.n}
+    else if(x.da){P.dx=P.dx&&typeof P.dx==="object"?P.dx:{};if(!P.dx[x.n])P.dx[x.n]=1}
+    else if(P.mx!==x.n){P.ex=P.ex&&typeof P.ex==="object"?P.ex:{};if(!(x.n in P.ex)){const f="for "+P.n+": ",nt=String(x.note||"");P.ex[x.n]=nt.startsWith(f)?nt.slice(f.length,f.length+40):""}}});
   if(!items.length)return null;
   return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
@@ -1536,7 +1586,7 @@ function unitsOf(groups){
   return units;
 }
 // the two rows a corner party follows, each listed from the wall end (6 and 7 meet at the corner)
-const LROWS=[["6","5","4","3","2","1B","1A"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
+const LROWS=[["6","5","4B","4A","3","2","1"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
 function lPath(g,pos){
   const [top,bot]=LROWS,t6=top[0],t7=bot[0];if(!g.includes(t6)||!g.includes(t7))return null;
   const np={},order=[];
@@ -2011,14 +2061,62 @@ function openSheet(id,slot){
       <input class="gp" type="tel" inputmode="tel" placeholder="Phone" maxlength="30" value="${esc(gu.phone)}"></div>`}
   $("guestList").innerHTML=h;
   sizeNote();
-  $("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
-  showReg("shReg",(guests[0]||{}).phone,b&&b.email);
+  $("shMove").style.display=b&&(later||!activeFor(g).length)?"":"none";$("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
+  showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);showDep(b);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
   $("sheetOv").classList.add("show");
 }
 // extra chairs: more guests than the table seats just pulls up more chairs (as many as needed); ＋/− to change by hand
 const xcN=()=>+$("fXc").dataset.v||0;
+// the booking's reference in the sheet, with a button to text it and the app link (needs texts set up on the order service)
+const sheetSlotRef=()=>{if(!sheetGroup)return "";const L=leadOf(groupFor(sheetGroup[0]));return String(sheetSlot).startsWith("q:")?sheetSlot:sheetSlot?"":"b:"+L};
+// Pre-ordering by booking reference is switched off for customers until the app is on the App Store with card payments (owner, 12 Dec 2026). true = back on.
+const PRE_PUBLIC=false;
+function showRef(b){const el=$("shRef");if(!el)return;
+  if(b&&b.walkin){el.innerHTML="";return}
+  // pre-ordering isn't offered to customers yet (until the app is on the App Store taking card payments): just the reference
+  if(!PRE_PUBLIC){el.innerHTML=b&&okRef(b.ref)?`<div class="note bkref"><span>Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}${b.pre&&b.pre.by==="App"?"<br><small>They pre-ordered in the app.</small>":""}</span></div>`:"";return}
+  if(!b){el.innerHTML=`<div class="note bkref"><small>📲 Tap Save and the booking gets a reference to read out: with it they can pre-order food in the Trattoria 57 app.</small></div>`;return}
+  const ph=(b.guests&&b.guests[0]&&b.guests[0].phone)||"";
+  el.innerHTML=okRef(b.ref)?`<div class="note bkref"><span>📲 Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}<br><small>${b.pre&&b.pre.by==="App"?"They pre-ordered in the app.":"Read it out: in the Trattoria 57 app they tap Book → Pre-order food and type it in."}</small></span>${ph&&!b.app?`<button type="button" class="btn sec" data-reftxt="${esc(b.ref)}">📲 Text the app link</button>`:""}</div>`:
+    `<div class="note bkref"><small>📲 A booking reference for the app is made when you tap Save.</small></div>`}
+$("shRef").addEventListener("click",async e=>{const t=e.target.closest("[data-reftxt]");if(!t||t.disabled)return;t.disabled=true;t.textContent="Sending…";
+  try{const r=await fetch(WEB_FN,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({a:"bksms",ref:t.dataset.reftxt})}),j=await r.json().catch(()=>null);
+    if(j&&j.ok){t.textContent="✓ Texted "+(j.to||"");toast("📲 Text sent: booking reference and the app link")}else{t.textContent="📲 Text the app link";t.disabled=false;toast((j&&j.msg)||"The text didn't go — read the reference out instead",5000)}}
+  catch(_){t.textContent="📲 Text the app link";t.disabled=false;toast("No connection — read the reference out instead")}});
+// the booking being looked at in the sheet (saved bookings only)
+function sheetBk(){if(!sheetGroup)return null;const r=sheetSlotRef();return r?bkRef(state,r):null}
+const depTxt=d=>`${money(d.a)} by ${DEP_M[d.m]||d.m}${d.at?" · "+new Date(d.at).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):""}${d.who?" · "+d.who:""}`;
+function showDep(b){const el=$("shDepNote"),bt=$("shDep");if(!el)return;
+  const ok=!!(b&&!b.walkin);bt.style.display=ok?"":"none";bt.textContent=b&&b.dep?"💷 Deposit "+money(b.dep.a):"💷 Deposit";
+  el.innerHTML=ok&&b.dep?`<div class="note depnote"><span>💷 <b>Deposit paid ${esc(depTxt(b.dep))}</b><br><small>It comes off their bill on the night.</small></span></div>`:""}
+let depSel={m:"card"};
+function openDep(){
+  if(readOnly){toast("View only");return}
+  const b=sheetBk();if(!b){toast("Save the booking first, then add the deposit");return}
+  const who=(b.guests[0]&&b.guests[0].name)||"this booking",size=partyOf(b),d=b.dep;depSel={m:d?d.m:"card"};
+  ask(`💷 Deposit · ${who}`,`Party of ${size}${b.time?" at "+b.time:""}. Type what they paid: it comes off their bill on the night.`,()=>{
+    const v=Math.round(parseFloat(String($("depAmt").value||"").replace(/[£,\s]/g,""))*100)/100;
+    const b2=sheetBk();if(!b2){toast("That booking was changed on another tablet");return}
+    if(!(v>0)){if(b2.dep){delete b2.dep;save();showDep(b2);toast("Deposit taken off the booking")}return}
+    if(v>5000){toast("That deposit looks too big");return}
+    b2.dep={a:v,m:depSel.m,at:Date.now(),who:waiter?waiter.name:""};save();showDep(b2);
+    toast(`💷 Deposit ${money(v)} (${DEP_M[depSel.m]}) saved on ${who}'s booking`,3500)});
+  $("confYes").textContent="Save deposit";
+  const per=[5,10,20].map(x=>`<button type="button" data-depq="${x*size}">£${x} a head<small>${money(x*size)}</small></button>`).join("");
+  $("confTip").innerHTML=`<div class="gl-title"><span>Amount paid</span></div>
+    <div class="tipother" style="display:flex"><b>£</b><input id="depAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${d?d.a.toFixed(2):""}"></div>
+    <div class="tiprow" style="margin-top:8px">${per}</div>
+    <div class="gl-title" style="margin-top:12px"><span>Paid by</span></div>
+    <div class="tiprow">${Object.entries(DEP_M).map(([k,l])=>`<button type="button" data-depm="${k}" class="${depSel.m===k?"on":""}">${k==="card"?"💳 Card":k==="cash"?"💵 Cash":"🏦 Bank transfer"}</button>`).join("")}</div>
+    ${d?`<div style="margin-top:12px"><button type="button" class="btn dng" data-depdel="1" style="width:100%">Remove the deposit</button></div>`:""}`;
+  setTimeout(()=>{const f=$("depAmt");if(f&&!d)f.focus()},50)}
+$("shDep").onclick=openDep;
+$("confTip").addEventListener("click",e=>{
+  const q=e.target.closest("[data-depq]");if(q){$("depAmt").value=(+q.dataset.depq).toFixed(2);return}
+  const m=e.target.closest("[data-depm]");if(m){depSel.m=m.dataset.depm;$("confTip").querySelectorAll("[data-depm]").forEach(x=>x.classList.toggle("on",x===m));return}
+  if(e.target.closest("[data-depdel]")){$("depAmt").value="";askAt=0;$("confYes").click()}});
 function setXc(n){n=Math.max(0,Math.min(60,n|0));$("fXc").dataset.v=n;$("fXc").textContent=n}
 function needChairs(){if(!sheetGroup)return;const base=seatsOf(sheetGroup),size=+$("fSize").value||0,
   named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length,need=Math.max(size,named)-base;if(need>xcN())setXc(need)}
@@ -2059,11 +2157,13 @@ $("shSave").onclick=()=>{
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
     sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
+  if(old){if(old.pre)nb.pre=old.pre;if(old.dep)nb.dep=old.dep;if(old.web)nb.web=true;if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
     else state.bookings[L]=nb;
     if(isNew)pendBk(L,nb);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
+    if(!okRef(nb.ref))giveRef(dateKey,nb).then(()=>{if(okRef(nb.ref)&&isNew)toast(`📲 Booking reference ${nb.ref} — read it out: they can pre-order food in the Trattoria 57 app`,7000)});
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
     /* booking emails are automatic now (Dec 2026): the old write-it-yourself panel no longer opens */};
   const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
@@ -2082,7 +2182,7 @@ $("shWalk").onclick=()=>{
   {const nx=laterFor(state,g)[0];toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`+(nx?` · next booking ${nx.time} (${(nx.guests[0]&&nx.guests[0].name)||"guest"})`:""),nx?5000:2200)}
   openOrder(L);
 };
-// a party has gone: joined tables go back to how they normally stand (Table 1, 10 and 11 stay as their pairs)
+// a party has gone: joined tables go back to how they normally stand (Table 4, 10 and 11 stay as their pairs)
 function unjoinAfter(g){if(!g||g.length<2||activeFor(g).length)return;
   const keep=DEFAULT_GROUPS().filter(d=>d.every(i=>g.includes(i)));
   const ng=state.groups.filter(x=>!x.some(i=>g.includes(i))).concat(keep);
@@ -2183,6 +2283,37 @@ $("shSplit").onclick=()=>{
   closeSheet();if(commit(ng,moved))toast("Tables split — back in their places");
 };
 
+// ↔ Move a booking to another table before the party has ordered (owner, 13 Dec 2026). Only the table on the floor plan changes:
+// the customer's online booking and reference stay the same and no email or text goes out (booking emails are matched on the
+// customer's phone/email and time, never the table). Once they have ordered, Move table on the order screen moves the bill too.
+function bkMoveTargets(g,b,ref){const t=tMin(b.time);
+  return unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&!(activeFor(o).length&&!state.bookings[leadOf(o)])&&!(state.bookings[leadOf(o)]&&state.bookings[leadOf(o)].walkin&&t!=null&&t<=tMin(state.bookings[leadOf(o)].time)+turnMins()))
+    .map(o=>({o,cl:clashesAt(state,o,b.time,ref)}))}
+$("shMove").onclick=()=>{
+  if(readOnly){toast("View only");return}
+  const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,later=String(slot).startsWith("q:"),ref=later?slot:"b:"+L,b=bkRef(state,ref);if(!b)return;
+  if(!later&&activeFor(g).length){toast("They've ordered already — open the table and use ↔ Move table on the order");return}
+  const who=(b.guests[0]&&b.guests[0].name)||"this booking",list=bkMoveTargets(g,b,ref);
+  if(!list.length){toast("No other table is free at "+(b.time||"that time"));return}
+  closeSheet();
+  openX("bkmove","↔ Move "+who+"'s "+(b.time||"")+" booking to…","From "+gname(g)+" · the online booking doesn't change and no email is sent",ev=>{const bt=ev.target.closest("[data-bm]");if(!bt)return;
+    const it=list.find(x=>leadOf(x.o)===+bt.dataset.bm);if(!it)return;const to=it.o;closeX();
+    const go=()=>{
+      const cur=bkRef(state,ref);if(!cur||cur.time!==b.time||((cur.guests[0]||{}).name||"")!==((b.guests[0]||{}).name||"")){toast("That booking was changed on another tablet — open it again");return}
+      const Lt=leadOf(to),mv=later?bareBk(cur):cur;
+      if(later)delete state.later[ref.slice(2)];else delete state.bookings[L];
+      const nref=placeBooking(state,Lt,mv);
+      if(!later){if(carts[L]&&!(carts[Lt]&&carts[Lt].length)){carts[Lt]=carts[L];delete carts[L];if(cartOwner[L]){cartOwner[Lt]=cartOwner[L];delete cartOwner[L]}keepCarts()}}
+      save();render();toast(`${who} (${b.time}) moved to ${gname(to)}`+(nref.startsWith("q:")?" · after the booking already there":""),4000)};
+    if(it.cl.length)ask(`${gname(to)} has another booking close to ${b.time}`,`${clashTxt(it.cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Move anyway?`,go);
+    else ask(`Move ${who} → ${gname(to)}?`,`The ${b.time} booking moves from ${gname(g)} to ${gname(to)}. The customer's online booking stays the same and nothing is emailed.`,go)});
+  const ok=list.filter(x=>!x.cl.length),near=list.filter(x=>x.cl.length);
+  const btn=x=>`<button data-bm="${leadOf(x.o)}"><span class="ic">${T[x.o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(x.o))}</b><small>${seatsOf(x.o)} seats${x.cl.length?" · has "+esc(clashTxt(x.cl)):""}</small></button>`;
+  const sec=(z,t,l)=>{const m=l.filter(x=>T[x.o[0]].zone===z);return m.length?`<div class="gl-title"><span>${t}</span><em>${m.length}</em></div><div class="hubg">${m.map(btn).join("")}</div>`:""};
+  $("xBody").innerHTML=(sec("din","Free at "+b.time+" · Restaurant",ok)+sec("bar","Free at "+b.time+" · Bar",ok))||`<div class="empty">No table is completely free at ${esc(b.time)}.</div>`;
+  if(near.length)$("xBody").innerHTML+=`<div class="gl-title"><span>Another booking close by</span></div><div class="hubg">${near.map(btn).join("")}</div>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`;
+};
 $("shMail").onclick=()=>{const L=leadOf(groupFor(sheetGroup[0])),slot=sheetSlot;closeSheet();openMail(String(slot).startsWith("q:")?slot:"b:"+L)};
 
 // ---------- emails (trial: compose only, sent from the user's own mail app) ----------
@@ -2293,6 +2424,8 @@ function subscribeSettings(){
   // ⭐ Loyalty points: the switch and rewards live in settings/app (App manager), needed at every bill
   db.doc("settings/app").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;ptsCfg=cleanPts(sn.exists?(sn.data()||{}).pts:null);
     if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="ptsmgr"&&!ptsDraft)renderPtsMgr()},()=>{});
+  // 📅 special open & closed days (Website manager), shown on the floor plan's date banner
+  db.doc("settings/web").onSnapshot(sn=>{spDays=cleanSpDays(sn.exists?(sn.data()||{}).days:null);try{setDayBanner()}catch(_){}},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
     publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),loyEv:cleanLoyEv(d.loyEv),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
@@ -2667,7 +2800,7 @@ function cleanTicket(id,d){
 }
 function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
 function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,80).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
-  return {a:Math.max(0,Math.round((+x.a||0)*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,it,who:str(x.who,40),tab:str(x.tab,20)}})}
+  return {a:Math.max(0,Math.round((+x.a||0)*100)/100),m:x.m==="cash"?"cash":x.m==="deposit"?"deposit":"card",at:+x.at||0,it,who:str(x.who,40),tab:str(x.tab,20)}})}
 const lv=x=>x.v?0:x.q*x.p;   // line value (voided lines are free)
 const ALG=/allerg|gluten|coeliac|celiac|dairy|lactose|\bnuts?\b|peanut|shellfish|prawn|\begg|sesame|vegan|soya|\bfish\b|mustard|celery|anaphyl/i;
 const isAlg=t=>!!t&&ALG.test(t);
@@ -2744,7 +2877,7 @@ function optsFor(n){const o=optsBase(n),it=ITEMS[n];
 function optsBase(n){const it=ITEMS[n];if(!it)return {opts:[],cook:false,alg:false};const c=it.cat;
   if(c==="Hot Drinks")return {opts:["Oat milk","Soya milk","Decaf","Extra shot","Sugar on side","Extra hot"],alg:false};
   if(BAR_CATS.has(c))return {opts:drinkChips(c,n),mix:mixFor(n),alg:false};
-  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
+  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce","No tomatoes","No mushrooms"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
   if((c==="Pizza"||c==="Garlic Pizzas")&&!isPizzaAddon(n))return {opts:["No onion","No chilli","No mushrooms","No olives","Extra cheese","Extra chilli","Well done","Halal","Gluten free base"],alg:true};
   if((c==="Pasta"&&!isPizzaAddon(n))||c==="Risotto")return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta","Starter size"],alg:true};
   if(pastaStarterOf(n))return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta"],alg:true};
@@ -3263,10 +3396,25 @@ function renderOrder(){
         ${t.hold?`<div class="qrbtns"><button class="btn no2" data-f="qrno" data-id="${t.id}">✕ Reject</button><button class="btn ok2" data-f="qrok" data-id="${t.id}">✓ Approve &amp; send</button></div>`:""}</div>`}).join("")+tabsHtml(all)+receiptHtml(billOf(all))
       :`<div class="empty">No orders sent for this table yet.</div>`}</div>`;
     const BB=billOf(all),part=BB.paidSoFar>0||(!ord.pickup&&all.some(t=>t.items.some(x=>x.g||shOf(x))));
+    if(!ord.pickup&&!ord.pre&&dateKey===todayKey())depSync();
     foot.typingHTML=all.length?`<button class="btn sec" data-f="tomenu">+ Add</button><div class="payrow"><button class="btn card" data-f="close" data-pay="card">💳 ${part?"Rest card · "+money(BB.left):"Paid card"}</button><button class="btn cash" data-f="close" data-pay="cash">💵 ${part?"Rest cash · "+money(BB.left):"Paid cash"}</button></div>`
       :`<button class="btn pri" data-f="tomenu">Open menu</button>`;
   }
 }
+// the booking's deposit goes on the bill as a payment (on the first order), and follows the booking if it's changed
+let depBusy=false;
+async function depSync(){if(depBusy||readOnly||!ord||ord.pickup||ord.pre)return;
+  const g=curGroup(),bk=state.bookings[leadOf(g)],B=billOf(ordTickets());if(!B.anchor)return;
+  const want=bk&&bk.dep?bk.dep:null,i=B.pays.findIndex(p=>p.m==="deposit"),cur=i>=0?B.pays[i]:null;
+  // never more than the bill (other payments taken off first): any deposit left over is shown to give back
+  const other=Math.round(B.pays.filter(p=>p.m!=="deposit").reduce((a,p)=>a+p.a,0)*100)/100,amt=want?Math.round(Math.max(0,Math.min(want.a,B.total-other))*100)/100:0;
+  if(amt>0?(cur&&Math.abs(cur.a-amt)<0.005):!cur)return;
+  depBusy=true;try{const pays=B.pays.filter(p=>p.m!=="deposit");
+    if(amt>0)pays.unshift({a:amt,m:"deposit",at:want.at||Date.now(),it:{},who:want.who||"",tab:""});
+    await patchTicket(B.anchor,{pays});ticketsChanged()}catch(e){}finally{depBusy=false}}
+// the deposit was more than the bill: what to give back
+function depBack(x){const bk=ord&&!ord.pickup&&state.bookings[leadOf(curGroup())],d=bk&&bk.dep;const back=d?Math.round((d.a-x.a)*100)/100:0;
+  return back>0.004?`<i>Deposit was ${money(d.a)}: give back ${money(back)}</i>`:""}
 function receiptHtml(B){
   if(!B.live.length)return "";
   const who=ord&&ord.pickup?`Takeaway #${ord.pno}${ord.pname?" · "+esc(ord.pname):""}`:esc(gnameLong(curGroup()));
@@ -3280,7 +3428,7 @@ function receiptHtml(B){
     ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}<i>Food only · not sides, sauces or deals</i></span><span>−${money(B.autoDisc)}</span></div>`:""}
     ${B.disc?`<div class="rc-l rc-disc"><span>Discount (${esc(discLabel(B.disc))})${B.disc.note?`<i>${esc(B.disc.note)}</i>`:""}</span><span>−${money(B.orderDiscAmt)}</span></div>`:""}
     <div class="rc-l rc-tot"><span>TOTAL</span><span>${money(B.total)}</span></div>
-    ${B.pays.length?B.pays.map(x=>`<div class="rc-l rc-pay"><span>Paid ${x.m==="cash"?"cash":"card"}${x.who?" · "+esc(x.who):""}</span><span>−${money(x.a)}</span></div>`).join("")+`<div class="rc-l rc-tot"><span>LEFT TO PAY</span><span>${money(B.left)}</span></div>`:""}
+    ${B.pays.length?B.pays.map(x=>`<div class="rc-l rc-pay"><span>${x.m==="deposit"?"💷 Deposit paid before":"Paid "+(x.m==="cash"?"cash":"card")}${x.who?" · "+esc(x.who):""}${x.m==="deposit"?depBack(x):""}</span><span>−${money(x.a)}</span></div>`).join("")+`<div class="rc-l rc-tot"><span>LEFT TO PAY</span><span>${money(B.left)}</span></div>`:""}
     ${loyBtnHtml(B)}
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sec" data-f="disc" style="flex:1">🏷 ${B.disc?"Change whole-bill discount":"Whole-bill discount"}</button><button class="btn sec" data-f="rpdf" style="flex:1">🧾 Receipt PDF</button>${canThermal()?`<button class="btn sec" data-f="tprint" style="flex:1">🧾 Print bill · ${prName(rcpPrinter())}</button>`:""}</div>
     <div class="rc-f">Grazie! · Thank you for dining with us</div></div>`;
@@ -4232,7 +4380,7 @@ function buildReport(src){
   const paid=all.filter(t=>t.closed&&t.paid),open=all.filter(t=>!t.closed);
   const net=t=>sub(t)-(t.discAmt||0);
   const payM=m=>paid.reduce((a,t)=>a+(t.pays||[]).filter(x=>x.m===m).reduce((b2,x)=>b2+x.a,0),0);
-  const card=paid.filter(t=>t.paid==="card").reduce((a,t)=>a+net(t),0)+payM("card"),cash=paid.filter(t=>t.paid==="cash").reduce((a,t)=>a+net(t),0)+payM("cash");
+  const card=paid.filter(t=>t.paid==="card").reduce((a,t)=>a+net(t),0)+payM("card"),cash=paid.filter(t=>t.paid==="cash").reduce((a,t)=>a+net(t),0)+payM("cash"),dep=Math.round(payM("deposit")*100)/100;   // deposits were paid before the night
   const tipM=m=>Math.round(paid.reduce((a,t)=>a+tipOf(t,x=>x.m===m),0)*100)/100,tipCard=tipM("card"),tipCash=tipM("cash"),tipN=paid.reduce((a,t)=>a+(t.tips||[]).length,0);
   const voids=[];all.forEach(t=>t.items.forEach(x=>{if(x.v)voids.push({n:x.n,q:x.q,v:x.q*x.p,r:x.vr,by:x.vb,label:t.label})}));
   const byW={};all.forEach(t=>{const k=t.byName||(t.qr?"QR (customers)":t.walk?"Bar walk-up":t.pickup?"Takeaway":"Not logged in");byW[k]=(byW[k]||0)+net(t)});
@@ -4253,7 +4401,7 @@ function buildReport(src){
     let ms=en-st;x.breaks.forEach(b=>{const bs=Math.max(b.s,st),be=Math.min(b.e||en,en);if(be>bs)ms-=be-bs});staffH[x.staff]=(staffH[x.staff]||0)+Math.max(0,ms)});
   const labour=Object.values(staffH).reduce((a,x)=>a+x,0);
   const bk=src?src.bk:Object.values(state.bookings).concat(Object.values(state.later||{}),state.done||[]);const bGuests=bk.reduce((a,b)=>a+partyOf(b),0),bConf=bk.filter(b=>b.status==="confirmed").length,noShows=bk.filter(b=>b.status==="noshow").length,cancels=bk.filter(b=>b.status==="cancelled").length,walkouts=bk.filter(b=>b.status==="walkout").length;
-  return {voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash,card,cash,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
+  return {voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash+dep,card,cash,dep,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
 }
 const mins=ms=>Math.round(ms/60000)+" min";
 function hbars(rows,fmt){const max=Math.max(...rows.map(r=>r[1]),1);
@@ -4274,7 +4422,7 @@ function renderReport(){
   <div class="kpis">
     <div class="kpi hero"><span>Takings (paid)</span><b>${money(R.paidAmt)}</b><small>${R.openAmt?`+ ${money(R.openAmt)} still open on ${R.openTables} ${R.openTables===1?"table":"tables"}`:"All bills closed"}</small></div>
     <div class="kpi"><span>💳 Card</span><b>${money(R.card)}</b></div>
-    <div class="kpi"><span>💵 Cash</span><b>${money(R.cash)}</b><small>for the till count</small></div>
+    <div class="kpi"><span>💵 Cash</span><b>${money(R.cash)}</b><small>for the till count</small></div>${R.dep?`<div class="kpi"><span>💷 Deposits</span><b>${money(R.dep)}</b><small>paid before the night</small></div>`:""}
     <div class="kpi"><span>🙏 Tips</span><b>${money(R.tips)}</b><small>${R.tips?`💳 ${money(R.tipCard)} · 💵 ${money(R.tipCash)} · not in takings`:"none taken"}</small></div>
     <div class="kpi"><span>🏷 Discounts</span><b>${money(R.discTotal)}</b><small>${R.discN} ${R.discN===1?"bill":"bills"}${Object.keys(R.discBy).length?" · "+Object.entries(R.discBy).map(([k,v])=>esc(k)+" "+money(v)).join(", "):""}</small></div>
     <div class="kpi"><span>Covers</span><b>${R.covers}</b><small>guests served</small></div>
@@ -4303,7 +4451,7 @@ function renderReport(){
 function reportText(){
   const R=buildReport(),L=longDate(dateKey);
   const top=Object.entries(R.items).sort((a,b)=>b[1].q-a[1].q).slice(0,10);
-  let t=`TRATTORIA 57 — DAY REPORT\n${L}\n\nTakings (paid): ${money(R.paidAmt)}\n  Card: ${money(R.card)}\n  Cash: ${money(R.cash)}\nTips (not in takings): ${money(R.tips)}\n  Card tips: ${money(R.tipCard)}\n  Cash tips: ${money(R.tipCash)}\n`;
+  let t=`TRATTORIA 57 — DAY REPORT\n${L}\n\nTakings (paid): ${money(R.paidAmt)}\n  Card: ${money(R.card)}\n  Cash: ${money(R.cash)}\n${R.dep?`  Deposits (paid before): ${money(R.dep)}\n`:""}Tips (not in takings): ${money(R.tips)}\n  Card tips: ${money(R.tipCard)}\n  Cash tips: ${money(R.tipCash)}\n`;
   if(R.discTotal)t+=`Discounts given: ${money(R.discTotal)} (${Object.entries(R.discBy).map(([k,v])=>k+" "+money(v)).join(", ")})\n`;
   if(R.openAmt)t+=`Still open: ${money(R.openAmt)} on ${R.openTables} table(s)\n`;
   t+=`\nCovers: ${R.covers}\nSpend per head: ${R.covers?money((R.sales-R.discTotal)/R.covers):"—"}\nOrders: ${R.all.length} (${R.itemsSold} dishes)\nAvg kitchen time: ${R.served.length?mins(R.avgKitchen):"—"}\n`;
@@ -4585,7 +4733,7 @@ function dayXlsx(){
   const R=buildReport();
   const kv=(k,v)=>[{v:k,s:"b"},v];
   const sum={name:"Summary",widths:[30,16],rows:[[{v:"Trattoria 57 — Day report",s:"title"}],[longDate(dateKey)],[],
-    kv("Takings (paid)",{v:r2(R.paidAmt),s:"bmoney"}),kv("Card",xm(R.card)),kv("Cash",xm(R.cash)),kv("Still open",xm(R.openAmt)),[],
+    kv("Takings (paid)",{v:r2(R.paidAmt),s:"bmoney"}),kv("Card",xm(R.card)),kv("Cash",xm(R.cash)),...(R.dep?[kv("Deposits (paid before)",xm(R.dep))]:[]),kv("Still open",xm(R.openAmt)),[],
     kv("Tips (not in takings)",xm(R.tips)),kv("Card tips",xm(R.tipCard)),kv("Cash tips",xm(R.tipCash)),[],
     kv("Discounts",xm(R.discTotal)),...Object.entries(R.discBy).map(([k,v])=>["   "+k,xm(v)]),kv("Voids",xm(R.voidTotal)),[],
     kv("Covers",R.covers),kv("Spend per head",R.covers?xm((R.sales-R.discTotal)/R.covers):"—"),kv("Orders",R.all.length),kv("Dishes / drinks",R.itemsSold),
@@ -4843,7 +4991,7 @@ async function openBookings(){
     if(!rows.length)continue;total+=rows.length;
     const guests=rows.reduce((a,x)=>a+partyOf(x.b),0);
     html+=`<div class="bkday"><h4><span>${esc(dayLabel(k).toUpperCase())}</span><span>${rows.length} · ${guests} guests</span></h4>`+rows.map(x=>{const n=x.b.guests[0]||{};
-      return `<div class="bkrow" data-d="${k}" data-l="${x.L}" data-r="${x.later?x.ref:""}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}${webBkBadge(x.b," sm")}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}</small></div>
+      return `<div class="bkrow" data-d="${k}" data-l="${x.L}" data-r="${x.later?x.ref:""}"><div class="tm">${esc(x.b.time||"—")}</div><div class="nm"><b>${regStar(n.phone,x.b.email)}${esc(n.name||"Guest")} · ${partyOf(x.b)}${webBkBadge(x.b," sm")}</b><small>${esc(n.phone||"")}${x.b.notes?" · "+esc(x.b.notes):""}${x.b.dep?` · <span class="depchip">💷 ${money(x.b.dep.a)} deposit</span>`:""}</small></div>
         <div class="tb">${esc(gname(x.g))}${turns[leadOf(x.g)]>1?`<em class="turn">${nthTxt(nth[x.ref])} of ${turns[leadOf(x.g)]} here</em>`:""}<i class="${x.b.status==="confirmed"?"":"p"}">${x.b.walkin?"seated":x.b.status==="confirmed"?"confirmed":"pending"}</i></div></div>`}).join("")+`</div>`;}
   $("bkSub").textContent=total?`${total} booking${total===1?"":"s"} from today onwards`:"Today and upcoming";
   const eh=enqBkHtml();
@@ -5460,7 +5608,7 @@ function deleteOrders(ids){
   if(readOnly){toast("View only");return}
   const all=ordTickets().filter(t=>!t.hold&&!t.rejected),list=ids?all.filter(t=>ids.includes(t.id)):all;
   if(!list.length)return;
-  const B=billOf(ordTickets());if(B.paidSoFar>0&&!ids){toast("Part of this bill is already paid — void items instead");return}
+  const B=billOf(ordTickets());if(B.pays.some(p=>p.m!=="deposit")&&!ids){toast("Part of this bill is already paid — void items instead");return}
   const val=list.reduce((a,t)=>a+t.items.reduce((s,x)=>s+lv(x),0),0),n=list.length;
   mgrCheck(()=>{
     openX("del",ids?`Delete order ${list[0].no||""}`:`Delete the whole order`,`${ids?list[0].label:gname(curGroup())} · ${n} order${n===1?"":"s"} · ${money(val)}`,async e=>{
@@ -5566,7 +5714,9 @@ function taHistory(P){const L=Array.isArray(P.taOrders)?P.taOrders:[];if(!P.ta&&
     L.slice(0,15).map(o=>`<div class="gprow"><span><b>${esc(shortDate(o.d||""))} · #${+o.pno||0} · ${money(+o.t||0)}</b><small>${o.pay==="cash"?"Cash on collection":"Paid by card"}${o.pat?" · for "+esc(o.pat):""} · ${esc(o.list||"")}</small></span></div>`).join("")}
 // ⭐ Manager → 🌐 Website takeaway orders: switch on/off, how to pay, how many per collection time
 var webCfgDoc={},webCfgUnsub=null;
-function webCfg(){const c=webCfgDoc||{};return {on:c.on!==false,card:c.card!==false,cash:c.cash!==false,perSlot:Math.max(1,Math.min(30,+c.perSlot||4)),cap:Math.max(20,Math.min(1000,+c.cap||100)),lead:Math.max(15,Math.min(180,+c.lead||30)),at:wMin(c.at,990),last:Math.max(wMin(c.at,990),wMin(c.last,1260)),msg:str(c.msg,160)}}
+function webCfg(){const c=webCfgDoc||{};return {on:c.on!==false,card:c.card!==false,cash:c.cash!==false,perSlot:Math.max(1,Math.min(30,+c.perSlot||4)),cap:Math.max(20,Math.min(1000,+c.cap||100)),lead:Math.max(15,Math.min(180,+c.lead||30)),at:wMin(c.at,990),last:Math.max(wMin(c.at,990),wMin(c.last,1260)),fromMin:wFrom(c.from),msg:str(c.msg,160)}}
+// what time of day online orders open, saved as "HH:MM" (owner, 13 Dec: any time, so 00:00 unless changed here)
+function wFrom(v){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(v||"");return m?+m[1]*60+ +m[2]:0}
 // first and last collection time every day, minutes after midnight (4:30pm and 9pm unless changed here)
 function wMin(v,d){const n=Math.round(+v);return v!==undefined&&v!==null&&v!==""&&isFinite(n)?Math.max(600,Math.min(1425,n)):d}
 function wClock(m){let h=Math.floor(m/60);const mi=m%60,ap=h>=12?"pm":"am";h=h%12||12;return h+(mi?":"+String(mi).padStart(2,"0"):"")+ap}
@@ -5574,17 +5724,17 @@ function openWebOrders(){if(webCfgUnsub){try{webCfgUnsub()}catch(_){}webCfgUnsub
   if(db)webCfgUnsub=db.doc("settings/takeaway").onSnapshot(sn=>{webCfgDoc=sn&&sn.exists?sn.data()||{}:{};renderWebOrders()},()=>{});
   openX("web","🌐 Website takeaway orders","Collection orders from the website arrive here like any takeaway",e=>{
   const t=e.target.closest("[data-wt]");if(t){const k=t.dataset.wt,c=webCfg();saveWebCfg({[k]:!c[k]});return}
-  const n=e.target.closest("[data-wn]");if(n){const [k,d]=n.dataset.wn.split(":"),c=webCfg(),step={perSlot:1,cap:10,lead:15,at:15,last:15}[k];saveWebCfg({[k]:c[k]+(+d)*step});return}
+  const n=e.target.closest("[data-wn]");if(n){const [k,d]=n.dataset.wn.split(":"),c=webCfg(),step={perSlot:1,cap:10,lead:15,at:15,last:15,fromMin:30}[k];saveWebCfg({[k]:c[k]+(+d)*step});return}
   if(e.target.closest("[data-wmsg]")){saveWebCfg({msg:($("wMsg")||{}).value||""});toast("Saved");return}});renderWebOrders()}
 async function saveWebCfg(patch){if(readOnly){toast("View only");return}const c=Object.assign(webCfg(),patch);
-  c.perSlot=Math.max(1,Math.min(30,c.perSlot));c.cap=Math.max(20,Math.min(1000,c.cap));c.lead=Math.max(15,Math.min(180,c.lead));c.at=wMin(c.at,990);c.last=Math.max(c.at,wMin(c.last,1260));
+  c.perSlot=Math.max(1,Math.min(30,c.perSlot));c.cap=Math.max(20,Math.min(1000,c.cap));c.lead=Math.max(15,Math.min(180,c.lead));c.at=wMin(c.at,990);c.last=Math.max(c.at,wMin(c.last,1260));c.fromMin=Math.max(0,Math.min(c.last,Math.round(+c.fromMin)||0));c.from=String(Math.floor(c.fromMin/60)).padStart(2,"0")+":"+String(c.fromMin%60).padStart(2,"0");delete c.fromMin;
   if(!db){toast("Not connected — try again");return}try{await db.doc("settings/takeaway").set(c);webCfgDoc=c}catch(e){toast("Couldn't save — try again");return}renderWebOrders()}
 function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
   const tog=(k,on,off)=>`<button class="gprow gbtn" data-wt="${k}"><span><b>${c[k]?on:off}</b><small>Tap to ${c[k]?"switch off":"switch on"}</small></span><span class="chev">${c[k]?"✅":"⛔"}</span></button>`;
   const num=(k,label,fmt)=>`<div class="gprow"><span><b>${label}</b><small>${fmt(c[k])}</small></span><span style="display:flex;gap:6px"><button class="btn sec" data-wn="${k}:-1">−</button><button class="btn sec" data-wn="${k}:1">+</button></span></div>`;
   const today=tickets.filter(t=>t.web&&t.station!=="bar"||t.web&&!tickets.some(x=>x.web&&x.pno===t.pno&&x.station!=="bar")).sort((a,b)=>(a.pat||"99").localeCompare(b.pat||"99"));
   $("xBody").innerHTML=tog("on","🌐 Taking online orders","⛔ Online orders are OFF")+tog("card","💳 Card, Apple Pay & Google Pay","💳 Card payment is off")+tog("cash","💷 Cash on collection (text code check)","💷 Cash on collection is off")+
-    num("perSlot","Orders per 15-minute collection time",v=>v+" order"+(v===1?"":"s"))+num("at","First collection time",v=>wClock(v)+" every day")+num("last","Last collection time",v=>wClock(v)+" (never after closing)")+num("lead","Earliest collection",v=>v+" minutes after ordering")+num("cap","Biggest card order",v=>"£"+v)+
+    num("fromMin","Take online orders from",v=>v?wClock(v)+" every day (the website shows the menu before then)":"Any time, day or night")+num("perSlot","Orders per 15-minute collection time",v=>v+" order"+(v===1?"":"s"))+num("at","First collection time",v=>wClock(v)+" every day")+num("last","Last collection time",v=>wClock(v)+" (never after closing)")+num("lead","Earliest collection",v=>v+" minutes after ordering")+num("cap","Biggest card order",v=>"£"+v)+
     `<div class="fld" style="margin:10px 0"><label for="wMsg">Message on the website when orders are off</label><div class="pqrow"><input id="wMsg" maxlength="160" value="${esc(c.msg)}" placeholder="We're not taking online orders right now. Please call us."><button class="pdone" data-wmsg>Save</button></div></div>`+
     `<div class="gl-title" style="margin-top:14px"><span>Today's website orders</span><em>${today.length}</em></div>`+
     (today.map(t=>{const all=tickets.filter(x=>x.web&&x.pno===t.pno);return `<div class="gprow"><span><b>#${t.pno} · ${esc(t.pname||"")}${t.pat?" · ⏰ "+esc(t.pat):""}</b><small>${t.dlv?"🛵 Delivery to "+esc(t.dlv)+" · paid by card":t.paid?"Paid by card":"Cash on collection"} · ${money(billOf(all).total)} · ${esc(t.pphone||"")}${t.collected?(t.dlv?" · delivered":" · collected"):""}</small></span></div>`}).join("")||`<p class="trial">No website orders yet today.</p>`)+
@@ -5650,7 +5800,7 @@ function cleanApp(v){v=v&&typeof v==="object"?v:{};const sec=Array.isArray(v.ord
   return {banner:{from:bd(v.banner&&v.banner.from),until:bd(v.banner&&v.banner.until),on:!!(v.banner&&v.banner.on),title:str(v.banner&&v.banner.title,60),text:str(v.banner&&v.banner.text,200),btn:str(v.banner&&v.banner.btn,30),link:APP_LINKS.some(x=>x[0]===(v.banner&&v.banner.link))?v.banner.link:""},
     offerTitle:str(v.offerTitle,60),offerText:str(v.offerText,200),festive:["auto","on","valentine","off"].includes(v.festive)?v.festive:"auto",
     order:sec,hide:Array.isArray(v.hide)?v.hide.filter(k=>APP_SECTIONS.some(x=>x[0]===k)):[],
-    story:str(v.story,1200),devEmail:str(v.devEmail,80),del:cleanDel(v.del),feat:{collect:!(v.feat&&v.feat.collect===false)},reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
+    story:str(v.story,1200),devEmail:str(v.devEmail,80),del:cleanDel(v.del),feat:{collect:!(v.feat&&v.feat.collect===false),pre:!(v.feat&&v.feat.pre===false)},reviews:(Array.isArray(v.reviews)?v.reviews:[]).slice(0,8).map(r=>({t:str(r&&r.t,300),who:str(r&&r.who,40)})),
     pts:cleanPts(v.pts),updatedAt:+v.updatedAt||0}}
 // 🛵 Delivery (App manager): the order service reads these from settings/app "del". Card only, no takeaway discount.
 function cleanDel(d){d=d&&typeof d==="object"?d:{};const n=(v,lo,hi,def)=>{const x=+v;return v===""||v==null||!isFinite(x)?def:Math.max(lo,Math.min(hi,x))};
@@ -5679,7 +5829,7 @@ function appForm(){const f=cleanApp(appDoc);const v=id=>($(id)||{}).value;
   if($("aBanOn")){f.banner={from:v("aBanF")||"",until:v("aBanU")||"",on:$("aBanOn").checked,title:str(v("aBanT")||"",60),text:str(v("aBanX")||"",200),btn:str(v("aBanB")||"",30),link:v("aBanL")||""};
     f.devEmail=str((v("aDev")||"").trim(),80);f.offerTitle=str(v("aOffT")||"",60);f.offerText=str(v("aOffX")||"",200);f.story=str(v("aStory")||"",1200);
     f.reviews=[...document.querySelectorAll("[data-arev]")].map(r=>({t:str(r.querySelector("textarea").value,300),who:str(r.querySelector("input").value,40)}))}
-  if($("aFeatCol"))f.feat={collect:$("aFeatCol").checked};
+  if($("aFeatCol"))f.feat={collect:$("aFeatCol").checked,pre:$("aFeatPre")?$("aFeatPre").checked:(f.feat||{}).pre!==false};
   if($("aPtsOn"))f.pts=Object.assign({},f.pts,{on:$("aPtsOn").checked});
   if($("aDelOn"))f.del=cleanDel({on:$("aDelOn").checked,min:v("aDelMin"),free:v("aDelFree"),lead:v("aDelLead"),perSlot:v("aDelSlot"),
     bands:[...document.querySelectorAll("[data-adb]")].map(r=>({mi:r.querySelector("[data-mi]").value,fee:r.querySelector("[data-fee]").value}))});
@@ -5708,6 +5858,7 @@ function renderAppMgr(){if(xKind!=="app")return;const a=cleanApp(appDoc);
     `<div class="gl-title"><span>🔀 What the app offers</span></div>
      <p class="trial">Switch a feature off and the app hides it completely. Tap <b>Save changes</b> at the bottom.</p>
      <label class="gprow"><input type="checkbox" id="aFeatCol" ${a.feat.collect?"checked":""}> <span><b>🍕 Collection orders</b><small>Order in the app and collect, with the ${settings.tkPct}% takeaway discount. (The 🌐 Website takeaway orders switch also pauses these, and the website.)</small></span></label>
+     <label class="gprow"><input type="checkbox" id="aFeatPre" ${a.feat.pre!==false?"checked":""}> <span><b>📋 Pre-order food for a booking</b><small>Customers type their booking reference (on the booking, in their email or text) and order their food in the app. It saves on the booking as a pre-order, prints on the PRE-ORDER kitchen ticket at the usual time, and you send it when they arrive. Nothing is paid in the app.</small></span></label>
      <label class="gprow"><input type="checkbox" id="aDelOn" ${a.del.on?"checked":""}> <span><b>🛵 Delivery orders</b><small>Customers type their address; the app works out the distance and adds the delivery charge (set below). Paid by card, no takeaway discount.</small></span></label>
      <p class="trial">With both off, the app shows the menu without ordering: no basket, just Call to order.</p>
      <label class="gprow"><input type="checkbox" id="aPtsOn" ${a.pts.on?"checked":""}> <span><b>⭐ Loyalty points</b><small>${a.pts.on?"On":"Off"}: the card's first scan gets the welcome offer (${settings.loyPct}% now), then ${a.pts.per} points for every £1 and free dishes for points (${esc(a.pts.rw.map(r=>r.pts+" = "+r.t.replace(/^Free /,"")).join(", ")||"no rewards yet")}). Off = the card is ${settings.loyPct}% off every time, as before.</small></span></label>`+
@@ -5947,7 +6098,7 @@ function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>ty
     tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
     hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,2000),
     tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
-    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),
+    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),days:cleanSpDays(v.days),
     updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
 // 🎁 Pop-up offer: a box with a picture, title, description and price that shows when someone opens the website.
 // The picture is kept on its own (settings/webpic) so the rest stays small; the website loads it by its version number.
@@ -5958,6 +6109,32 @@ function cleanPop(p){p=p&&typeof p==="object"?p:{};const bd=x=>typeof x==="strin
     from:bd(p.from),until:bd(p.until),freq:POP_FREQ.some(x=>x[0]===p.freq)?p.freq:"visit",v:+p.v>0?+p.v:0}}
 function cleanWebLinks(l){l=l&&typeof l==="object"?l:{};const u=x=>{x=str(x,300).trim();return /^https:\/\/[^\s"<>]+$/i.test(x)?x:""};return {ig:u(l.ig),fb:u(l.fb),ta:u(l.ta),maps:u(l.maps)}}
 let webPicNew="",webPicDel=false;
+// 📅 Special open & closed days (Dec 2026): a date the restaurant is open when it's normally closed (e.g. a Wednesday),
+// or closed when it's normally open, with that day's hours. Kept in settings/web as days:[{d,open,from,to,why}]. The
+// website (opening hours, "Open today", booking times), the app and the takeaway service all use them; the floor plan
+// shows them on the date banner. Days in the past drop off by themselves when the list is next saved.
+function spDaysHtml(w){const t=ukDay(),list=w.days.filter(x=>x.d>=t);
+  const lbl=k=>new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:k.slice(0,4)===t.slice(0,4)?undefined:"numeric"});
+  const nrm=k=>{const h=WEEK_HOURS[new Date(k+"T12:00:00").getDay()];return h?"normally "+t12h(h[0])+" to "+t12h(h[1]):"normally closed"};
+  return `<div class="gl-title"><span>📅 Special open & closed days</span><em>${list.length||"None"}</em></div>
+   <p class="trial">Open on a day you're normally closed, or closed on a day you're normally open. The website's opening hours, "Open today", table booking times, the app and online takeaway orders all follow it. Normal week: Mon & Thu 4:30pm to 9pm, Fri to Sun 4pm to 9:30pm, Tue & Wed closed.</p>`+
+   (list.length?list.map(x=>`<div class="gprow"><span><b>${esc(lbl(x.d))}: ${x.open?"Open "+t12h(x.from)+" to "+t12h(x.to):"Closed"}</b><small>${x.why?esc(x.why)+" · ":""}${nrm(x.d)}</small></span><button class="btn sec" data-wsdel="${x.d}" aria-label="Remove ${esc(lbl(x.d))}">Remove</button></div>`).join(""):`<p class="trial">No special days. Every day follows the normal week.</p>`)+
+   `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px">
+     <div class="fld" style="margin:0;min-width:150px"><label for="wSdD">Date</label><input id="wSdD" type="date" min="${t}"></div>
+     <div class="fld" style="margin:0"><label for="wSdO">That day we're</label><select id="wSdO"><option value="1">Open</option><option value="0">Closed</option></select></div>
+     <div class="fld" style="margin:0;width:110px"><label for="wSdF">From</label><input id="wSdF" type="time" step="900"></div>
+     <div class="fld" style="margin:0;width:110px"><label for="wSdT">Until</label><input id="wSdT" type="time" step="900"></div>
+     <div class="fld" style="margin:0;flex:1;min-width:160px"><label for="wSdW">Reason (optional, shown on the website)</label><input id="wSdW" maxlength="60" placeholder="Christmas Eve"></div>
+     <button class="btn pri" data-wsadd>+ Add day</button></div>
+   <p class="trial" style="margin-top:-6px">Open with no times = that weekday's normal hours (4:30pm to 9pm on a normally closed day). Adding or removing a day saves straight away.</p>`}
+// add / remove a special day: saves the whole form, as Save changes does
+function spDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wSdD"),open=v("wSdO")==="1";let f=v("wSdF"),t=v("wSdT");
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast("Pick the date first");return}
+  if(d<ukDay()){toast("That date has passed");return}
+  if(open&&(f||t)){if(!spHm(f)||!spHm(t)){toast("Give both times, or leave both empty for the normal hours");return}if(t<=f){toast("The Until time must be after the From time");return}}
+  if(open&&!f){const h=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];f=h[0];t=h[1]}
+  const F=siteForm();F.days=cleanSpDays([{d,open,from:f,to:t,why:v("wSdW")},...F.days.filter(x=>x.d!==d)]);saveSite(F)}
+function spDayDel(d){const F=siteForm();F.days=F.days.filter(x=>x.d!==d);saveSite(F)}
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
 // counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
 let webStats={},webStatsUnsub=null;
@@ -6009,6 +6186,8 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
   openX("site","🌐 Website manager","Everything on trattoria57.co.uk that changes day to day. Saved changes show the next time someone opens the website",e=>{
     const g=e.target.closest("[data-wgo]");if(g){const k=g.dataset.wgo;closeX();({menu:openMenuEd,deals:openDealsEd,app:openAppMgr,orders:openWebOrders,tk:()=>settingsAt("sTk")})[k]();return}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
+    if(e.target.closest("[data-wsadd]")){spDayAdd();return}
+    const sd=e.target.closest("[data-wsdel]");if(sd){spDayDel(sd.dataset.wsdel);return}
     if(e.target.closest("[data-wpush]")){sendSitePush();return}
     if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
     if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
@@ -6035,7 +6214,7 @@ async function saveSite(d){if(readOnly){toast("View only");return}if(!db){toast(
   if(bad){toast("Links must be full web addresses starting https://");return}
   if(webPicNew){const pv=Date.now();try{await db.doc("settings/webpic").set({pic:webPicNew,v:pv})}catch(e){toast("Couldn't save the picture — try a smaller one");return}d.pop.v=pv;webPicNew=""}
   else if(webPicDel){d.pop.v=0;webPicDel=false}
-  d={...cleanWeb(d),updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
+  d=cleanWeb(d);d.days=d.days.filter(x=>x.d>=ukDay());d={...d,updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
   try{await db.doc("settings/web").set(d);toast("Saved: on the website now")}catch(e){toast("Couldn't save — try again");return}renderSiteMgr()}
 // the notice, sent to the customer app as well (same route as the App manager's "Send a notification")
 function sendSitePush(){const b=str((($("wNotX")||{}).value||"").trim(),180);
@@ -6066,6 +6245,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
   const std=k=>"Standard: "+WEB_STD[k];
   $("xBody").innerHTML=
     `<div id="wVisits">${visitorsHtml()}</div>`+
+    spDaysHtml(w)+
     `<p class="trial">Change the words on the website here. Leave a box empty to keep the standard wording (shown in grey). Tap <b>Save changes</b> at the bottom: the website shows it the next time it's opened.</p>`+
     `<div class="gl-title"><span>📢 Notice bar (top of the website)</span><em>${esc(webNoticeState(N))}</em></div>
      <p class="trial">A coloured strip across the top of every visit. For closures, holiday hours, events or news.</p>
@@ -6093,7 +6273,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
     `<div class="gl-title"><span>🔗 Already on the website by themselves</span></div>`+
     row("menu","✏️","Menu, prices & today's specials","Changes show on the website by themselves")+row("deals","🏷","Deals & offers","Shown on the website as \"in the restaurant\"")+`<p class="trial">📄 The download PDF menu on the Menu page updates itself from the till menu every hour.</p>`+
     row("orders","🛒","Website takeaway orders","Switch online orders on or off, and the collection times")+row("app","📱","App manager","Seasonal look (website too), app banner and app notifications")+
-    `<p class="trial">Opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
+    `<p class="trial">The normal weekly opening hours, colours and new sections are bigger changes: use ✉️ Request a bigger change in the App manager.${w.updatedAt?" Last saved "+new Date(w.updatedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+(w.by?" by "+esc(w.by):"")+".":""}</p>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`;
   const pf=$("wPicF");if(pf)pf.onchange=()=>{webPicPick(pf.files&&pf.files[0]);pf.value=""}}
 
@@ -6235,7 +6415,7 @@ function openSplit(){
     const sp=e.target.closest("[data-sp]"),si=e.target.closest("[data-si]"),un=e.target.closest("[data-sundo]");
     if(si){const B=billOf(ordTickets()),l=B.lines.find(x=>x.k===si.dataset.si);if(!l)return;let r=l.q-(B.itPaid[l.k]||0);if(r<0.01)r=0;
       spl.sel[l.k]=Math.max(0,Math.min(r,(spl.sel[l.k]||0)+(+si.dataset.d)));renderSplit();return}
-    if(un){const B=billOf(ordTickets());const i=+un.dataset.sundo;const p=B.pays[i];if(!p)return;
+    if(un){const B=billOf(ordTickets());const i=+un.dataset.sundo;const p=B.pays[i];if(!p)return;if(p.m==="deposit"){toast("That's the booking's deposit: change it on the booking (💷 Deposit)",4500);return}
       const pt=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);
       ask(`Remove ${money(p.a)} ${p.m} payment?`,"Only if it was taken by mistake."+(pt?` Its ${money(pt)} tip comes off too.`:""),async()=>{await patchTicket(B.anchor,{pays:B.pays.filter((_,j)=>j!==i),tips:B.tips.filter(x=>x.at!==p.at)});ticketsChanged();renderSplit()});return}
     if(!sp)return;const k=sp.dataset.sp;
@@ -6274,7 +6454,7 @@ function renderSplit(){
    ${B.lines.map(l=>{let r=Math.max(0,l.q-(B.itPaid[l.k]||0));if(r<0.01)r=0;const q=spl.sel[l.k]||0;
      return `<div class="spit${r?"":" paid"}"><span>${esc(l.n)}<small>${money(l.p)} · ${r?qf(r)+" to pay":"paid ✓"}</small></span>${r?`<div class="step">${q?`<button data-si="${esc(l.k)}" data-d="-1">−</button><span>${q}</span>`:""}<button class="add" data-si="${esc(l.k)}" data-d="1">+</button></div>`:""}</div>`}).join("")}
    <div class="payrow" style="margin-top:10px"><button class="btn card" data-sp="ic"${selAmt?"":" disabled"}>💳 Card ${money(selAmt)}</button><button class="btn cash" data-sp="ih"${selAmt?"":" disabled"}>💵 Cash ${money(selAmt)}</button></div>
-   ${B.pays.length?`<div class="gl-title" style="margin-top:18px"><span>Paid so far</span></div>`+B.pays.map((p,i)=>`<div class="spit"><span>${p.m==="cash"?"💵 Cash":"💳 Card"} · ${timeOf(p.at)}${p.who?" · "+esc(p.who):""}<small>${Object.keys(p.it||{}).length?Object.entries(p.it).map(([k,q])=>qf(q)+"× "+esc(k.split("|")[0])).join(", "):"Even share"}${p.tab?" · 👤 "+esc(p.tab):""}${(()=>{const t=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);return t?" · + "+money(t)+" tip":""})()}</small></span><b>${money(p.a)}</b><button class="vd" data-sundo="${i}" title="Remove">✕</button></div>`).join(""):""}`;
+   ${B.pays.length?`<div class="gl-title" style="margin-top:18px"><span>Paid so far</span></div>`+B.pays.map((p,i)=>`<div class="spit"><span>${p.m==="cash"?"💵 Cash":p.m==="deposit"?"💷 Deposit":"💳 Card"} · ${timeOf(p.at)}${p.who?" · "+esc(p.who):""}<small>${Object.keys(p.it||{}).length?Object.entries(p.it).map(([k,q])=>qf(q)+"× "+esc(k.split("|")[0])).join(", "):"Even share"}${p.tab?" · 👤 "+esc(p.tab):""}${(()=>{const t=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);return t?" · + "+money(t)+" tip":""})()}</small></span><b>${money(p.a)}</b><button class="vd" data-sundo="${i}" title="Remove">✕</button></div>`).join(""):""}`;
   $("xFoot").innerHTML=`<button class="btn pri" data-xdone style="max-width:none">Done</button>`;
 }
 // ---- split by person: add people (a name or Person 1, 2 …), tap a person, tap what they had, each pays their own ----
@@ -6362,7 +6542,7 @@ async function recordPay(amt,m,it,tab,tip){
   toast(`${tab?tab+": ":""}${money(amt)} paid by ${m}${tip>0?` + ${money(tip)} tip`:""} · ${money(B2.left)} left`);ticketsChanged();renderSplit();if(tab)renderOrder();
 }
 async function finishBill(pay,tip){
-  if(!ord)return;const g=curGroup(),all=ordTickets(),act=all.filter(t=>!t.hold),held=all.filter(t=>t.hold);
+  if(!ord)return;await depSync();const g=curGroup(),all=ordTickets(),act=all.filter(t=>!t.hold),held=all.filter(t=>t.hold);
   const B=billOf(all),isP=ord.pickup,pno=ord.pno,now=Date.now();
   let pays=B.pays.slice();if(pays.length&&B.left>0)pays.push({a:B.left,m:pay,at:now,it:{},who:waiter?waiter.name:""});
   const tips=tip>0?B.tips.concat([tipRec(tip,pay)]):B.tips;
@@ -6515,11 +6695,15 @@ function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
     ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>`:""}
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
     <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+// a pre-order's dishes by guest: [[name, items]…], the table's shared ones last as "Table"; none named → []
+function preWho(p){const its=(p&&Array.isArray(p.items)?p.items:[]).filter(i=>!i.v&&!i.of&&!isDeal(i.n)),by=new Map();
+  if(!its.some(i=>i.g))return [];its.forEach(i=>{const k=i.g||"Table";if(!by.has(k))by.set(k,[]);by.get(k).push(i)});
+  const t=by.get("Table");by.delete("Table");const out=[...by.entries()];if(t)out.push(["Table",t]);return out}
 function preTodayStrip(b){const p=b.pre;
   if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b></div>`;
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
   return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>
-    <small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small></div>`}
+    ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
 async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
   if(readOnly){toast("View only — you can't save bookings");return}
   if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
@@ -6560,6 +6744,9 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
   sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
   L.push(PL.rule());
+  // named guests (from the app or the till's 👤 tabs): who's having what, so each plate goes to the right person
+  const who=preWho(p);if(who.length){L.push(PL.t("WHO'S HAVING WHAT","c",1,2));L.push(PL.rule());
+    who.forEach(([n,list])=>{L.push(PL.t(n==="Table"?"TABLE (shared)":n.toUpperCase(),"l",1));list.forEach(i=>L.push(PL.t(`  ${i.q||1} x ${kitchenEn(i.n)}`)))});L.push(PL.rule())}
   if(p.note)L.push(PL.t("NOTE: "+p.note,"l",1,2));
   if(b.notes)L.push(PL.t("BOOKING: "+b.notes,"l",1,isAlg(b.notes)?2:1));
   if(isAlg(p.note)||isAlg(b.notes)||items.some(i=>isAlg(i.note)))L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
@@ -6609,7 +6796,7 @@ function billLines(B,tab,cx){cx=cx||{};
   if(B.autoDisc)L.push(PL.lr(tkLabel(B),"-"+money(B.autoDisc)),PL.t("Food only: no sides/sauces/deals"));
   if(B.disc)L.push(PL.lr(`Discount ${B.disc.type==="pct"?B.disc.value+"%":""}${B.disc.reason?" ("+B.disc.reason+")":""}`,"-"+money(B.orderDiscAmt)));
   L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
-  if(!cx.noPays){B.pays.forEach(p=>L.push(PL.lr(`Paid ${p.m}`,"-"+money(p.a))));
+  if(!cx.noPays){B.pays.forEach(p=>L.push(PL.lr(p.m==="deposit"?"Deposit paid":`Paid ${p.m}`,"-"+money(p.a))));
   if(B.pays.length)L.push(PL.lr("LEFT TO PAY",money(B.left),1))}
   L.push(PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));
   return L;
@@ -6617,7 +6804,7 @@ function billLines(B,tab,cx){cx=cx||{};
 function reportLines(){
   const R=buildReport(),top=Object.entries(R.items).sort((a,b)=>b[1].q-a[1].q).slice(0,8);
   const L=[PL.t("END OF DAY REPORT","c",1,2),PL.t("Trattoria 57","c",1),PL.t(longDate(dateKey),"c"),PL.rule(),
-    PL.lr("TAKINGS",money(R.paidAmt),1),PL.lr("Card",money(R.card)),PL.lr("Cash",money(R.cash)),PL.rule(),
+    PL.lr("TAKINGS",money(R.paidAmt),1),PL.lr("Card",money(R.card)),PL.lr("Cash",money(R.cash)),...(R.dep?[PL.lr("Deposits (before)",money(R.dep))]:[]),PL.rule(),
     PL.lr("TIPS (not in takings)",money(R.tips),1),PL.lr("Card tips",money(R.tipCard)),PL.lr("Cash tips",money(R.tipCash))];
   if(R.discTotal)L.push(PL.lr(`Discounts (${R.discN} bills)`,money(R.discTotal)));
   if(R.voids.length)L.push(PL.lr(`Voids (${R.voids.length})`,money(R.voidTotal)));
@@ -6817,7 +7004,7 @@ addEventListener("hashchange",()=>setTimeout(keepAwake,50));document.addEventLis
 // confirm dialog
 let confCb=null;
 function hideUndo(){const b=$("undoBar");if(b){b.remove();clearInterval(undoT)}}   // a question or payment box never sits under the Undo bar
-let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("confTitle").textContent=title;$("confText").textContent=text;confCb=cb;askAt=Date.now();$("confOv").classList.add("show")}
+let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("confYes").textContent="Yes";$("confTitle").textContent=title;$("confText").textContent=text;confCb=cb;askAt=Date.now();$("confOv").classList.add("show")}
 $("confNo").onclick=()=>{$("confOv").classList.remove("show");confCb=null};
 // ---- tips: every payment (whole bill, split, each person, part cash part card) asks "Tip?" before it's taken ----
 // the tip is kept apart from the bill: it never changes what's owed, takings or discounts; it shows on the receipt and as its own line on the reports
@@ -6862,7 +7049,7 @@ function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)retur
   ask(`Takeaway #${pno}${r.name?" · "+r.name:""} — collected?`,`Already paid ${money(r.total)}${r.pat?" · collection "+r.pat:""}. It leaves the floor by itself at ${timeOf(r.until)}.`,async()=>{
     if(readOnly){toast("View only");return}for(const t of r.list)await patchTicket(t,{collected:true});toast(`#${pno} collected`);ticketsChanged()})}
 $("resetBtn").onclick=()=>{if(readOnly){toast("View only");return}if(Date.now()>=mgrUntil){mgrCheck(()=>$("resetBtn").click(),"Resetting the layout needs a manager");return}
-  ask("Reset the layout?","All joined tables split back to their own spots (tables 1, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
+  ask("Reset the layout?","All joined tables split back to their own spots (tables 4, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
     const all=new Set();for(let i=1;i<=N;i++)all.add(i);commit(DEFAULT_GROUPS(),all);toast("Layout reset")})};
 $("hideHint").onclick=()=>{$("hint").style.display="none";try{localStorage.setItem("t57-3d-hint","0")}catch(e){}};
 try{if(localStorage.getItem("t57-3d-hint")==="0")$("hint").style.display="none"}catch(e){}
@@ -6873,9 +7060,13 @@ function setDate(k){
   dateKey=k;$("dateInput").value=k;
   const d=new Date(k+"T12:00:00");const today=todayKey();
   $("dateLabel").textContent=k===today?"Today":d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
-  const bn=$("dateBanner");if(bn){bn.classList.toggle("show",k!==today);bn.innerHTML=k!==today?`📅 Viewing ${esc(d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))} <button id="backToday">Back to today</button>`:""}
+  setDayBanner();
   state=loadLocal(k)||defaultState();synced=loadSynced(k)||(Object.keys(state.bookings).length?null:(()=>{const s=clone(state);s._k=k;return s})());if(sheetGroup)closeSheet();if(typeof closeOrder==="function"&&ord)closeOrder();render();subscribe();if(typeof subscribeTickets==="function")subscribeTickets();
 }
+// the date banner: another day, or a special / closed day (📅 Website manager → Special open & closed days)
+function setDayBanner(){const bn=$("dateBanner");if(!bn)return;const k=dateKey,today=todayKey(),d=new Date(k+"T12:00:00"),note=dayNote(k);
+  bn.classList.toggle("show",k!==today||!!note);
+  bn.innerHTML=(k!==today?`📅 Viewing ${esc(d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}`:"📅 Today")+(note?` · ${esc(note)}`:"")+(k!==today?` <button id="backToday">Back to today</button>`:"")}
 function shift(n){const d=new Date(dateKey+"T12:00:00");d.setDate(d.getDate()+n);
   setDate(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"))}
 document.addEventListener("click",e=>{if(e.target.id==="backToday")setDate(todayKey())});
@@ -7145,7 +7336,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261210204559";const APP_VER=105;   // both stamped by the publish script
+const APP_BUILD="20261213201028";const APP_VER=114;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
