@@ -193,7 +193,7 @@ async function loadCfg() {
     tko: tk,
     loy,                                                                   // app loyalty card % today (⭐ Manager → Settings; 0 = off)
     loyEv,                                                                 // the special event giving that %, or null
-    from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "12:00",    // online orders open at this time of day (owner, 5 Dec: from 12 noon)
+    from: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.from) ? c.from : "00:00",    // online orders open at this time of day: set on the till (⭐ Manager → 🌐 Website takeaway orders). Owner, 13 Dec: any time (00:00)
   };
 }
 async function loadMenu() {
@@ -297,8 +297,18 @@ const t12 = (t: string) => { if (t === "12:00") return "12 noon"; let [h, m] = t
 const sl0 = (cfg: { at: number }, sp: SpDay[], now = Date.now()) => { const h = hoursOn(ymd(ukParts(now)), sp); const t = h ? Math.max(tMin(h[0]), cfg.at) : cfg.at; return pad(Math.floor(t / 60)) + ":" + pad(t % 60); };
 type SlotCfg = { at: number; last: number; lead: number; perSlot: number; from: string };
 // collection and delivery have their own times: delivery has its own lead time and its own number of orders per time
+// One-off live test (owner, 12 Dec 2026 late evening): collection open now until this time, whatever the opening hours.
+// Harmless once it has passed; safe to delete afterwards.
+const TEST_UNTIL = Date.parse("2026-12-13T01:15:00Z");
+
 async function slotsFor(cfg: SlotCfg, now = Date.now(), kind: "collect" | "delivery" = "collect") {
-  const q = ukParts(now), h = hoursOn(ymd(q), await spDays());
+  const q = ukParts(now);
+  if (kind === "collect" && now < TEST_UNTIL) {
+    const s0 = Math.ceil((q.h * 60 + q.mi + 15) / STEP) * STEP, ts: { t: string; full: boolean }[] = [];
+    for (let t = s0; t < s0 + 60 && t < 24 * 60; t += STEP) ts.push({ t: pad(Math.floor(t / 60)) + ":" + pad(t % 60), full: false });
+    if (ts.length) return { slots: ts, why: "" };
+  }
+  const h = hoursOn(ymd(q), await spDays());
   if (!h) return { slots: [] as { t: string; full: boolean }[], why: "closed" };
   const open = Math.max(tMin(h[0]), cfg.at), close = Math.min(tMin(h[1]), cfg.last);
   const nowMin = q.h * 60 + q.mi + cfg.lead;
