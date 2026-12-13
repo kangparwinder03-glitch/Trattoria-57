@@ -93,11 +93,11 @@ export async function send(deps: MailDeps, m: { to: string; subject: string; htm
 type Bk = { key: string; b: Doc; active: boolean; table: string };
 
 // The floor plan saves each booking under the table's position in the till's list of tables (1 to 30), not under the
-// number written on the table: 1-9 are bar tables B1-B9, 10 is table 1A, 12 is table 2, 20 is table 10A, and so on.
+// number written on the table: 1-9 are bar tables B1-B9, 10 is table 4A, 12 is table 3 (renumbered 13 Dec 2026), 20 is table 10A, and so on.
 // Emails must show the table's real name, the same way the till does. Same order as PLAN in docs/index.html.
-const TABLES = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "1A", "1B", "2", "3", "4", "5", "6", "7", "8", "9",
+const TABLES = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "4A", "4B", "3", "2", "1", "5", "6", "7", "8", "9",
   "10A", "10B", "11A", "11B", "12", "13", "Extra 1", "Extra 2", "Extra 3", "Extra 4", "Extra 5"];
-const PAIRS: [number, number, string][] = [[10, 11, "1"], [20, 21, "10"], [22, 23, "11"]];   // two halves of one table
+const PAIRS: [number, number, string][] = [[10, 11, "4"], [20, 21, "10"], [22, 23, "11"]];   // two halves of one table
 const oneName = (id: number) => { const n = TABLES[id - 1]; return !n ? "" : n.startsWith("Extra") ? "Extra table " + n.slice(6) : n.startsWith("B") ? "Bar " + n.slice(1) : n; };
 // the name of the table (or joined tables) a booking sits on, as the till shows it: "Table 2", "Table 10", "Tables 3 + 4"
 export function tableName(plan: Doc | null, key: string): string {
@@ -113,7 +113,7 @@ export function tableName(plan: Doc | null, key: string): string {
     if (pr) { used.add(pr[0]); used.add(pr[1]); out.push(pr[2]); } else { used.add(i); out.push(oneName(i)); }
   }
   if (out.length === 1) return /^\d/.test(out[0]) ? "Table " + out[0] : out[0];
-  return "Tables " + out.join(" + ");
+  return "Tables " + out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(" + ");
 }
 const digitsOf = (b: Doc) => String(b?.guests?.[0]?.phone || "").replace(/\D/g, "");
 

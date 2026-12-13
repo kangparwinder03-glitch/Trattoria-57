@@ -1358,13 +1358,15 @@ const PLAN=[
  {name:"B8",zone:"bar",x:300,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
  {name:"B9",zone:"bar",x:650,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
  // restaurant
- // table 1 is two 2-seaters (1A + 1B): joined as "Table 1" by default, can be split for two couples
- // 13 Dec 2026: the room was rearranged: 4 now stands where 1 was, 3 where 2 was, 2 where 3 was and 1 where 4 was
- {name:"1A",zone:"din",x:1150,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
- {name:"1B",zone:"din",x:1296,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
- {name:"2",zone:"din",x:960,y:670,w:125,h:105,seats:2,ch:"tb",join:1},
- {name:"3",zone:"din",x:460,y:662,w:150,h:150,seats:4,ch:"round",join:1},
- {name:"4",zone:"din",x:240,y:662,w:150,h:150,seats:4,ch:"round",join:1},
+ // 13 Dec 2026: the room was rearranged and renumbered so it still reads 1, 2, 3, 4 from the end by the partition:
+ // the two round tables are now 1 and 2, the small square 2-seater is 3, and the old table 1 (two halves) is table 4 (4A + 4B).
+ // The list order (and so each table's id, which bookings and orders are saved under) is unchanged: only the names moved.
+ // table 4 is two 2-seaters (4A + 4B): joined as "Table 4" by default, can be split for two couples
+ {name:"4A",zone:"din",x:1150,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
+ {name:"4B",zone:"din",x:1296,y:670,w:95,h:105,seats:2,ch:"tb",join:1},
+ {name:"3",zone:"din",x:960,y:670,w:125,h:105,seats:2,ch:"tb",join:1},
+ {name:"2",zone:"din",x:460,y:662,w:150,h:150,seats:4,ch:"round",join:1},
+ {name:"1",zone:"din",x:240,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"5",zone:"din",x:1520,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"6",zone:"din",x:1740,y:662,w:150,h:150,seats:4,ch:"round",join:1},
  {name:"7",zone:"din",x:1770,y:1010,w:160,h:160,seats:4,ch:"round",join:1},
@@ -1393,7 +1395,7 @@ const WALLS=[[160,4,1822,14],[146,4,14,1056],[1968,4,14,380],[1968,560,14,702],[
 const tname=id=>T[id]?T[id].name:"?";
 const idOf=n=>{for(const k in T)if(T[k].name===n)return +k;return 0};
 // tables that are really one table made of two halves: joined every morning, and named as one when joined
-const PAIRS=[{ids:[idOf("1A"),idOf("1B")],name:"1"},{ids:[idOf("10A"),idOf("10B")],name:"10"},{ids:[idOf("11A"),idOf("11B")],name:"11"}].filter(p=>p.ids.every(Boolean));
+const PAIRS=[{ids:[idOf("4A"),idOf("4B")],name:"4"},{ids:[idOf("10A"),idOf("10B")],name:"10"},{ids:[idOf("11A"),idOf("11B")],name:"11"}].filter(p=>p.ids.every(Boolean));
 const pairName=g=>{if(g.length!==2)return "";const s=g.slice().sort((a,b)=>a-b);const p=PAIRS.find(p=>p.ids[0]===s[0]&&p.ids[1]===s[1]);return p?p.name:""};
 const DEFAULT_GROUPS=()=>PAIRS.map(p=>p.ids.slice());
 // round tables that push together into one bigger table (Dec 2026: 6 + 7 make a ten-seater, 5 chairs round each).
@@ -1401,10 +1403,11 @@ const DEFAULT_GROUPS=()=>PAIRS.map(p=>p.ids.slice());
 const COMBOS=[{names:["6","7"],seats:10,at:{"6":{x:1778,y:860},"7":{x:1770,y:1010}}}]
   .map(c=>({ids:c.names.map(idOf),seats:c.seats,at:Object.fromEntries(c.names.map(n=>[idOf(n),c.at[n]]))})).filter(c=>c.ids.every(Boolean));
 const comboIn=g=>COMBOS.find(c=>c.ids.every(i=>g.includes(i)));
-// table names for a group, with a whole pair written as its own number (1A+1B+2 → 1+2)
+// table names for a group, with a whole pair written as its own number (4A+4B+3 → 4+3)
 function groupNames(g){const ids=g.slice().sort((a,b)=>a-b),used=new Set(),out=[];
   for(const id of ids){if(used.has(id))continue;const p=PAIRS.find(p=>p.ids.includes(id)&&p.ids.every(i=>ids.includes(i)));
-    if(p){p.ids.forEach(i=>used.add(i));out.push(p.name)}else{used.add(id);out.push(tname(id))}}return out}
+    if(p){p.ids.forEach(i=>used.add(i));out.push(p.name)}else{used.add(id);out.push(tname(id))}}
+  return out.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))}   // 1+2, not 2+1 (since the Dec 2026 renumber ids no longer run in table order)
 const isBar=id=>T[id]&&T[id].zone==="bar";
 function tlabel(id){const n=tname(id);return T[id]&&T[id].spare?"Extra table "+n.slice(6):isBar(id)?"Bar "+n.slice(1):"Table "+n}
 function gname(g){const ids=g.slice().sort((a,b)=>a-b),pn=pairName(ids);return pn?"Table "+pn:g.length>1?groupNames(ids).join("+"):tlabel(ids[0])}
@@ -1583,7 +1586,7 @@ function unitsOf(groups){
   return units;
 }
 // the two rows a corner party follows, each listed from the wall end (6 and 7 meet at the corner)
-const LROWS=[["6","5","1B","1A","2","3","4"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
+const LROWS=[["6","5","4B","4A","3","2","1"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
 function lPath(g,pos){
   const [top,bot]=LROWS,t6=top[0],t7=bot[0];if(!g.includes(t6)||!g.includes(t7))return null;
   const np={},order=[];
@@ -2179,7 +2182,7 @@ $("shWalk").onclick=()=>{
   {const nx=laterFor(state,g)[0];toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`+(nx?` · next booking ${nx.time} (${(nx.guests[0]&&nx.guests[0].name)||"guest"})`:""),nx?5000:2200)}
   openOrder(L);
 };
-// a party has gone: joined tables go back to how they normally stand (Table 1, 10 and 11 stay as their pairs)
+// a party has gone: joined tables go back to how they normally stand (Table 4, 10 and 11 stay as their pairs)
 function unjoinAfter(g){if(!g||g.length<2||activeFor(g).length)return;
   const keep=DEFAULT_GROUPS().filter(d=>d.every(i=>g.includes(i)));
   const ng=state.groups.filter(x=>!x.some(i=>g.includes(i))).concat(keep);
@@ -7029,7 +7032,7 @@ function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)retur
   ask(`Takeaway #${pno}${r.name?" · "+r.name:""} — collected?`,`Already paid ${money(r.total)}${r.pat?" · collection "+r.pat:""}. It leaves the floor by itself at ${timeOf(r.until)}.`,async()=>{
     if(readOnly){toast("View only");return}for(const t of r.list)await patchTicket(t,{collected:true});toast(`#${pno} collected`);ticketsChanged()})}
 $("resetBtn").onclick=()=>{if(readOnly){toast("View only");return}if(Date.now()>=mgrUntil){mgrCheck(()=>$("resetBtn").click(),"Resetting the layout needs a manager");return}
-  ask("Reset the layout?","All joined tables split back to their own spots (tables 1, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
+  ask("Reset the layout?","All joined tables split back to their own spots (tables 4, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
     const all=new Set();for(let i=1;i<=N;i++)all.add(i);commit(DEFAULT_GROUPS(),all);toast("Layout reset")})};
 $("hideHint").onclick=()=>{$("hint").style.display="none";try{localStorage.setItem("t57-3d-hint","0")}catch(e){}};
 try{if(localStorage.getItem("t57-3d-hint")==="0")$("hint").style.display="none"}catch(e){}
@@ -7316,7 +7319,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261213210510";const APP_VER=114;   // both stamped by the publish script
+const APP_BUILD="20261213210644";const APP_VER=115;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
