@@ -1,0 +1,81 @@
+name: Online count (read-only)
+# Counts website/app table bookings, what those bookings' bills came to, and website takeaway orders.
+# Prints totals only (no names, phones or emails: this log is public). Changes nothing.
+# Run it: edit tools/onlinecount.txt and push, or Actions → Online count → Run workflow.
+on:
+  push:
+    paths: ["tools/onlinecount.txt"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count (signed in as the restaurant, read only)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, re, collections, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def rows(coll):
+              out = []
+              while True:
+                  part = call(f"/rest/v1/t57_docs?coll=eq.{coll}&select=id,data&order=id.asc&offset={len(out)}&limit=1000", headers=A) or []
+                  out += part
+                  if len(part) < 1000: return out
+          def web(b): return isinstance(b, dict) and not b.get("walkin") and (b.get("web") or re.match(r"Website\b", b.get("notes") or ""))
+          def party(b): return max(int(b.get("size") or 0), len([g for g in (b.get("guests") or []) if (g or {}).get("name", "").strip()]))
+          def net(t): return sum(0 if x.get("v") else (x.get("q") or 1) * (x.get("p") or 0) for x in t.get("items") or []) - (t.get("discAmt") or 0)
+          tks = [r["data"] or {} for r in rows("tickets")]
+          ok = [t for t in tks if t.get("items") and not t.get("hold") and not t.get("rejected")]
+          bill_at = collections.defaultdict(float)
+          for t in ok:
+              if not t.get("pickup") and t.get("closed") and t.get("paidAt"): bill_at[t["paidAt"]] += net(t)
+          m = collections.defaultdict(collections.Counter)
+          for r in rows("plan23"):
+              d = r["data"] or {}; day = r["id"]
+              live = dict(d.get("bookings") or {})
+              for k, v in d.items():
+                  if k.startswith("b:"):
+                      if isinstance(v, dict): live[k[2:]] = v
+                      else: live.pop(k[2:], None)
+              later = [v for k, v in d.items() if k.startswith("q:") and isinstance(v, dict)]
+              done = [v for v in (d.get("done") or []) if isinstance(v, dict)] + [v for k, v in d.items() if k.startswith("d:") and isinstance(v, dict)]
+              uniq = {}
+              for b in done:
+                  g = (b.get("guests") or [{}])[0] or {}
+                  uniq[(b.get("paidAt"), re.sub(r"[^A-Za-z0-9+]", "", str(b.get("label") or "")), re.sub(r"[^A-Za-z0-9]", "", g.get("name") or "")[:12])] = b
+              for b in [v for v in live.values() if isinstance(v, dict)] + later + list(uniq.values()):
+                  if not web(b): continue
+                  c = m[day[:7]]; st = b.get("status")
+                  if st == "cancelled": c["cancelled"] += 1; continue
+                  c["bookings"] += 1; c["guests"] += party(b)
+                  if b.get("app"): c["app"] += 1
+                  if st == "noshow": c["noshow"] += 1
+                  elif b.get("paidAt") and b["paidAt"] in bill_at and st != "walkout":
+                      c["paid"] += 1; c["spend_p"] += round(bill_at[b["paidAt"]] * 100)
+                  elif not b.get("paidAt"): c["upcoming_or_open"] += 1
+                  else: c["unmatched"] += 1
+          wt = [t for t in ok if t.get("pickup") and t.get("web")]
+          orders = collections.defaultdict(set)
+          for t in wt:
+              mo = (t.get("date") or "")[:7]; m[mo]["ta_p"] += round(net(t) * 100); orders[mo].add((t.get("date"), t.get("pno")))
+          for mo, s in orders.items(): m[mo]["ta"] = len(s)
+          wb = collections.Counter((r["data"] or {}).get("status") for r in rows("webbook"))
+          print("website booking attempts (webbook log):", dict(wb))
+          cols = ["bookings", "app", "guests", "paid", "spend_p", "noshow", "cancelled", "upcoming_or_open", "unmatched", "ta", "ta_p"]
+          def line(name, c): print(name, " | ".join(f"{k}=" + (f"£{c[k]/100:.2f}" if k.endswith("_p") else str(c[k])) for k in cols))
+          tot = collections.Counter()
+          for mo in sorted(m): tot.update(m[mo]); line(mo, m[mo])
+          line("TOTAL", tot)
+          print("tickets read:", len(tks))
