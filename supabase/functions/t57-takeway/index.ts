@@ -530,9 +530,20 @@ async function place(id: string, how: Doc) {
   }
   const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now };
   await putDoc("weborders", id, done);
+  await orderLight().catch(() => {});
   await saveGuest(done).catch(() => {});
   await takeawayMail(mailDeps, done, s(how.email || o.email, 80)).catch((e) => console.error("mail", e));
   return done;
+}
+
+// owner, 14 Dec: "when we get a online order, I want some kind of light or some kind of sign to come on."
+// Fires a Voice Monkey routine trigger (set up in ⭐ Manager → 🔊 Kitchen Alexa → 💡 Online order light); the Alexa routine
+// behind it switches on any Alexa smart bulb or plug. Sent from here, so it works even when every tablet is asleep.
+async function orderLight() {
+  const c = await getDoc("alexa", "main");
+  if (!c || !c.light || !c.token || !c.lightDev) return;
+  const u = "https://api-v3.voicemonkey.io/trigger?token=" + encodeURIComponent(c.token) + "&device=" + encodeURIComponent(c.lightDev);
+  await fetch(u, { signal: AbortSignal.timeout(4000) }).catch((e) => console.error("light", e));
 }
 
 // customer profile, keyed by phone like the app's Guests: name, takeaway count and spend, favourites, recent orders

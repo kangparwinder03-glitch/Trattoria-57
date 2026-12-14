@@ -7109,10 +7109,13 @@ async function openAlexa(){
   let c={};try{const sn=await base.doc("alexa/main").get();c=(sn.exists&&sn.data())||{}}catch(_){}
   openX("alexa","🔊 Kitchen Alexa","An Echo in the kitchen says “New order, Table 4” when a ticket prints",async e=>{
     const v=()=>({on:$("axOn").checked,token:$("axTok").value.trim(),device:$("axDev").value.trim(),speech:$("axSay").value.trim()||"New order, {table}",
-      show:$("axShow").checked?"1":"",kitchen:true,bar:$("axBar").checked,from:"web",readyKey:$("axKey").value});
+      show:$("axShow").checked?"1":"",kitchen:true,bar:$("axBar").checked,from:"web",readyKey:$("axKey").value,
+      light:$("axLight").checked,lightDev:$("axLightDev").value.trim()});
     if(e.target.closest("[data-axtest]")){const x=v();if(!x.token||!x.device){toast("Add the token and speaker ID first");return}
       const u="https://api-v3.voicemonkey.io/announce?token="+encodeURIComponent(x.token)+"&device="+encodeURIComponent(x.device)+"&speech="+encodeURIComponent(x.speech.replace("{table}","Table 4"))+"&chime="+encodeURIComponent("soundbank://soundlibrary/home/amzn_sfx_doorbell_chime_01");
       try{await fetch(u,{mode:"no-cors"});toast("Sent — the Echo should speak in a few seconds")}catch(_){toast("Couldn't reach Voice Monkey")}return}
+    if(e.target.closest("[data-axlight]")){const x=v();if(!x.token||!x.lightDev){toast("Add the token and the routine trigger ID first");return}
+      try{await fetch("https://api-v3.voicemonkey.io/trigger?token="+encodeURIComponent(x.token)+"&device="+encodeURIComponent(x.lightDev),{mode:"no-cors"});toast("Sent — the light should come on in a few seconds")}catch(_){toast("Couldn't reach Voice Monkey")}return}
     if(e.target.closest("[data-axkey]")){const a=new Uint8Array(12);crypto.getRandomValues(a);$("axKey").value=[...a].map(x=>x.toString(16).padStart(2,"0")).join("");axUrl();toast("New secret code — tap Save, then put the new link in Voice Monkey");return}
     if(e.target.closest("[data-axcopy]")){copyText($("axUrl").textContent,"Link copied");return}
     if(e.target.closest("[data-axsave]")){try{await base.doc("alexa/main").set(v());closeX();toast("🔊 Kitchen Alexa saved — the kitchen printer picks it up within a minute")}catch(_){toast("Couldn't save — check the internet")}}
@@ -7124,6 +7127,11 @@ async function openAlexa(){
     <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin-bottom:8px"><input type="checkbox" id="axShow" style="width:20px;height:20px" ${c.show?"checked":""}> Echo Show: show the table, order number and dishes on screen (for 10 seconds)</label>
     <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin-bottom:8px"><input type="checkbox" id="axBar" style="width:20px;height:20px" ${c.bar?"checked":""}> Also announce bar orders</label>
     <p class="trial">The tablet or phone that sends the order tells Alexa straight away — no printer needed. The token is kept in your locked database — customers can't see it.</p>
+    <div class="gl-title"><span>💡 Online order light</span></div>
+    <p class="trial">A smart bulb or plug comes on when a website order is paid (or its cash code is right). Works with any bulb or plug Alexa can switch. In Voice Monkey add a <b>Routine Trigger</b> device and copy its ID below. In the Alexa app make a routine: <b>When</b> Smart Home → that trigger, <b>Action</b> turn your light on (red looks best), <b>Wait</b> 2 minutes, turn it off. Uses the same token as above.</p>
+    <label style="display:flex;gap:10px;align-items:center;font-size:16px;margin-bottom:10px"><input type="checkbox" id="axLight" style="width:22px;height:22px" ${c.light?"checked":""}> <b>Switch on the light for website orders</b></label>
+    <div class="fld" style="margin-bottom:10px"><label for="axLightDev">Routine Trigger ID <small>(Voice Monkey → Devices → your trigger, e.g. online-order-light)</small></label><input id="axLightDev" autocomplete="off" value="${esc(c.lightDev||"")}"></div>
+    <button class="btn sec" data-axlight style="max-width:none;margin-bottom:14px">💡 Test the light</button>
     <div class="gl-title"><span>🔔 “Alexa, food ready” → every tablet</span></div>
     <p class="trial">Needs Voice Monkey Hobby + the small Supabase function. Use this link in the Voice Monkey Flow's <b>Web Request</b> (method GET), with your table-number variable at the end.</p>
     <input type="hidden" id="axKey" value="${esc(c.readyKey||"")}">
@@ -7491,7 +7499,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214210000";const APP_VER=124;   // both stamped by the publish script
+const APP_BUILD="20261214213000";const APP_VER=125;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
