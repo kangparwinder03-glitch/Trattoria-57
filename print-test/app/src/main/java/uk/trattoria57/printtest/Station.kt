@@ -135,8 +135,10 @@ object Format {
         val order = mutableListOf<Int>()
         val course = { i: Int -> items.getJSONObject(i).optString("c") }
         val grouped = !bar && !t.optBoolean("pickup") && (0 until items.length()).any { course(it).isNotBlank() }
-        if (grouped) { for (c in listOf("s", "m", "", "d")) for (i in 0 until items.length()) if (course(i) == c && !items.getJSONObject(i).optBoolean("v")) order += i }
-        else for (i in 0 until items.length()) if (!items.getJSONObject(i).optBoolean("v")) order += i
+        // kitchen: skip deal price lines ("kx", e.g. "Monday offer"), the dishes are listed separately
+        val skip = { i: Int -> val y = items.getJSONObject(i); y.optBoolean("v") || (!bar && y.optBoolean("kx")) }
+        if (grouped) { for (c in listOf("s", "m", "", "d")) for (i in 0 until items.length()) if (course(i) == c && !skip(i)) order += i }
+        else for (i in 0 until items.length()) if (!skip(i)) order += i
         var lastC: String? = null
         for (i in order) {
             val x = items.getJSONObject(i)
@@ -155,7 +157,7 @@ object Format {
             val dish = if (bar) x.optString("n") else x.optString("en").ifBlank { x.optString("n") }
             val name = "$q x $dish"; val price = money(amt)
             val guest = x.optString("g")
-            val note = x.optString("note")
+            val note = if (!bar && x.has("kn")) x.optString("kn") else x.optString("note")   // kitchen: the note without the deal name
             val isAlg = note.isNotBlank() && ALG.containsMatchIn(note)
             if (isAlg) alg = true
             if (!bar) {

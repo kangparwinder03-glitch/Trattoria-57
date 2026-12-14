@@ -43,8 +43,10 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
   const course = i => str(items[i].c);
   const grouped = !bar && !t.pickup && items.some((_, i) => course(i).trim());
   const order = [];
-  if (grouped) { for (const c of ["s", "m", "", "d"]) items.forEach((x, i) => { if (course(i) === c && !x.v) order.push(i); }); }
-  else items.forEach((x, i) => { if (!x.v) order.push(i); });
+  // kitchen: skip deal price lines ("kx", e.g. "Monday offer"), the dishes are listed separately
+  const skip = x => x.v || (!bar && x.kx);
+  if (grouped) { for (const c of ["s", "m", "", "d"]) items.forEach((x, i) => { if (course(i) === c && !skip(x)) order.push(i); }); }
+  else items.forEach((x, i) => { if (!skip(x)) order.push(i); });
   let lastC = null;
   const paper = cols >= 48 ? 576 : 384;
   for (const i of order) {
@@ -62,7 +64,7 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
     const q = x.q === undefined ? 1 : int(x.q); const amt = q * (Number(x.p) || 0); total += amt;
     const dish = bar ? str(x.n) : (str(x.en).trim() ? str(x.en) : str(x.n));
     const name = `${q} x ${dish}`, price = money(amt);
-    const guest = str(x.g), note = str(x.note);
+    const guest = str(x.g), note = (!bar && x.kn !== undefined) ? str(x.kn) : str(x.note);   // kitchen: the note without the deal name
     const isAlg = note.trim() !== "" && ALG.test(note);
     if (isAlg) alg = true;
     if (!bar) {
