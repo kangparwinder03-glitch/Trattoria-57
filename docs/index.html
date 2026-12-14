@@ -1348,15 +1348,16 @@ const FW=2000, FH=1460, W=100, H=84;
 // chairs: tb = top+bottom, lr = left+right, round = all round, sofa = bench seat (no chairs)
 const PLAN=[
  // bar area — owner's sketch of 12 Nov 2026: 1,2,3 by the door; row 7,6,5 + long 4 along the partition; 8 and 9 at the back
+ // 14 Dec 2026 (v120): every bar table joins and splits now, 3, 8 and 9 too (e.g. 8 + 9 seats 8), and they join restaurant tables too
  {name:"B1",zone:"bar",x:1740,y:466,w:105,h:90,seats:2,ch:"tb",join:1},
  {name:"B2",zone:"bar",x:1560,y:466,w:105,h:90,seats:2,ch:"tb",join:1},
- {name:"B3",zone:"bar",x:1330,y:376,w:100,h:190,seats:2,ch:"lr",join:0},
+ {name:"B3",zone:"bar",x:1330,y:376,w:100,h:190,seats:2,ch:"lr",join:1},
  {name:"B4",zone:"bar",x:640,y:460,w:220,h:100,seats:4,ch:"tb",join:1},
  {name:"B5",zone:"bar",x:480,y:466,w:105,h:90,seats:2,ch:"tb",join:1},
  {name:"B6",zone:"bar",x:340,y:466,w:105,h:90,seats:2,ch:"tb",join:1},
  {name:"B7",zone:"bar",x:200,y:466,w:105,h:90,seats:2,ch:"tb",join:1},
- {name:"B8",zone:"bar",x:300,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
- {name:"B9",zone:"bar",x:650,y:70,w:135,h:240,seats:4,ch:"lr",join:0},
+ {name:"B8",zone:"bar",x:300,y:70,w:135,h:240,seats:4,ch:"lr",join:1},
+ {name:"B9",zone:"bar",x:650,y:70,w:135,h:240,seats:4,ch:"lr",join:1},
  // restaurant
  // 13 Dec 2026: the room was rearranged and renumbered so it still reads 1, 2, 3, 4 from the end by the partition:
  // the two round tables are now 1 and 2, the small square 2-seater is 3, and the old table 1 (two halves) is table 4 (4A + 4B).
@@ -1587,6 +1588,13 @@ function unitsOf(groups){
 }
 // the two rows a corner party follows, each listed from the wall end (6 and 7 meet at the corner)
 const LROWS=[["6","5","4B","4A","3","2","1"],["7","8","9","10B","10A","11B","11A"]].map(r=>r.map(idOf).filter(Boolean));
+// which tables may stand together (owner, 14 Dec 2026, v120): any table joins any table, bar and restaurant alike,
+// except a round table never joins a square one. The one exception is the long party round the corner (6+7 with the
+// tables along both rows), which already mixes them and was asked for for big parties.
+const isRoundT=id=>T[id]&&T[id].ch==="round";
+const lCorner=ids=>!!comboIn(ids)&&ids.every(i=>LROWS[0].includes(i)||LROWS[1].includes(i));
+function mixOk(ids){const r=ids.filter(isRoundT).length;return r===0||r===ids.length||lCorner(ids)}
+const canJoin=(g,o)=>g.concat(o).every(i=>T[i]&&T[i].join)&&mixOk(g.concat(o));
 function lPath(g,pos){
   const [top,bot]=LROWS,t6=top[0],t7=bot[0];if(!g.includes(t6)||!g.includes(t7))return null;
   const np={},order=[];
@@ -1954,8 +1962,9 @@ function dragFrame(e){
   if(te0&&+te0.dataset.id!==d.id)tgt=+te0.dataset.id;else tgt=targetAt(f.x,f.y,d.id);
   if(tgt!==d.lastTgt){tablesEl.querySelectorAll(".target").forEach(x=>x.classList.remove("target"));d.lastTgt=tgt}
   let dest;
-  if(tgt&&(!T[d.id].join||!T[tgt].join)){d.target=null;d.nojoin=tgt}else d.nojoin=null;
-  if(tgt&&T[d.id].join&&T[tgt].join){d.target=tgt;groupFor(tgt).forEach(i=>{const te=tablesEl.querySelector(`.tbl[data-id="${i}"]`);te&&te.classList.add("target")});
+  const jok=tgt&&canJoin(groupFor(tgt).filter(i=>i!==d.id),[d.id]);
+  if(tgt&&!jok){d.target=null;d.nojoin=tgt}else d.nojoin=null;
+  if(jok){d.target=tgt;groupFor(tgt).forEach(i=>{const te=tablesEl.querySelector(`.tbl[data-id="${i}"]`);te&&te.classList.add("target")});
     const L=layoutFrom(joinPlan(d.id,tgt));dest=L.ok?L.tables[d.id]:null}
   else{d.target=null;dest=layoutFrom(groupsWithout(d.id)).tables[d.id]}
   if(dest){ghost.style.display="block";ghost.style.left=dest.x+"px";ghost.style.top=dest.y+"px";ghost.style.width=T[d.id].w+"px";ghost.style.height=T[d.id].h+"px";ghost.style.borderRadius=T[d.id].ch==="round"?"50%":"10px"}else ghost.style.display="none";
@@ -1967,7 +1976,7 @@ function endDrag(e){
   if(!d.moved){swallowClicks(450);tableTap(d.id);return}
   if(readOnly){render();toast("View only — you can't move tables");return}
   const wasGrouped=groupFor(d.id).length>1;
-  if(d.nojoin&&!d.target)toast(T[d.id].ch==="round"||T[d.nojoin].ch==="round"?"Round tables can't be joined":"That table can't be joined");
+  if(d.nojoin&&!d.target)toast(T[d.id].join&&T[d.nojoin].join?"Round and square tables can't be joined":"That table can't be joined");
   if(d.target){
     if(groupFor(d.target).includes(d.id)){render();applySnapshotLater();return}
     if(commit(joinPlan(d.id,d.target),new Set([d.id]))){const g=groupFor(d.id);toast(`Joined · ${seatsOf(g)} seats`)}else render();
@@ -2237,12 +2246,12 @@ $("shJoin").onclick=()=>{
   if(readOnly){toast("View only");return}
   const g=groupFor(sheetGroup[0]),L=leadOf(g),z=T[L].zone,hp=homePos(L);
   const fits=o=>layoutFrom(state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)])).ok;   // only offer tables that can really go next to this one
-  const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&T[o[0]].zone===z&&o.every(i=>T[i].join)&&!state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
+  const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&canJoin(g,o)&&!state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,12);
   // spare tables still in storage that can stand next to this table go at the top
-  const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(fits)).filter(Boolean);
+  const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(o=>canJoin(g,o)&&fits(o))).filter(Boolean);
   // booked tables nearby that can be merged into this table's booking (not ones already eating)
-  const here=state.bookings[L],merge=here&&!sheetSlot?unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&T[o[0]].zone===z&&o.every(i=>T[i].join)&&state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
+  const here=state.bookings[L],merge=here&&!sheetSlot?unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&canJoin(g,o)&&state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,8):[];
   const noRoom=!spares.length&&SPARES.some(i=>!inUse.has(i))?`<div class="note">No room on the plan for an extra table next to ${esc(gname(g))}. Add it to a table nearby, or move this party to a table with more space.</div>`:"";
   if(!free.length&&!spares.length&&!merge.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
@@ -7445,7 +7454,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214130430";const APP_VER=119;   // both stamped by the publish script
+const APP_BUILD="20261214170817";const APP_VER=120;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
