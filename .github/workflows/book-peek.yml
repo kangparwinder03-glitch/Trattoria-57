@@ -42,6 +42,8 @@ jobs:
           openssl pkeyutl -encrypt -pubin -inkey tools/bookpeek-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
           openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in peek.json.gz -out peek.enc -pass file:k.txt
           rm k.txt peek.json.gz
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 peek.enc | sed 's/^/PEEKENC:/'
       - uses: actions/upload-artifact@v4
         with:
           name: bookpeek
