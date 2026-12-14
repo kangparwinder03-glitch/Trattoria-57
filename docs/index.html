@@ -4404,9 +4404,27 @@ function buildReport(src){
     let ms=en-st;x.breaks.forEach(b=>{const bs=Math.max(b.s,st),be=Math.min(b.e||en,en);if(be>bs)ms-=be-bs});staffH[x.staff]=(staffH[x.staff]||0)+Math.max(0,ms)});
   const labour=Object.values(staffH).reduce((a,x)=>a+x,0);
   const bk=src?src.bk:Object.values(state.bookings).concat(Object.values(state.later||{}),state.done||[]);const bGuests=bk.reduce((a,b)=>a+partyOf(b),0),bConf=bk.filter(b=>b.status==="confirmed").length,noShows=bk.filter(b=>b.status==="noshow").length,cancels=bk.filter(b=>b.status==="cancelled").length,walkouts=bk.filter(b=>b.status==="walkout").length;
-  return {voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash+dep,card,cash,dep,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
+  // 🌐 online (website / app) bookings and takeaways, counted on their own. A booking's bill is found by the moment it was paid:
+  // paying a table stamps the same paidAt on its tickets and on the booking it closes.
+  const billAt={};all.forEach(t=>{if(!t.pickup&&t.closed&&t.paidAt)billAt[t.paidAt]=(billAt[t.paidAt]||0)+net(t)});
+  const onBk=bk.filter(b=>webBk(b)&&b.status!=="cancelled"),onPaid=onBk.filter(b=>b.paidAt&&billAt[b.paidAt]!=null&&b.status!=="noshow"&&b.status!=="walkout");
+  const online={bk:onBk.length,guests:onBk.reduce((a,b)=>a+partyOf(b),0),paidN:onPaid.length,spend:Math.round(onPaid.reduce((a,b)=>a+billAt[b.paidAt],0)*100)/100,
+    noShows:onBk.filter(b=>b.status==="noshow").length,cancels:bk.filter(b=>webBk(b)&&b.status==="cancelled").length};
+  const webTk=all.filter(t=>t.pickup&&t.web);online.ta=new Set(webTk.map(t=>t.date+"#"+t.pno)).size;online.taV=Math.round(webTk.reduce((a,t)=>a+net(t),0)*100)/100;
+  online.total=Math.round((online.spend+online.taV)*100)/100;
+  return {online,voids,voidTotal:voids.reduce((a,x)=>a+x.v,0),byW,noShows,cancels,walkouts,discTotal,discBy,discN:discTk.length,all,sales,paidAmt:card+cash+dep,card,cash,dep,tipCard,tipCash,tips:Math.round((tipCard+tipCash)*100)/100,tipN,openAmt,openTables,covers,items,cats,hours,itemsSold,served,avgKitchen,slowest,staffH,names,labour,bk,bGuests,bConf};
 }
 const mins=ms=>Math.round(ms/60000)+" min";
+// 🌐 the two online tiles on the day, week and month reports
+function onlineKpis(R){const O=R.online;
+  return `<div class="kpi"><span>🌐 Online bookings</span><b>${money(O.spend)}</b><small>${O.bk} ${O.bk===1?"booking":"bookings"} · ${O.guests} guests · ${O.paidN} ${O.paidN===1?"bill":"bills"} paid${O.noShows?` · ${O.noShows} no-show${O.noShows===1?"":"s"}`:""}</small></div>
+    <div class="kpi"><span>🌐 Online takeaways</span><b>${money(O.taV)}</b><small>${O.ta} ${O.ta===1?"order":"orders"} from the website</small></div>`}
+const onlineLines=R=>{const O=R.online;return [PL.t("ONLINE","l",1),PL.lr(`Bookings (${O.bk}, ${O.guests} guests)`,money(O.spend)),PL.lr("  Bills paid",String(O.paidN)),
+  PL.lr(`Takeaways (${O.ta})`,money(O.taV)),PL.lr("Online total",money(O.total),1),PL.rule()]};
+function onlineText(R){const O=R.online;
+  return `\nOnline bookings: ${O.bk} (${O.guests} guests) · ${O.paidN} bills paid · spent ${money(O.spend)}${O.noShows?` · ${O.noShows} no-shows`:""}${O.cancels?` · ${O.cancels} cancelled`:""}\nOnline takeaways: ${O.ta} orders · ${money(O.taV)}\nOnline total: ${money(O.total)}\n`}
+const onlineXl=(R,kv)=>[kv("Online bookings",R.online.bk),kv("Online booking guests",R.online.guests),kv("Online booking bills paid",R.online.paidN),kv("Online bookings spend",xm(R.online.spend)),
+  kv("Online takeaway orders",R.online.ta),kv("Online takeaways",xm(R.online.taV)),kv("Online total",xm(R.online.total)),[]];
 function hbars(rows,fmt){const max=Math.max(...rows.map(r=>r[1]),1);
   return rows.map(([l,v,extra])=>`<div class="hb" title="${esc(l)}: ${esc(fmt(v))}"><span class="l">${esc(l)}</span><span class="t"><i style="width:${(v/max*100).toFixed(1)}%"></i></span><span class="v">${esc(extra||fmt(v))}</span></div>`).join("")}
 function renderReport(){
@@ -4432,6 +4450,7 @@ function renderReport(){
     <div class="kpi"><span>Spend / head</span><b>${R.covers?money((R.sales-R.discTotal)/R.covers):"—"}</b></div>
     <div class="kpi"><span>Orders</span><b>${R.all.length}</b><small>${R.itemsSold} dishes</small></div>
     <div class="kpi"><span>Kitchen time</span><b>${R.served.length?mins(R.avgKitchen):"—"}</b><small>avg sent → served</small></div>
+    ${onlineKpis(R)}
   </div>
   <div class="rgrid">
     <div class="rcard"><h3>BEST SELLERS</h3>${top.length?hbars(top.map(([n,x])=>[n,x.q,`${x.q} · ${money(x.v)}`]),v=>v+" sold"):`<p class="trial">—</p>`}</div>
@@ -4462,6 +4481,7 @@ function reportText(){
   t+=`\n\nSales by section:\n`+Object.entries(R.cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`  ${c}: ${money(v)}`).join("\n");
   t+=`\n\nStaff hours:\n`+(Object.entries(R.staffH).map(([id,ms])=>`  ${R.names[id]||"Unknown"}: ${hm(ms)}`).join("\n")||"  none")+`\n  Total: ${hm(R.labour)}`;
   t+=`\n\nBookings: ${R.bk.length} (${R.bGuests} guests, ${R.bConf} confirmed, ${R.noShows} no-shows, ${R.cancels} cancelled, ${R.walkouts} walk-outs)\n`;
+  t+=onlineText(R);
   return t;
 }
 // ---------- weekly & monthly reports ----------
@@ -4538,6 +4558,7 @@ async function renderPeriod(){
     <div class="kpi"><span>Spend / head</span><b>${R.covers?money((R.sales-R.discTotal)/R.covers):"—"}</b></div>
     <div class="kpi"><span>Orders</span><b>${R.all.length}</b><small>${R.itemsSold} items</small></div>
     <div class="kpi"><span>🏷 Discounts</span><b>${money(R.discTotal)}</b><small>Voids ${money(R.voidTotal)}</small></div>
+    ${onlineKpis(R)}
   </div>
   <div class="phls">
     ${hl("🏆","Most sold",top[0]?top[0].n:"—",top[0]?`${top[0].q} sold · ${money(top[0].v)}`:"")}
@@ -4573,6 +4594,7 @@ function periodText(Pd){
   t+=`\nSales by day:\n`+Pd.byDay.map(x=>`  ${dDay(new Date(x.d+"T12:00:00").getTime())}: ${money(x.v)}`).join("\n");
   t+=`\n\nTop 10:\n`+Pd.byQ.slice(0,10).map((x,i)=>`${i+1}. ${x.n} — ${x.q} (${money(x.v)})`).join("\n");
   t+=`\n\nFood ${money(Pd.foodV)} · Drinks ${money(Pd.drinkV)}\nStaff hours: ${hm(R.labour)}\nBookings: ${R.bk.length} · No-shows ${R.noShows} · Walk-outs ${R.walkouts}\n`;
+  t+=onlineText(R);
   return t;
 }
 function mailPeriod(Pd){
@@ -4588,7 +4610,7 @@ function periodLines(Pd){
     PL.lr("TAKINGS",money(R.paidAmt),1)];
   if(Pd.change!=null)L.push(PL.lr("vs previous",(Pd.change>=0?"+":"-")+Math.abs(Math.round(Pd.change*100))+"%"));
   L.push(PL.lr("Card",money(R.card)),PL.lr("Cash",money(R.cash)),PL.lr("Tips (not in takings)",money(R.tips)),PL.lr("Discounts",money(R.discTotal)),PL.lr("Voids",money(R.voidTotal)),PL.rule(),
-    PL.lr("Covers",R.covers),PL.lr("Spend per head",R.covers?money((R.sales-R.discTotal)/R.covers):"-"),PL.lr("Orders",R.all.length),PL.lr("Avg per day open",Pd.openDays?money(R.paidAmt/Pd.openDays):"-"),PL.rule());
+    PL.lr("Covers",R.covers),PL.lr("Spend per head",R.covers?money((R.sales-R.discTotal)/R.covers):"-"),PL.lr("Orders",R.all.length),PL.lr("Avg per day open",Pd.openDays?money(R.paidAmt/Pd.openDays):"-"),PL.rule(),...onlineLines(R));
   L.push(PL.t("SALES BY DAY","l",1));
   if(Pd.kind==="week")Pd.byDay.forEach(x=>L.push(PL.t(`${shortDay(x.d,"week").padEnd(4)}${tbar(x.v,max,14).padEnd(14)} £${Math.round(x.v)}`)));
   else{const wm=Math.max(...Pd.wk.map(w=>w.v),1);Pd.byDay.forEach(x=>L.push(PL.t(`${String(shortDay(x.d,"month")).padStart(2)} ${tbar(x.v,max,16).padEnd(16)} £${Math.round(x.v)}`)));
@@ -4741,7 +4763,7 @@ function dayXlsx(){
     kv("Discounts",xm(R.discTotal)),...Object.entries(R.discBy).map(([k,v])=>["   "+k,xm(v)]),kv("Voids",xm(R.voidTotal)),[],
     kv("Covers",R.covers),kv("Spend per head",R.covers?xm((R.sales-R.discTotal)/R.covers):"—"),kv("Orders",R.all.length),kv("Dishes / drinks",R.itemsSold),
     kv("Takeaway orders",new Set(R.all.filter(t=>t.pickup&&!t.walk).map(t=>t.pno)).size),kv("Avg kitchen time (min)",R.served.length?Math.round(R.avgKitchen/60000):"—"),[],
-    kv("Staff hours",{v:hrsOf(R.labour),s:"hrs"}),kv("Bookings",R.bk.length),kv("Guests booked",R.bGuests),kv("No-shows",R.noShows),kv("Cancelled",R.cancels),kv("Walk-outs",R.walkouts),[],
+    kv("Staff hours",{v:hrsOf(R.labour),s:"hrs"}),kv("Bookings",R.bk.length),kv("Guests booked",R.bGuests),kv("No-shows",R.noShows),kv("Cancelled",R.cancels),kv("Walk-outs",R.walkouts),[],...onlineXl(R,kv),
     ["Made "+new Date().toLocaleString("en-GB")]]};
   const row={name:"Day row",widths:XL_DAYCOLS.map(()=>13),freeze:1,rows:[XL_DAYCOLS.map(xh),xlDayRow(dateKey,R),[],["Copy row 2 and paste it under the last day in your own spreadsheet."]]};
   const hs=Object.keys(R.hours).map(Number).sort((a,b)=>a-b);
@@ -4758,7 +4780,7 @@ function periodXlsx(Pd){
     kv("Food sales",xm(Pd.foodV)),kv("Drink sales",xm(Pd.drinkV)),[],
     kv("Most sold",Pd.byQ[0]?`${Pd.byQ[0].n} (${Pd.byQ[0].q})`:"—"),kv("Best dish",Pd.food[0]?`${Pd.food[0].n} (${Pd.food[0].q})`:"—"),kv("Best drink",Pd.drink[0]?`${Pd.drink[0].n} (${Pd.drink[0].q})`:"—"),
     kv("Best day",Pd.best?{v:Pd.best.d,s:"date"}:"—"),kv("Busiest hour",Pd.busyHour==null?"—":`${Pd.busyHour}:00 – ${Pd.busyHour+1}:00`),[],
-    kv("Staff hours",{v:hrsOf(R.labour),s:"hrs"}),kv("Bookings",R.bk.length),kv("No-shows",R.noShows),kv("Walk-outs",R.walkouts),[],
+    kv("Staff hours",{v:hrsOf(R.labour),s:"hrs"}),kv("Bookings",R.bk.length),kv("No-shows",R.noShows),kv("Walk-outs",R.walkouts),[],...onlineXl(R,kv),
     ["Made "+new Date().toLocaleString("en-GB")]]};
   // the same day-row columns as the day export, worked out day by day
   const dayRows=Pd.days.filter(d=>d<=todayKey()).map(d=>{const ds=new Date(d+"T00:00:00").getTime();const Rd=buildReport({tk:R.all.filter(t=>t.date===d),ds,de:ds+864e5,bk:Pd.bkByDay?Pd.bkByDay[d]||[]:[]});return xlDayRow(d,Rd)});
@@ -6840,7 +6862,7 @@ function reportLines(){
   const w=Object.entries(R.byW).sort((a,b)=>b[1]-a[1]);if(w.length){L.push(PL.t("SALES BY WAITER","l",1));w.forEach(([k,v])=>L.push(PL.lr(k,money(v))));L.push(PL.rule())}
   if(R.voids.length){L.push(PL.t("VOIDS","l",1));R.voids.forEach(x=>L.push(PL.lr(`${x.q}x ${x.n} (${x.r||"-"})`,money(x.v))));L.push(PL.rule())}
   const sh=Object.entries(R.staffH);L.push(PL.t("STAFF HOURS","l",1));sh.forEach(([id,ms])=>L.push(PL.lr(R.names[id]||"Unknown",hm(ms))));L.push(PL.lr("Total",hm(R.labour)),PL.rule());
-  L.push(PL.lr("Bookings",`${R.bk.length} (${R.bGuests} guests)`),PL.lr("No-shows / cancelled",`${R.noShows} / ${R.cancels}`),PL.lr("Walk-outs",String(R.walkouts)),PL.rule());
+  L.push(PL.lr("Bookings",`${R.bk.length} (${R.bGuests} guests)`),PL.lr("No-shows / cancelled",`${R.noShows} / ${R.cancels}`),PL.lr("Walk-outs",String(R.walkouts)),PL.rule(),...onlineLines(R));
   L.push(PL.t("CASH-UP","l",1),PL.lr("Cash takings",money(R.cash)),PL.lr("+ Cash tips",money(R.tipCash)),PL.lr("Cash expected",money(R.cash+R.tipCash),1),PL.lr("Card machine total",money(R.card+R.tipCard)),PL.gap(),PL.t("Counted: £__________"),PL.gap(),PL.t("Signed: ____________"),PL.rule("="),PL.t("TRATTORIA 57","c",1),PL.t("Italian Kitchen & Bar","c"));
   return L;
 }
@@ -7362,7 +7384,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261213210918";const APP_VER=116;   // both stamped by the publish script
+const APP_BUILD="20261214120615";const APP_VER=117;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
