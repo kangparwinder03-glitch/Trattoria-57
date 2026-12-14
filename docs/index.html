@@ -6176,20 +6176,23 @@ function spDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wSdD"),open=
   const F=siteForm();F.days=cleanSpDays([{d,open,from:f,to:t,why:v("wSdW")},...F.days.filter(x=>x.d!==d)]);saveSite(F)}
 function spDayDel(d){const F=siteForm();F.days=F.days.filter(x=>x.d!==d);saveSite(F)}
 // 🎟 Online bookings by date (v118): for a busy day (Christmas) the manager either switches online bookings off for that
-// date, or says how many more online bookings to take ("5 left"). Kept in settings/web as bk:[{d,off,left,at}]: "left"
-// counts from the moment it was set (at), and every website or app booking placed after that uses one up. The database
+// date, or says how many more 2-, 4- and 6-seaters to give online (v119; blank = no limit for that size). Kept in
+// settings/web as bk:[{d,off,t2,t4,t6,at}]: each counts from the moment it was set (at), and every website or app booking
+// for 1-2, 3-4 or 5-6 people placed after that uses one of its size up. (v118's single "left" still works.) The database
 // checks it on every booking (supabase/web-bookings.sql, t57_bk_day), and the website shows the day as "full: please call".
 // Phone bookings aren't limited by it: staff keep adding those on the floor plan as normal.
 function cleanBkDays(a){const seen=new Set(),out=[];
   (Array.isArray(a)?a:[]).forEach(x=>{if(!x||typeof x!=="object")return;const d=typeof x.d==="string"&&/^\d{4}-\d\d-\d\d$/.test(x.d)?x.d:"";
-    if(!d||seen.has(d))return;seen.add(d);const off=!!x.off,left=Math.max(0,Math.min(999,Math.floor(+x.left)||0));
-    out.push(off?{d,off:true,left:0,at:+x.at||0}:{d,off:false,left,at:+x.at||0})});
+    if(!d||seen.has(d))return;seen.add(d);const num=v=>v===""||v==null||!isFinite(+v)?null:Math.max(0,Math.min(999,Math.floor(+v)));
+    if(x.off){out.push({d,off:true,at:+x.at||0});return}
+    const e={d,off:false,at:+x.at||0};["left","t2","t4","t6"].forEach(k=>{const v=num(x[k]);if(v!=null)e[k]=v});out.push(e)});
   return out.sort((a,b)=>a.d<b.d?-1:1).slice(0,60)}
 // how many online bookings have been taken since the limit was set, and how many bookings are on that day's floor plan
 let bkDayInfo={};
 async function loadBkDayInfo(list){if(!db)return;
   await Promise.all(list.map(async x=>{const k=x.d+":"+x.at;let used=null,plan=null,web=null;
-    try{const sn=await db.collection("webbook").where("date","==",x.d).get();used=sn.docs.map(r=>r.data()||{}).filter(b=>b.status==="placed"&&(+b.at||0)>=x.at).length}catch(_){}
+    try{const sn=await db.collection("webbook").where("date","==",x.d).get();const L=sn.docs.map(r=>r.data()||{}).filter(b=>b.status==="placed"&&(+b.at||0)>=x.at);
+      const z=a=>L.filter(b=>{const n=+b.size||0;return n>=a&&n<=a+1}).length;used={left:L.length,t2:z(1),t4:z(3),t6:z(5)}}catch(_){}
     try{const st=await loadDay(x.d);const L=[...Object.values(st.bookings||{}),...Object.values(st.later||{})].filter(b=>b&&typeof b==="object"&&!["cancelled","noshow"].includes(b.status));
       plan=L.length;web=L.filter(b=>b.web).length}catch(_){}
     bkDayInfo[k]={used,plan,web}}));
@@ -6198,28 +6201,32 @@ function bkDayLine(x){const i=bkDayInfo[x.d+":"+x.at]||{};
   const fp=i.plan==null?"":`On the floor plan: ${i.plan} booking${i.plan===1?"":"s"}${i.web?` (${i.web} online)`:""}`;
   if(x.off)return `Customers are asked to call. ${fp}`;
   const set=x.at?" since "+new Date(x.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
-  const now=i.used==null?"":`${i.used} taken${set}. `;
+  const now=i.used==null?"":`${i.used.left} taken online${set}. `;
   return now+fp}
 function bkDaysHtml(w){const t=ukDay(),list=w.bk.filter(x=>x.d>=t);
   const lbl=k=>new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:k.slice(0,4)===t.slice(0,4)?undefined:"numeric"});
-  const left=x=>{const i=bkDayInfo[x.d+":"+x.at];return i&&i.used!=null?Math.max(0,x.left-i.used):null};
-  const head=x=>{if(x.off)return "⛔ Online bookings OFF";const l=left(x);return l==null?`Up to ${x.left} more online booking${x.left===1?"":"s"}`:l===0?`🔴 Full online (all ${x.left} taken)`:`🟢 ${l} of ${x.left} online booking${x.left===1?"":"s"} left`};
+  const SZ=[["t2","2-seaters"],["t4","4-seaters"],["t6","6-seaters"],["left","Any size"]];
+  const head=x=>{if(x.off)return "⛔ Online bookings OFF";const i=bkDayInfo[x.d+":"+x.at],u=i&&i.used;
+    const parts=SZ.filter(([k])=>x[k]!=null).map(([k,l])=>{const n=u?Math.max(0,x[k]-u[k]):null;return n==null?`${l}: ${x[k]}`:n===0?`${l}: 🔴 none left`:`${l}: 🟢 ${n} of ${x[k]} left`});
+    return parts.length?parts.join(" · "):"No limit set"};
   setTimeout(()=>loadBkDayInfo(list).then(()=>{if(xKind==="site"&&$("wBkList"))$("wBkList").innerHTML=bkRows()}),0);
   const bkRows=()=>list.map(x=>`<div class="gprow"><span><b>${esc(lbl(x.d))}: ${head(x)}</b><small id="wBk-${x.d}">${bkDayLine(x)}</small></span><button class="btn sec" data-wbkdel="${x.d}" aria-label="Remove ${esc(lbl(x.d))}">Remove</button></div>`).join("");
   return `<div class="gl-title"><span>🎟 Online bookings by date</span><em>${list.length||"None"}</em></div>
-   <p class="trial">For a busy day like Christmas: pick the date, then either switch online bookings off for that day, or type how many more online bookings to take. When they're used up (or it's off), the website and the app show that day as full and ask customers to call. Phone bookings aren't affected. Online bookings already made stay as they are.</p>`+
+   <p class="trial">For a busy day like Christmas: pick the date, then either switch online bookings off for that day, or type how many 2-, 4- and 6-seater tables are left to give online (e.g. 0, 0 and 3 = only parties of 5 or 6, and only 3 of them). Leave a box empty for no limit on that size. When a size is used up (or it's off), the website and the app show it as full and ask customers to call. Phone bookings aren't affected. Online bookings already made stay as they are.</p>`+
    (list.length?`<div id="wBkList">${bkRows()}</div>`:`<p class="trial">No limits. Online bookings take any free table on the floor plan.</p>`)+
    `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px">
      <div class="fld" style="margin:0;min-width:150px"><label for="wBkD">Date</label><input id="wBkD" type="date" min="${t}"></div>
-     <div class="fld" style="margin:0;min-width:150px"><label for="wBkO">Online bookings that day</label><select id="wBkO" onchange="document.getElementById('wBkNw').style.display=this.value==='1'?'none':''"><option value="0">Limit them</option><option value="1">Switch off</option></select></div>
-     <div class="fld" id="wBkNw" style="margin:0;width:170px"><label for="wBkN">How many more online bookings</label><input id="wBkN" type="number" min="0" max="999" inputmode="numeric" placeholder="e.g. 5"></div>
+     <div class="fld" style="margin:0;min-width:150px"><label for="wBkO">Online bookings that day</label><select id="wBkO" onchange="document.getElementById('wBkNw').style.display=this.value==='1'?'none':'flex'"><option value="0">Limit by table size</option><option value="1">Switch off</option></select></div>
+     <div id="wBkNw" style="display:flex;gap:10px;flex-wrap:wrap">${[["2","2-seaters left","1-2 ppl"],["4","4-seaters left","3-4 ppl"],["6","6-seaters left","5-6 ppl"]].map(([k,l,p])=>`<div class="fld" style="margin:0;width:120px"><label for="wBkN${k}">${l}</label><input id="wBkN${k}" type="number" min="0" max="999" inputmode="numeric" placeholder="${p}"></div>`).join("")}</div>
      <button class="btn pri" data-wbkadd>Save for that day</button></div>
-   <p class="trial" style="margin-top:-6px">Setting a number again starts a fresh count from now. 0 = full. Saves straight away.</p>`}
-function bkDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wBkD"),off=v("wBkO")==="1",n=v("wBkN");
+   <p class="trial" style="margin-top:-6px">Saving a date again starts a fresh count from now. 0 = none online. Parties of 7 or more always come as an enquiry. Saves straight away.</p>`}
+function bkDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wBkD"),off=v("wBkO")==="1",n2=v("wBkN2"),n4=v("wBkN4"),n6=v("wBkN6");
   if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast("Pick the date first");return}
   if(d<ukDay()){toast("That date has passed");return}
-  if(!off&&!/^\d{1,3}$/.test(n)){toast("Type how many more online bookings to take (0 = full), or choose Switch off");return}
-  const F=siteForm();F.bk=cleanBkDays([{d,off,left:off?0:+n,at:Date.now()},...F.bk.filter(x=>x.d!==d)]);saveSite(F)}
+  const ok=x=>x===""||/^\d{1,3}$/.test(x);
+  if(!off&&(!ok(n2)||!ok(n4)||!ok(n6))){toast("Use whole numbers for the tables left (0 = none online)");return}
+  if(!off&&n2===""&&n4===""&&n6===""){toast("Type how many 2-, 4- or 6-seaters are left, or choose Switch off");return}
+  const F=siteForm();F.bk=cleanBkDays([off?{d,off,at:Date.now()}:{d,off,t2:n2,t4:n4,t6:n6,at:Date.now()},...F.bk.filter(x=>x.d!==d)]);saveSite(F)}
 function bkDayDel(d){const F=siteForm();F.bk=F.bk.filter(x=>x.d!==d);saveSite(F)}
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
 // counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
@@ -7438,7 +7445,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214125833";const APP_VER=118;   // both stamped by the publish script
+const APP_BUILD="20261214130430";const APP_VER=119;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

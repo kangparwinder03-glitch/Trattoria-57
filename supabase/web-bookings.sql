@@ -73,38 +73,61 @@ revoke all on function public.t57_pre_put(text, text, text, jsonb, text) from pu
 grant execute on function public.t57_pre_put(text, text, text, jsonb, text) to service_role;
 
 -- 📅 Online bookings by date (Dec 2026, ⭐ Manager → Website manager → "Online bookings by date"): the till keeps
--- settings/web bk:[{d:"2026-12-24", off:true|false, left:5, at:<ms when set>, why:""}]. off = no online bookings that day.
--- Otherwise "left" more online bookings are taken from the moment it was set ("at"); each website or app booking placed
--- on a table after that uses one up. A day not in the list has no limit (the floor plan still decides).
--- Answers null (no limit), {"off":true} or {"left":<how many still allowed, never below 0>}.
+-- settings/web bk:[{d:"2026-12-24", off:true|false, t2:0, t4:0, t6:3, at:<ms when set>}]. off = no online bookings that day.
+-- Otherwise t2 / t4 / t6 = how many more online bookings for 1-2, 3-4 and 5-6 people (a 2-, 4- or 6-seater) are taken
+-- from the moment it was set ("at"); each website or app booking of that size placed on a table after that uses one up.
+-- A size left out (null) has no limit. "left" (an older total for any size) still works. A day not in the list has no
+-- limit at all (the floor plan still decides).
+-- Answers null (no limit), {"off":true} or {"left":n|null,"s2":n|null,"s4":n|null,"s6":n|null}: how many still allowed.
 create or replace function public.t57_bk_day(d date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare e jsonb; lim int; since bigint; used int;
+declare e jsonb; since bigint; out jsonb := '{}'::jsonb; k text; lim int; used int; lo int; hi int;
 begin
   select x into e from t57_docs w,
     jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
    where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(x) = 'object' and x ->> 'd' = d::text limit 1;
   if e is null then return null; end if;
   if coalesce(e ->> 'off', 'false') = 'true' then return '{"off":true}'::jsonb; end if;
-  if coalesce(e ->> 'left', '') !~ '^\d{1,3}$' then return null; end if;
-  lim := (e ->> 'left')::int;
   since := case when coalesce(e ->> 'at', '') ~ '^\d{1,15}$' then (e ->> 'at')::bigint else 0 end;
-  select count(*) into used from t57_docs where coll = 'webbook' and data ->> 'date' = d::text and data ->> 'status' = 'placed'
-     and coalesce(data ->> 'at', '') ~ '^\d{1,15}$' and (data ->> 'at')::bigint >= since;
-  return jsonb_build_object('left', greatest(lim - used, 0));
+  foreach k in array array['left', 't2', 't4', 't6'] loop
+    if coalesce(e ->> k, '') !~ '^\d{1,3}$' then out := out || jsonb_build_object(case k when 'left' then 'left' else 's' || substr(k, 2) end, null); continue; end if;
+    lim := (e ->> k)::int;
+    lo := case k when 't2' then 1 when 't4' then 3 when 't6' then 5 else 1 end;
+    hi := case k when 't2' then 2 when 't4' then 4 when 't6' then 6 else 99 end;
+    select count(*) into used from t57_docs where coll = 'webbook' and data ->> 'date' = d::text and data ->> 'status' = 'placed'
+       and coalesce(data ->> 'at', '') ~ '^\d{1,15}$' and (data ->> 'at')::bigint >= since
+       and coalesce(data ->> 'size', '') ~ '^\d{1,2}$' and (data ->> 'size')::int between lo and hi;
+    out := out || jsonb_build_object(case k when 'left' then 'left' else 's' || substr(k, 2) end, greatest(lim - used, 0));
+  end loop;
+  return out;
 end $$;
 revoke all on function public.t57_bk_day(date) from public, anon, authenticated;
 grant execute on function public.t57_bk_day(date) to service_role;
 
--- the days (today on) the website should show as closed for online booking: [{"d":"2026-12-24","why":"Christmas Eve"}].
--- Only the dates and the reason: nothing about how many bookings there are.
+-- is a party of n turned away online that day? (switched off, the day's total used up, or its table size used up)
+create or replace function public.t57_bk_full(c jsonb, n int) returns boolean
+language sql immutable set search_path = public as $$
+  select c is not null and (c ->> 'off' = 'true' or c ->> 'left' = '0'
+    or (n between 1 and 2 and c ->> 's2' = '0') or (n between 3 and 4 and c ->> 's4' = '0') or (n between 5 and 6 and c ->> 's6' = '0'));
+$$;
+
+-- the days (today on) the website should show as full for online booking, and for which party sizes:
+-- [{"d":"2026-12-24","why":"","full":true}] (every size) or [{"d":"2026-12-24","why":"","sizes":[1,2,3,4]}] (only those sizes).
+-- Only that: nothing about how many bookings there are.
 create or replace function public.t57_book_days() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('d', x ->> 'd', 'why', left(coalesce(x ->> 'why', ''), 60)) order by x ->> 'd'), '[]'::jsonb)
-    from t57_docs w, jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
-   where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(x) = 'object' and coalesce(x ->> 'd', '') ~ '^\d{4}-\d\d-\d\d$'
-     and (x ->> 'd')::date >= (now() at time zone 'Europe/London')::date
-     and (coalesce(x ->> 'off', 'false') = 'true' or coalesce(public.t57_bk_day((x ->> 'd')::date) ->> 'left', '1') = '0');
+  select coalesce(jsonb_agg(case when cardinality(z.sz) = 6 then jsonb_build_object('d', z.d, 'why', z.why, 'full', true)
+                                 else jsonb_build_object('d', z.d, 'why', z.why, 'sizes', to_jsonb(z.sz)) end order by z.d), '[]'::jsonb)
+    from (
+      select y.d, y.why, array(select n from generate_series(1, 6) n where public.t57_bk_full(y.c, n)) as sz
+        from (
+          select x ->> 'd' as d, left(coalesce(x ->> 'why', ''), 60) as why, public.t57_bk_day((x ->> 'd')::date) as c
+            from t57_docs w, jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
+           where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(x) = 'object' and coalesce(x ->> 'd', '') ~ '^\d{4}-\d\d-\d\d$'
+             and (x ->> 'd')::date >= (now() at time zone 'Europe/London')::date
+        ) y
+    ) z
+   where cardinality(z.sz) > 0;
 $$;
 revoke all on function public.t57_book_days() from public;
 grant execute on function public.t57_book_days() to anon, authenticated;
@@ -182,10 +205,10 @@ begin
      limit 1;
   if found then return jsonb_build_object('r', 'ok', 'ref', dup); end if;
 
-  -- 📅 online bookings switched off for this day, or its online bookings used up (Website manager). Checked while the
+  -- 📅 online bookings switched off for this day, or used up for this party size (Website manager). Checked while the
   -- day's floor plan is locked, so two bookings at once can't both take the last one.
   cap := public.t57_bk_day(d);
-  if cap is not null and (cap ->> 'off' = 'true' or (cap ->> 'left')::int <= 0) then
+  if public.t57_bk_full(cap, n) then
     return jsonb_build_object('r', 'full', 'day', case when cap ->> 'off' = 'true' then 'off' else 'full' end);
   end if;
 
