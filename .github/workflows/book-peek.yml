@@ -1,0 +1,51 @@
+name: Bookings peek (read-only, encrypted)
+# Reads the bookings for a few chosen days and saves them ENCRYPTED with tools/bookpeek-pub.pem
+# (only the holder of the matching private key can open it; the repo is public, so nothing readable goes in the log).
+# Read-only: nothing is written to the database.
+on:
+  push:
+    paths: ["tools/bookpeek.txt"]
+permissions:
+  contents: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, gzip, urllib.request, collections
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          rows, step = [], 1000
+          while True:
+              part = call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&order=coll.asc,id.asc&offset={len(rows)}&limit={step}", headers=A)
+              rows += part
+              if len(part) < step: break
+          days = ("2026-12-23", "2026-12-24", "2026-12-25")
+          keep = [r for r in rows if (r["coll"] in ("plan23", "train_plan23") and r["id"] in days)
+                  or r["coll"] in ("webbook", "settings")
+                  or (r["coll"] not in ("plan23", "train_plan23") and any(d in json.dumps(r["data"]) for d in days))]
+          with gzip.open("peek.json.gz", "wt", encoding="utf-8") as f: json.dump({"rows": keep}, f)
+          print("rows kept per collection:", dict(collections.Counter(r["coll"] for r in keep)))
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/bookpeek-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in peek.json.gz -out peek.enc -pass file:k.txt
+          rm k.txt peek.json.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bookpeek
+          path: |
+            peek.enc
+            key.enc
+          retention-days: 1
