@@ -78,7 +78,8 @@ grant execute on function public.t57_pre_put(text, text, text, jsonb, text) to s
 -- from the moment it was set ("at"); each website or app booking of that size placed on a table after that uses one up.
 -- A size left out (null) has no limit. "left" (an older total for any size) still works. A day not in the list has no
 -- limit at all (the floor plan still decides).
--- Answers null (no limit), {"off":true} or {"left":n|null,"s2":n|null,"s4":n|null,"s6":n|null}: how many still allowed.
+-- no:["19:00","19:30"] (v122) = booking times closed online that day, whatever the size.
+-- Answers null (no limit), {"off":true} or {"left":n|null,"s2":n|null,"s4":n|null,"s6":n|null,"no":[times]}: how many still allowed.
 create or replace function public.t57_bk_day(d date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare e jsonb; since bigint; out jsonb := '{}'::jsonb; k text; lim int; used int; lo int; hi int;
@@ -99,6 +100,8 @@ begin
        and coalesce(data ->> 'size', '') ~ '^\d{1,2}$' and (data ->> 'size')::int between lo and hi;
     out := out || jsonb_build_object(case k when 'left' then 'left' else 's' || substr(k, 2) end, greatest(lim - used, 0));
   end loop;
+  out := out || jsonb_build_object('no', coalesce((select jsonb_agg(distinct v) from jsonb_array_elements_text(
+           case when jsonb_typeof(e -> 'no') = 'array' then e -> 'no' else '[]'::jsonb end) as v where v ~ '^([01]\d|2[0-3]):[0-5]\d$'), '[]'::jsonb));
   return out;
 end $$;
 revoke all on function public.t57_bk_day(date) from public, anon, authenticated;
@@ -112,14 +115,16 @@ language sql immutable set search_path = public as $$
 $$;
 
 -- the days (today on) the website should show as full for online booking, and for which party sizes:
--- [{"d":"2026-12-24","why":"","full":true}] (every size) or [{"d":"2026-12-24","why":"","sizes":[1,2,3,4]}] (only those sizes).
+-- [{"d":"2026-12-24","why":"","full":true}] (every size) or [{"d":"2026-12-24","why":"","sizes":[1,2,3,4],"times":["19:00"]}]
+-- (only those sizes; "times" = booking times closed online that day).
 -- Only that: nothing about how many bookings there are.
 create or replace function public.t57_book_days() returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(case when cardinality(z.sz) = 6 then jsonb_build_object('d', z.d, 'why', z.why, 'full', true)
-                                 else jsonb_build_object('d', z.d, 'why', z.why, 'sizes', to_jsonb(z.sz)) end order by z.d), '[]'::jsonb)
+                                 else jsonb_build_object('d', z.d, 'why', z.why, 'sizes', to_jsonb(z.sz), 'times', z.tms) end order by z.d), '[]'::jsonb)
     from (
-      select y.d, y.why, array(select n from generate_series(1, 6) n where public.t57_bk_full(y.c, n)) as sz
+      select y.d, y.why, array(select n from generate_series(1, 6) n where public.t57_bk_full(y.c, n)) as sz,
+             coalesce(y.c -> 'no', '[]'::jsonb) as tms
         from (
           select x ->> 'd' as d, left(coalesce(x ->> 'why', ''), 60) as why, public.t57_bk_day((x ->> 'd')::date) as c
             from t57_docs w, jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
@@ -127,7 +132,7 @@ language sql stable security definer set search_path = public as $$
              and (x ->> 'd')::date >= (now() at time zone 'Europe/London')::date
         ) y
     ) z
-   where cardinality(z.sz) > 0;
+   where cardinality(z.sz) > 0 or jsonb_array_length(z.tms) > 0;
 $$;
 revoke all on function public.t57_book_days() from public;
 grant execute on function public.t57_book_days() to anon, authenticated;
@@ -210,6 +215,10 @@ begin
   cap := public.t57_bk_day(d);
   if public.t57_bk_full(cap, n) then
     return jsonb_build_object('r', 'full', 'day', case when cap ->> 'off' = 'true' then 'off' else 'full' end);
+  end if;
+  -- that time closed online that day (v122): the customer picks another time
+  if cap is not null and jsonb_typeof(cap -> 'no') = 'array' and cap -> 'no' ? t then
+    return jsonb_build_object('r', 'full', 'time', t);
   end if;
 
   -- today: tables with an open order count as taken for one sitting from now

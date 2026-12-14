@@ -6197,11 +6197,14 @@ function spDayDel(d){const F=siteForm();F.days=F.days.filter(x=>x.d!==d);saveSit
 // for 1-2, 3-4 or 5-6 people placed after that uses one of its size up. (v118's single "left" still works.) The database
 // checks it on every booking (supabase/web-bookings.sql, t57_bk_day), and the website shows the day as "full: please call".
 // Phone bookings aren't limited by it: staff keep adding those on the floor plan as normal.
+// v122: no:["19:00","19:30"] = booking times closed online that day (tapped on the till), whatever the party size.
 function cleanBkDays(a){const seen=new Set(),out=[];
   (Array.isArray(a)?a:[]).forEach(x=>{if(!x||typeof x!=="object")return;const d=typeof x.d==="string"&&/^\d{4}-\d\d-\d\d$/.test(x.d)?x.d:"";
     if(!d||seen.has(d))return;seen.add(d);const num=v=>v===""||v==null||!isFinite(+v)?null:Math.max(0,Math.min(999,Math.floor(+v)));
     if(x.off){out.push({d,off:true,at:+x.at||0});return}
-    const e={d,off:false,at:+x.at||0};["left","t2","t4","t6"].forEach(k=>{const v=num(x[k]);if(v!=null)e[k]=v});out.push(e)});
+    const e={d,off:false,at:+x.at||0};["left","t2","t4","t6"].forEach(k=>{const v=num(x[k]);if(v!=null)e[k]=v});
+    const no=[...new Set((Array.isArray(x.no)?x.no:[]).filter(t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))].sort();if(no.length)e.no=no;
+    out.push(e)});
   return out.sort((a,b)=>a.d<b.d?-1:1).slice(0,60)}
 // how many online bookings have been taken since the limit was set, and how many bookings are on that day's floor plan
 let bkDayInfo={};
@@ -6224,7 +6227,9 @@ function bkDaysHtml(w){const t=ukDay(),list=w.bk.filter(x=>x.d>=t);
   const SZ=[["t2","2-seaters"],["t4","4-seaters"],["t6","6-seaters"],["left","Any size"]];
   const head=x=>{if(x.off)return "⛔ Online bookings OFF";const i=bkDayInfo[x.d+":"+x.at],u=i&&i.used;
     const parts=SZ.filter(([k])=>x[k]!=null).map(([k,l])=>{const n=u?Math.max(0,x[k]-u[k]):null;return n==null?`${l}: ${x[k]}`:n===0?`${l}: 🔴 none left`:`${l}: 🟢 ${n} of ${x[k]} left`});
+    if(x.no&&x.no.length)parts.push("⏰ Closed online at "+x.no.map(t12h).join(", "));
     return parts.length?parts.join(" · "):"No limit set"};
+  setTimeout(()=>{const di=$("wBkD");if(di)di.onchange=()=>bkTimesFill(w)},0);
   setTimeout(()=>loadBkDayInfo(list).then(()=>{if(xKind==="site"&&$("wBkList"))$("wBkList").innerHTML=bkRows()}),0);
   const bkRows=()=>list.map(x=>`<div class="gprow"><span><b>${esc(lbl(x.d))}: ${head(x)}</b><small id="wBk-${x.d}">${bkDayLine(x)}</small></span><button class="btn sec" data-wbkdel="${x.d}" aria-label="Remove ${esc(lbl(x.d))}">Remove</button></div>`).join("");
   return `<div class="gl-title"><span>🎟 Online bookings by date</span><em>${list.length||"None"}</em></div>
@@ -6232,17 +6237,30 @@ function bkDaysHtml(w){const t=ukDay(),list=w.bk.filter(x=>x.d>=t);
    (list.length?`<div id="wBkList">${bkRows()}</div>`:`<p class="trial">No limits. Online bookings take any free table on the floor plan.</p>`)+
    `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px">
      <div class="fld" style="margin:0;min-width:150px"><label for="wBkD">Date</label><input id="wBkD" type="date" min="${t}"></div>
-     <div class="fld" style="margin:0;min-width:150px"><label for="wBkO">Online bookings that day</label><select id="wBkO" onchange="document.getElementById('wBkNw').style.display=this.value==='1'?'none':'flex'"><option value="0">Limit by table size</option><option value="1">Switch off</option></select></div>
+     <div class="fld" style="margin:0;min-width:150px"><label for="wBkO">Online bookings that day</label><select id="wBkO" onchange="document.getElementById('wBkNw').style.display=this.value==='1'?'none':'flex';document.getElementById('wBkTw').style.display=this.value==='1'?'none':''"><option value="0">Limit by table size</option><option value="1">Switch off</option></select></div>
      <div id="wBkNw" style="display:flex;gap:10px;flex-wrap:wrap">${[["2","2-seaters left","1-2 ppl"],["4","4-seaters left","3-4 ppl"],["6","6-seaters left","5-6 ppl"]].map(([k,l,p])=>`<div class="fld" style="margin:0;width:120px"><label for="wBkN${k}">${l}</label><input id="wBkN${k}" type="number" min="0" max="999" inputmode="numeric" placeholder="${p}"></div>`).join("")}</div>
      <button class="btn pri" data-wbkadd>Save for that day</button></div>
-   <p class="trial" style="margin-top:-6px">Saving a date again starts a fresh count from now. 0 = none online. Parties of 7 or more always come as an enquiry. Saves straight away.</p>`}
+   <div id="wBkTw" style="margin:-4px 0 10px"><small style="display:block;opacity:.8;margin-bottom:4px">⏰ Close times online (optional): pick the date, then tap each booking time to close. Closed times are red.</small><div id="wBkT" class="pqrow" style="gap:6px;flex-wrap:wrap"></div></div>
+   <p class="trial" style="margin-top:-6px">Saving a date again starts a fresh count from now. 0 = none online. Leave the table boxes empty to only close times. Parties of 7 or more always come as an enquiry. Saves straight away.</p>`}
+// ⏰ the booking times for the picked date (every 30 minutes, from opening until 1h30 before closing, as on the website),
+// ticked when they're already closed for that date; the boxes show that date's saved limits so it can be changed
+function bkTimesFill(w){const d=(($("wBkD")||{}).value||"").trim(),el=$("wBkT");if(!el)return;
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)){el.innerHTML="";return}
+  const h=hoursOnDay(d),x=(w.bk||[]).find(y=>y.d===d)||{};
+  if(x.d&&!x.off)["2","4","6"].forEach(k=>{const i=$("wBkN"+k);if(i)i.value=x["t"+k]!=null?x["t"+k]:""});
+  if(!h){el.innerHTML=`<small style="opacity:.8">Closed that day (opening hours).</small>`;return}
+  const mm=t=>+t.slice(0,2)*60+ +t.slice(3),hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+  const ts=[];for(let m=mm(h[0]);m<=Math.max(mm(h[0]),mm(h[1])-90);m+=30)ts.push(hm(m));
+  const no=x.no||[];
+  el.innerHTML=ts.map(t=>`<button type="button" class="btn ${no.includes(t)?"pri":"sec"}" data-wbkt="${t}" aria-pressed="${no.includes(t)}" style="min-width:76px${no.includes(t)?";background:#B0432B;border-color:#B0432B":""}">${no.includes(t)?"✕ ":""}${t12h(t)}</button>`).join("")}
 function bkDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wBkD"),off=v("wBkO")==="1",n2=v("wBkN2"),n4=v("wBkN4"),n6=v("wBkN6");
+  const no=[...document.querySelectorAll('#wBkT [data-wbkt][aria-pressed="true"]')].map(b=>b.dataset.wbkt);
   if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast("Pick the date first");return}
   if(d<ukDay()){toast("That date has passed");return}
   const ok=x=>x===""||/^\d{1,3}$/.test(x);
   if(!off&&(!ok(n2)||!ok(n4)||!ok(n6))){toast("Use whole numbers for the tables left (0 = none online)");return}
-  if(!off&&n2===""&&n4===""&&n6===""){toast("Type how many 2-, 4- or 6-seaters are left, or choose Switch off");return}
-  const F=siteForm();F.bk=cleanBkDays([off?{d,off,at:Date.now()}:{d,off,t2:n2,t4:n4,t6:n6,at:Date.now()},...F.bk.filter(x=>x.d!==d)]);saveSite(F)}
+  if(!off&&n2===""&&n4===""&&n6===""&&!no.length){toast("Type how many 2-, 4- or 6-seaters are left, tap the times to close, or choose Switch off");return}
+  const F=siteForm();F.bk=cleanBkDays([off?{d,off,at:Date.now()}:{d,off,t2:n2,t4:n4,t6:n6,no,at:Date.now()},...F.bk.filter(x=>x.d!==d)]);saveSite(F)}
 function bkDayDel(d){const F=siteForm();F.bk=F.bk.filter(x=>x.d!==d);saveSite(F)}
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
 // counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
@@ -6298,6 +6316,8 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
     if(e.target.closest("[data-wsadd]")){spDayAdd();return}
     const sd=e.target.closest("[data-wsdel]");if(sd){spDayDel(sd.dataset.wsdel);return}
     if(e.target.closest("[data-wbkadd]")){bkDayAdd();return}
+    const bt=e.target.closest("[data-wbkt]");if(bt){const on=bt.getAttribute("aria-pressed")!=="true";bt.setAttribute("aria-pressed",on);bt.className="btn "+(on?"pri":"sec");
+      bt.style.background=on?"#B0432B":"";bt.style.borderColor=on?"#B0432B":"";bt.textContent=(on?"✕ ":"")+t12h(bt.dataset.wbkt);return}
     const bd=e.target.closest("[data-wbkdel]");if(bd){bkDayDel(bd.dataset.wbkdel);return}
     if(e.target.closest("[data-wpush]")){sendSitePush();return}
     if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
@@ -7461,7 +7481,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214192000";const APP_VER=122;   // both stamped by the publish script
+const APP_BUILD="20261214192100";const APP_VER=123;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
