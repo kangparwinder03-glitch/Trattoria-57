@@ -2552,7 +2552,17 @@ function kitchenEn(n){n=String(n||"");const it=ITEMS[n];
   const m=n.match(/^(.+)( \((?:Starter|XL)\))$/);if(m)return kitchenEn(m[1])+m[2];
   return CHEF_EN[n]||KIT_EN[n]||EN_OF[n]||(it&&it.en)||n}
 // kitchen lines carry that English name as "en" (the T57 Printer app prints it); "n" stays Italian for the bill, receipts and reports
-const withEn=(st,items)=>st==="bar"||!Array.isArray(items)?items:items.map(x=>{if(!x||!x.n)return x;const y=Object.assign({},x),e=kitchenEn(x.n);if(e&&e!==x.n)y.en=e;else delete y.en;return y});
+// deal names stay off kitchen tickets and the kitchen screen (owner, 14 Dec 2026): the chef only needs the dishes and their changes.
+// The "Monday offer" price line is skipped when its dishes are listed separately, and "Monday offer" is dropped from each dish's note.
+// The bill, receipts and reports keep both, as before.
+const dealNames=()=>[...new Set(Object.keys(ITEMS).filter(n=>ITEMS[n]&&ITEMS[n].deal).concat((dealsNow()||[]).map(D=>D&&D.n).filter(Boolean)))];
+const kitSkip=(x,items)=>!!(x&&isDeal(x.n)&&(((ITEMS[x.n].deal.slots||[]).length>0)||(x.lid&&(items||[]).some(y=>y&&y!==x&&y.of===x.lid))));
+function kitNote(note){const s=String(note||"");if(!s)return s;const ds=dealNames().map(d=>d.toLowerCase());
+  return s.split(", ").filter(p=>{const l=p.trim().toLowerCase();return !ds.some(d=>l===d||l.startsWith(d+" "))}).join(", ").trim()}
+const kitItems=items=>(items||[]).filter(x=>!kitSkip(x,items)).map(x=>{const k=kitNote(x.note);return k===(x.note||"")?x:Object.assign({},x,{note:k})});
+// kitchen lines also carry "kx" (skip this line) and "kn" (the note without the deal name) for the T57 Printer app
+const withEn=(st,items)=>st==="bar"||!Array.isArray(items)?items:items.map(x=>{if(!x||!x.n)return x;const y=Object.assign({},x),e=kitchenEn(x.n);if(e&&e!==x.n)y.en=e;else delete y.en;
+  if(kitSkip(x,items))y.kx=true;else delete y.kx;const k=kitNote(x.note);if(k!==(x.note||""))y.kn=k;else delete y.kn;return y});
 function addAliases(){for(const it in EN_OF){const e=EN_OF[it];if(ITEMS[it]&&(!ITEMS[e]||ITEMS[e].alias))ITEMS[e]=Object.assign({},ITEMS[it],{n:e,hidden:true,alias:it})}}
 const CATS=MENU.map(c=>c[0]);
 // "Specials" only shows when there's something on it (add them in ⭐ Manager → Edit menu & prices → Specials)
@@ -3962,7 +3972,7 @@ function renderStation(st){
       <div class="th">${t.walk?`<span class="tt" style="color:var(--olive-dk)">🍸 #${t.pno}</span><span class="tag">WALK-UP${t.pname?" · "+esc(t.pname):""}</span>`:t.dlv?`<span class="tt" style="color:#8a3324">🛵 #${t.pno}</span><span class="tag">DELIVERY${t.pname?" · "+esc(t.pname):""}${t.pat?` · <b class="patb">AT DOOR ${esc(t.pat)}</b>`:""}</span>`:t.pickup?`<span class="tt" style="color:#3f5f86">🍕 #${t.pno}</span><span class="tag">TAKEAWAY${t.pname?" · "+esc(t.pname):""}${t.pat?` · <b class="patb">FOR ${esc(t.pat)}</b>`:""}</span>`:`<span class="tt">${esc(t.label)}</span><span class="tag">#${t.no||""}</span>`}
         <span class="tm">${t.status==="served"?"Served "+timeOf(t.updatedAt):`${timeOf(t.createdAt)} · <b>⏱ ${mins<1?"now":mins+" min"}</b>`}</span></div>
       ${ot?"":`<div class="prog">${KSTEPS.map(([k,l],i)=>`<div class="pg${i<=si?" done":""}${i===si?" cur":""}"><i></i><span>${st==="bar"&&k==="preparing"?"Making":l}</span></div>`).join("")}</div>`}
-      <ul>${t.items.map(x=>x.v?`<li class="void"><b>${x.q}</b><span><s>${esc(x.n)}</s><i>VOID — don't make</i></span></li>`:`<li><b>${x.q}</b><span>${esc(x.n)}${x.wm?`<em class="wmtag">WITH MAINS</em>`:""}${x.ws?`<em class="wmtag">AS STARTER</em>`:""}${x.g?`<em class="kg">· ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${isAlg(x.note)?"⚠ ":""}${esc(x.note)}</i>`:""}</span></li>`).join("")}</ul>
+      <ul>${(st==="bar"?t.items:kitItems(t.items)).map(x=>x.v?`<li class="void"><b>${x.q}</b><span><s>${esc(x.n)}</s><i>VOID — don't make</i></span></li>`:`<li><b>${x.q}</b><span>${esc(x.n)}${x.wm?`<em class="wmtag">WITH MAINS</em>`:""}${x.ws?`<em class="wmtag">AS STARTER</em>`:""}${x.g?`<em class="kg">· ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${isAlg(x.note)?"⚠ ":""}${esc(x.note)}</i>`:""}</span></li>`).join("")}</ul>
       ${t.note?`<div class="tn${isAlg(t.note)?" alg":""}">⚠ ${esc(t.note)}</div>`:""}
       ${ot?`<div class="ta">${t.status==="served"?`<button class="bk" data-k="back">Undo</button>`:`<button class="go srv ready" data-k="ready">✓ ${st==="bar"?"Drinks ready":"Ready"}</button>`}</div>`
         :`<div class="ta">${si>0?`<button class="bk" data-k="back">Undo</button>`:""}${nb?`<button class="go ${nb[1]}" data-k="next">${nb[0]} →</button>`:""}</div>`}
@@ -5216,7 +5226,7 @@ async function delCore(list,why,closeAll){const by=waiter?waiter.name:"Manager";
     const items=t.items.map(x=>x.v?x:Object.assign({},x,{v:true,vr:"Deleted · "+why,vb:by}));
     await patchTicket(t,Object.assign({items,status:"served"},closeAll?{closed:true}:{}));
     if(wasLive&&canThermal())printJob(stOf(t),"cancel","CANCELLED "+t.label,[{t:"*** CANCELLED ***",a:"c",b:1,s:2},{t:t.label+" · order "+(t.no||""),a:"c"},{rule:"-"},
-      ...t.items.filter(x=>!x.v).map(x=>({t:x.q+" x "+(stOf(t)==="bar"?x.n:x.en||kitchenEn(x.n)),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}],"small")}}
+      ...(stOf(t)==="bar"?t.items:kitItems(t.items)).filter(x=>!x.v).map(x=>({t:x.q+" x "+(stOf(t)==="bar"?x.n:x.en||kitchenEn(x.n)),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}],"small")}}
 // ---- Report → All orders: every order that day, open any, delete (manager) ----
 let aoOpen=null,aoDel=null,aoF="all";
 function openAllOrders(){aoOpen=null;aoDel=null;aoF="all";
@@ -5287,7 +5297,7 @@ const kitCopies=()=>Math.max(1,Math.min(5,Math.floor(+((typeof printers!=="undef
 function kitLines(t,head){const L=[PL.t("*** KITCHEN ***","c",1)];if(head)L.push(PL.t(head,"c",1,2));
   L.push(PL.t(t.label,"c",1,3),PL.t("order #"+(t.no||"")+" · "+timeOf(t.createdAt)+(t.byName?" · "+t.byName:""),"c",1),PL.rule("="));
   if(t.pickup&&!t.walk&&stOf(t)!=="bar")L.push(PL.t(t.dlv?"AT THE DOOR":"COLLECTION TIME","c",1),PL.t(t.pat||"ASAP","c",1,3),PL.rule("="));
-  t.items.filter(x=>!x.v).forEach(x=>{L.push(PL.t(`${x.q} x ${x.en||kitchenEn(x.n)}`,"l",1,2));if(x.g)L.push(PL.t("   for: "+x.g,"l",1));
+  (stOf(t)==="bar"?t.items:kitItems(t.items)).filter(x=>!x.v).forEach(x=>{L.push(PL.t(`${x.q} x ${x.en||kitchenEn(x.n)}`,"l",1,2));if(x.g)L.push(PL.t("   for: "+x.g,"l",1));
     if(x.note)L.push(PL.t((isAlg(x.note)?"   > !! ":"   > ")+x.note,"l",1,isAlg(x.note)?2:1))});
   if(t.note)L.push(PL.rule(),PL.t("NOTE: "+t.note,"l",1,2));L.push(PL.rule("="));return L}
 function reprintTo(to,t,title){if(to==="kitchen"){const L=kitLines(t,"REPRINT");for(let i=0;i<kitCopies();i++)printJob("kitchen","order","REPRINT "+title,L,"small",null,null,i>0)}
@@ -6882,7 +6892,7 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   const sec=(title,list)=>{if(!list.length)return;L.push(PL.gap());L.push(PL.t(title,"c",1,2));L.push(PL.rule());
     list.forEach(i=>{L.push(PL.t(`${i.q||1} x ${kitchenEn(i.n)}`,"l",1,2));if(i.g)L.push(PL.t("   for: "+i.g,"l",1));
       if(Array.isArray(i.pc))i.pc.filter(v=>typeof v==="string"&&v).forEach(v=>L.push(PL.t("   - "+v)));
-      if(i.px)L.push(PL.t("   + "+i.px));if(i.dn&&!String(i.note||"").includes(i.dn))L.push(PL.t("   > "+i.dn,"l",1));if(i.note)L.push(PL.t((isAlg(i.note)?"   > !! ":"   > ")+i.note,"l",1,isAlg(i.note)?2:1))})};
+      if(i.px)L.push(PL.t("   + "+i.px));{const kn=kitNote(i.note);if(kn)L.push(PL.t((isAlg(kn)?"   > !! ":"   > ")+kn,"l",1,isAlg(kn)?2:1))}})};
   const food=items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station!=="bar"||!ITEMS[i.n]);
   sec("STARTERS",food.filter(i=>crs(i)==="s"));sec("MAINS",food.filter(i=>crs(i)!=="s"&&crs(i)!=="d"));sec("DESSERTS",food.filter(i=>crs(i)==="d"));
   sec("DRINKS (bar)",items.filter(i=>ITEMS[i.n]&&ITEMS[i.n].station==="bar"));
