@@ -2166,7 +2166,8 @@ $("shSave").onclick=()=>{
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
     sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
-  if(old){if(old.pre)nb.pre=old.pre;if(old.dep)nb.dep=old.dep;if(old.web)nb.web=true;if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
+  if(old){if(old.pre)nb.pre=old.pre;if(old.dep)nb.dep=old.dep;if(webBk(old))nb.web=true;   // online stays online (owner, 14 Dec): older website bookings were only known by "Website" in the notes, so editing the notes lost it
+  if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
     if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
     else if(slot==="add")placeBooking(state,L,nb);
@@ -7454,7 +7455,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214170817";const APP_VER=120;   // both stamped by the publish script
+const APP_BUILD="20261214184500";const APP_VER=121;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
