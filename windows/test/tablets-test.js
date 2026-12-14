@@ -16,7 +16,7 @@ const mock = spawn(process.execPath, [path.join(__dirname, "mock.js"), out, "543
 // the website, with a test hook to look inside the app
 const docs = path.join(__dirname, "..", "..", "docs"), site = path.join(out, "site"); fs.mkdirSync(site);
 for (const f of fs.readdirSync(docs)) fs.copyFileSync(path.join(docs, f), path.join(site, f));
-let html = fs.readFileSync(path.join(site, "index.html"), "utf8"); const i = html.lastIndexOf("})();");
+let html = fs.readFileSync(path.join(site, "index.html"), "utf8"); const i = html.indexOf("\n", html.indexOf('"use strict";', html.indexOf("<script>\n(function(){"))) + 1;   // inside the app's own code (the page has other small scripts after it)
 fs.writeFileSync(path.join(site, "index.html"), html.slice(0, i) + "window.__ev=s=>eval(s);\n" + html.slice(i));
 http.createServer((q, s) => { const f = path.join(site, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/^\/+/, "") || "index.html");
   fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200); s.end(b); }); }).listen(54342, "127.0.0.1");
