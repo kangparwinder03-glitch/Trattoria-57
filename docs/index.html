@@ -2806,7 +2806,7 @@ function cleanTicket(id,d){
   const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
   const tables=Array.isArray(d.tables)?d.tables.map(Number).filter(i=>i>=1&&i<=N):[];
   return {id,date:str(d.date,10),tables,label:str(d.label,30),items,note:str(d.note,200),
-    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web,dlv:str(d.dlv,160),dmi:Math.max(0,+d.dmi||0),dfee:Math.max(0,+d.dfee||0)};
+    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web,dlv:str(d.dlv,160),dmi:Math.max(0,+d.dmi||0),dfee:Math.max(0,+d.dfee||0),placed:+d.placed||0};
 }
 function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
 function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,80).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
@@ -5286,6 +5286,7 @@ const kitCopies=()=>Math.max(1,Math.min(5,Math.floor(+((typeof printers!=="undef
 // a kitchen order slip in the chef's wording, big and bold (no prices): what anything reprinted on the kitchen printer looks like
 function kitLines(t,head){const L=[PL.t("*** KITCHEN ***","c",1)];if(head)L.push(PL.t(head,"c",1,2));
   L.push(PL.t(t.label,"c",1,3),PL.t("order #"+(t.no||"")+" · "+timeOf(t.createdAt)+(t.byName?" · "+t.byName:""),"c",1),PL.rule("="));
+  if(t.pickup&&!t.walk&&stOf(t)!=="bar")L.push(PL.t(t.dlv?"AT THE DOOR":"COLLECTION TIME","c",1),PL.t(t.pat||"ASAP","c",1,3),PL.rule("="));
   t.items.filter(x=>!x.v).forEach(x=>{L.push(PL.t(`${x.q} x ${x.en||kitchenEn(x.n)}`,"l",1,2));if(x.g)L.push(PL.t("   for: "+x.g,"l",1));
     if(x.note)L.push(PL.t((isAlg(x.note)?"   > !! ":"   > ")+x.note,"l",1,isAlg(x.note)?2:1))});
   if(t.note)L.push(PL.rule(),PL.t("NOTE: "+t.note,"l",1,2));L.push(PL.rule("="));return L}
@@ -5328,7 +5329,7 @@ function coBill(list,src){
   const at=R?R.cx.at:Math.max(...list.map(x=>x.updatedAt||x.createdAt));
   const staff=[...new Set(list.map(x=>x.byName).filter(Boolean).concat(R?R.pays.map(p=>p.who).filter(Boolean):[]))];
   return {id:(R?R.a:t0).id,list,R,B,head,who:R?R.who:head+(t0.pname?" · "+t0.pname:""),icon:t0.walk?"🍸":t0.pickup?"🍕":"🪑",
-    voids,orig,tip,state,at,opened:t0.createdAt,staff,pname:t0.pname||"",
+    voids,orig,tip,state,at,opened:Math.min(...list.map(placedOf)),staff,pname:t0.pname||"",
     label:state==="paid"?"Paid "+(pt.paid==="split"?"split":pt.paid):state==="del"?(list.every(x=>x.rejected)?"Rejected":"Deleted"):"Closed · not paid"}}
 function coMatch(C,f,q){f=f||coF;q=(q==null?coQ:q).trim().toLowerCase();
   if(f==="paid"&&C.state!=="paid")return false;
@@ -5374,7 +5375,9 @@ function renderClosedRows(){const el=$("coRows");if(!el)return;
 // what happened, in time order (voids and discounts have no time of their own: they sit between the orders and the payment)
 function coEvents(C){const ev=[],B=C.B,payAt=C.R?Math.min(...C.R.pays.map(p=>p.at||C.at)):C.at,mid=payAt-1;
   C.list.forEach(t=>{const st=stOf(t)==="bar"?"bar":"kitchen",n=t.items.reduce((a,i)=>a+i.q,0);
-    ev.push({at:t.createdAt,ic:t.qr?"📱":st==="bar"?"🍷":"🍳",tx:`${t.qr?"QR order":"Order"}${t.no?" #"+t.no:""} sent to the ${st}`,sub:`${n} item${n===1?"":"s"}${t.byName?" · "+t.byName:""}`});
+    const pl=placedOf(t),late=t.createdAt-pl>60000;   // held for a later time: taken first, sent to the kitchen later
+    if(late)ev.push({at:pl,ic:t.web?"🌐":"📝",tx:`${t.web?"Website order":"Order"}${t.no?" #"+t.no:""} taken${t.pat?" · for "+t.pat:""}`,sub:`${n} item${n===1?"":"s"}${t.byName?" · "+t.byName:""}`});
+    ev.push({at:t.createdAt,ic:t.qr?"📱":st==="bar"?"🍷":"🍳",tx:`${t.qr?"QR order":"Order"}${t.no?" #"+t.no:""} sent to the ${st}`,sub:late?`Held until ${t.pat?"before collection at "+t.pat:"fired"}`:`${n} item${n===1?"":"s"}${t.byName?" · "+t.byName:""}${t.pat&&t.pickup?" · for "+t.pat:""}`});
     if(t.rejected)ev.push({at:t.updatedAt||t.createdAt,ic:"🚫",tx:`QR order${t.no?" #"+t.no:""} rejected`,cls:"ev-x"});
     if(t.tSrv&&!t.rejected)ev.push({at:t.tSrv,ic:"✅",tx:`Order${t.no?" #"+t.no:""} marked ready by the ${st}`});
     t.items.filter(i=>i.v).forEach(i=>{const del=/^Deleted · /.test(i.vr||"");
@@ -5589,6 +5592,9 @@ const STARTER_CATS=new Set(["Starters","Garlic Pizzas"]);
 function courseOf(n){const it=ITEMS[n];if(!it||it.station==="bar")return "";if(it.c)return it.c;return STARTER_CATS.has(it.cat)?"s":it.cat==="Desserts"?"d":"m"}
 function courseSplit(c){const food=c.filter(x=>ITEMS[x.n].station!=="bar");const st=food.filter(x=>courseOf(x.n)==="s"),mn=food.filter(x=>courseOf(x.n)!=="s");
   return st.length&&mn.length?{st,mn}:null}
+// when the order was really taken: a held order's createdAt becomes the time the kitchen got it.
+// Older held website orders paid by card before this was saved: the card payment is when it came in.
+const placedOf=t=>t.placed||(t.web&&t.paidAt&&t.paidAt<t.createdAt?t.paidAt:0)||t.createdAt;
 // ---- scheduled pickups: "ready for 19:30" — the kitchen gets it PICK_LEAD minutes before (drinks 5 min before) ----
 const PICK_LEAD=20;
 function patFireAt(pat,st){const [h,m]=pat.split(":").map(Number);const d=new Date();d.setHours(h,m,0,0);return d.getTime()-(st==="bar"?5:PICK_LEAD)*60000}
@@ -5622,7 +5628,7 @@ function patChips(){setTimeout(()=>{const el=$("patW");if(el&&!el._w){el._w=1;wh
   return wheelHtml("patW",ord.pat)}
 async function setPickupTime(pat){
   const list=ordTickets().filter(t=>!t.closed);
-  for(const t of list)await patchTicket(t,{pat,wait:false,fireAt:0,createdAt:t.wait?Date.now():t.createdAt})
+  for(const t of list)await patchTicket(t,{pat,wait:false,fireAt:0,createdAt:t.wait?Date.now():t.createdAt,placed:placedOf(t)})
   ord.pat=pat;renderOrder();toast(pat?`⏰ Ready for ${pat} — tell the kitchen, the ticket already printed`:"Changed to ASAP — tell the kitchen")}
 $("oStrip").addEventListener("click",e=>{const b=e.target.closest("[data-pat]");if(!b||!ord)return;
   if(b.dataset.pat==="now"){fireMains(ordTickets().filter(t=>t.wait&&!t.closed).map(t=>t.id));return}
@@ -5633,10 +5639,10 @@ $("oStrip").addEventListener("click",e=>{const b=e.target.closest("[data-pat]");
 // any open tablet moves scheduled orders into the kitchen when their time comes (safe if two do it at once)
 setInterval(()=>{if(typeof view==="undefined"||view==="guest"||readOnly)return;const now=Date.now();
   tickets.filter(t=>t.wait&&t.fireAt&&t.fireAt<=now&&(!t.closed||t.web)&&!t.rejected)   // website orders paid by card are closed already but still need cooking
-  .forEach(t=>patchTicket(t,{wait:false,createdAt:now,firedAt:now,firedBy:"⏰ Scheduled"}).catch(()=>{}))},15000);
+  .forEach(t=>patchTicket(t,{wait:false,createdAt:now,firedAt:now,firedBy:"⏰ Scheduled",placed:placedOf(t)}).catch(()=>{}))},15000);
 async function fireMains(ids){if(readOnly){toast("View only");return}
   const list=tickets.filter(t=>ids.includes(t.id)&&t.wait);if(!list.length)return;
-  for(const t of list)await patchTicket(t,{wait:false,createdAt:Date.now(),firedAt:Date.now(),firedBy:waiter?waiter.name:""});
+  for(const t of list)await patchTicket(t,{wait:false,createdAt:Date.now(),firedAt:Date.now(),firedBy:waiter?waiter.name:"",placed:placedOf(t)});
   alexaSay(list.map(t=>Object.assign({},t,{wait:false})));
   toast("🔥 Mains fired — "+list.map(t=>t.label).join(", "));ticketsChanged()}
 document.addEventListener("click",e=>{const b=e.target.closest(".heldbar [data-fire]");if(b){e.stopPropagation();fireMains([b.dataset.fire])}},true);
@@ -7455,7 +7461,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214184500";const APP_VER=121;   // both stamped by the publish script
+const APP_BUILD="20261214192000";const APP_VER=122;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

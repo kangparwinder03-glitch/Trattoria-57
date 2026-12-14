@@ -111,7 +111,6 @@ async function spDays() {
   return spCache.days;
 }
 const STEP = 15;          // collection times every 15 minutes
-const PICK_LEAD = 20;     // the kitchen gets a scheduled order 20 minutes before collection (drinks 5) — same as the app
 
 type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: number; tk?: boolean; ch?: string[]; xl?: number; ex?: string[]; only?: number; op?: string[]; ck?: number; al?: number };
 type Ad = { p: number; kn?: string; tk?: boolean; l: string; ask?: string; sauce?: boolean };
@@ -499,7 +498,6 @@ async function place(id: string, how: Doc) {
   for (let i = 0; i < 40; i++) if (await claim("claims", `no-${date}-${no0 + i}`, { kind: "no", n: no0 + i, date, at: now, by: "Website" })) { no = no0 + i; break; }
 
   const paid = how.pay === "card", dlv = o.kind === "delivery";
-  const fire = o.pat ? ukToday(o.pat, now) : 0;
   const head = dlv ? `🛵 DELIVERY · PAID BY CARD · ${o.addrLine || ""}${o.addr?.info ? " (" + o.addr.info + ")" : ""} · ${o.miles} mi`
     : paid ? `🌐 WEBSITE · PAID BY CARD` : `🌐 WEBSITE · CASH ON COLLECTION £${o.total.toFixed(2)}`;
   const made: string[] = [];
@@ -507,8 +505,9 @@ async function place(id: string, how: Doc) {
   if (dlv && o.fee > 0) items.push({ n: "Delivery charge", q: 1, p: o.fee, note: `${o.miles} miles`, tk: false });
   {
     const st = "kitchen";
-    const lead = (dlv ? PICK_LEAD + 15 : PICK_LEAD) * 60000;          // later times: the kitchen gets it 20 minutes before (35 for delivery)
-    const wait = !!fire && fire - lead > now + 60000;
+    // the kitchen gets it the moment it's placed (owner, 14 Dec: "shouldn't it have printed the very minute it was paid for?"),
+    // even for a later time: the slip has COLLECTION TIME in big letters, and the kitchen starts it when it suits them.
+    // (It used to be held until 20 minutes before collection, 35 for delivery.)
     const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "wk";
     const t: Doc = {
       id: tid, date, tables: [], station: st, label: (dlv ? "Delivery #" : "Takeaway #") + pno,
@@ -525,7 +524,6 @@ async function place(id: string, how: Doc) {
       pickup: true, walk: false, pno, pname: o.name, pphone: o.phone, pat: o.pat || "", web: true, webId: id,
     };
     if (o.tko && !dlv) t.tko = o.tko;
-    if (wait) { t.wait = true; t.fireAt = fire - lead; }
     if (paid) { t.closed = true; t.paid = "card"; t.paidAt = now; }
     await putDoc("tickets", tid, t);
     made.push(tid);
