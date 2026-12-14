@@ -72,6 +72,43 @@ end $$;
 revoke all on function public.t57_pre_put(text, text, text, jsonb, text) from public, anon, authenticated;
 grant execute on function public.t57_pre_put(text, text, text, jsonb, text) to service_role;
 
+-- 📅 Online bookings by date (Dec 2026, ⭐ Manager → Website manager → "Online bookings by date"): the till keeps
+-- settings/web bk:[{d:"2026-12-24", off:true|false, left:5, at:<ms when set>, why:""}]. off = no online bookings that day.
+-- Otherwise "left" more online bookings are taken from the moment it was set ("at"); each website or app booking placed
+-- on a table after that uses one up. A day not in the list has no limit (the floor plan still decides).
+-- Answers null (no limit), {"off":true} or {"left":<how many still allowed, never below 0>}.
+create or replace function public.t57_bk_day(d date) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare e jsonb; lim int; since bigint; used int;
+begin
+  select x into e from t57_docs w,
+    jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
+   where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(x) = 'object' and x ->> 'd' = d::text limit 1;
+  if e is null then return null; end if;
+  if coalesce(e ->> 'off', 'false') = 'true' then return '{"off":true}'::jsonb; end if;
+  if coalesce(e ->> 'left', '') !~ '^\d{1,3}$' then return null; end if;
+  lim := (e ->> 'left')::int;
+  since := case when coalesce(e ->> 'at', '') ~ '^\d{1,15}$' then (e ->> 'at')::bigint else 0 end;
+  select count(*) into used from t57_docs where coll = 'webbook' and data ->> 'date' = d::text and data ->> 'status' = 'placed'
+     and coalesce(data ->> 'at', '') ~ '^\d{1,15}$' and (data ->> 'at')::bigint >= since;
+  return jsonb_build_object('left', greatest(lim - used, 0));
+end $$;
+revoke all on function public.t57_bk_day(date) from public, anon, authenticated;
+grant execute on function public.t57_bk_day(date) to service_role;
+
+-- the days (today on) the website should show as closed for online booking: [{"d":"2026-12-24","why":"Christmas Eve"}].
+-- Only the dates and the reason: nothing about how many bookings there are.
+create or replace function public.t57_book_days() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('d', x ->> 'd', 'why', left(coalesce(x ->> 'why', ''), 60)) order by x ->> 'd'), '[]'::jsonb)
+    from t57_docs w, jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
+   where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(x) = 'object' and coalesce(x ->> 'd', '') ~ '^\d{4}-\d\d-\d\d$'
+     and (x ->> 'd')::date >= (now() at time zone 'Europe/London')::date
+     and (coalesce(x ->> 'off', 'false') = 'true' or coalesce(public.t57_bk_day((x ->> 'd')::date) ->> 'left', '1') = '0');
+$$;
+revoke all on function public.t57_book_days() from public;
+grant execute on function public.t57_book_days() to anon, authenticated;
+
 -- The booking itself. Answers {"r":"ok","ref":"KX4P"} (booked, pending on the till), {"r":"full"} or {"r":"no"} (refused).
 -- t57_web_book below gives the old answer (true / null / false) to website pages and app versions from before references.
 drop function if exists public.t57_web_book(jsonb);
@@ -91,6 +128,7 @@ declare
   best_lead int := 0; best_seats int := 999; best_name text; best_ids int[];
   booking jsonb; qid text; key text; code text := ''; dup text;
   refused constant jsonb := '{"r":"no"}';
+  cap jsonb;
 begin
   if r is null or jsonb_typeof(r) <> 'object' or length(r::text) > 2000 then return refused; end if;
   begin d := (r ->> 'date')::date; exception when others then return refused; end;
@@ -143,6 +181,13 @@ begin
        and regexp_replace(coalesce(b -> 'guests' -> 0 ->> 'phone', ''), '\D', '', 'g') = digits
      limit 1;
   if found then return jsonb_build_object('r', 'ok', 'ref', dup); end if;
+
+  -- 📅 online bookings switched off for this day, or its online bookings used up (Website manager). Checked while the
+  -- day's floor plan is locked, so two bookings at once can't both take the last one.
+  cap := public.t57_bk_day(d);
+  if cap is not null and (cap ->> 'off' = 'true' or (cap ->> 'left')::int <= 0) then
+    return jsonb_build_object('r', 'full', 'day', case when cap ->> 'off' = 'true' then 'off' else 'full' end);
+  end if;
 
   -- today: tables with an open order count as taken for one sitting from now
   if d = today then
@@ -274,6 +319,9 @@ begin
   if d = today and tm < now_m then return false; end if;
   if n < 7 or n > 20 or nm = '' or length(digits) < 10 then return false; end if;
   if em <> '' and em !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then return false; end if;
+
+  -- 📅 online bookings switched off for this day (Website manager): no enquiries either, the website asks them to call
+  if coalesce(public.t57_bk_day(d) ->> 'off', '') = 'true' then return false; end if;
 
   -- the same flood limits as bookings (they share the "webbook" record)
   if (select count(*) from t57_docs where coll = 'webbook' and data ->> 'digits' = digits and updated_at > now() - interval '1 day') >= 3 then return false; end if;

@@ -6138,7 +6138,7 @@ function cleanWeb(v){v=v&&typeof v==="object"?v:{};const n=v.notice||{},bd=x=>ty
     tagline:str(v.tagline,40),intro:str(v.intro,300),offerLine:str(v.offerLine,60),offerFine:str(v.offerFine,100),menuNote:str(v.menuNote,200),
     hoursNote:str(v.hoursNote,200),bookNote:str(v.bookNote,200),aboutTitle:str(v.aboutTitle,80),about:str(v.about,2000),
     tiles:[0,1,2,3].map(i=>{const t=Array.isArray(v.tiles)&&v.tiles[i]||{};return {t:str(t.t,30),p:str(t.p,260)}}),
-    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),days:cleanSpDays(v.days),
+    pop:cleanPop(v.pop),links:cleanWebLinks(v.links),days:cleanSpDays(v.days),bk:cleanBkDays(v.bk),
     updatedAt:+v.updatedAt||0,by:str(v.by,40)}}
 // 🎁 Pop-up offer: a box with a picture, title, description and price that shows when someone opens the website.
 // The picture is kept on its own (settings/webpic) so the rest stays small; the website loads it by its version number.
@@ -6175,6 +6175,52 @@ function spDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wSdD"),open=
   if(open&&!f){const h=WEEK_HOURS[new Date(d+"T12:00:00").getDay()]||["16:30","21:00"];f=h[0];t=h[1]}
   const F=siteForm();F.days=cleanSpDays([{d,open,from:f,to:t,why:v("wSdW")},...F.days.filter(x=>x.d!==d)]);saveSite(F)}
 function spDayDel(d){const F=siteForm();F.days=F.days.filter(x=>x.d!==d);saveSite(F)}
+// 🎟 Online bookings by date (v118): for a busy day (Christmas) the manager either switches online bookings off for that
+// date, or says how many more online bookings to take ("5 left"). Kept in settings/web as bk:[{d,off,left,at}]: "left"
+// counts from the moment it was set (at), and every website or app booking placed after that uses one up. The database
+// checks it on every booking (supabase/web-bookings.sql, t57_bk_day), and the website shows the day as "full: please call".
+// Phone bookings aren't limited by it: staff keep adding those on the floor plan as normal.
+function cleanBkDays(a){const seen=new Set(),out=[];
+  (Array.isArray(a)?a:[]).forEach(x=>{if(!x||typeof x!=="object")return;const d=typeof x.d==="string"&&/^\d{4}-\d\d-\d\d$/.test(x.d)?x.d:"";
+    if(!d||seen.has(d))return;seen.add(d);const off=!!x.off,left=Math.max(0,Math.min(999,Math.floor(+x.left)||0));
+    out.push(off?{d,off:true,left:0,at:+x.at||0}:{d,off:false,left,at:+x.at||0})});
+  return out.sort((a,b)=>a.d<b.d?-1:1).slice(0,60)}
+// how many online bookings have been taken since the limit was set, and how many bookings are on that day's floor plan
+let bkDayInfo={};
+async function loadBkDayInfo(list){if(!db)return;
+  await Promise.all(list.map(async x=>{const k=x.d+":"+x.at;let used=null,plan=null,web=null;
+    try{const sn=await db.collection("webbook").where("date","==",x.d).get();used=sn.docs.map(r=>r.data()||{}).filter(b=>b.status==="placed"&&(+b.at||0)>=x.at).length}catch(_){}
+    try{const st=await loadDay(x.d);const L=[...Object.values(st.bookings||{}),...Object.values(st.later||{})].filter(b=>b&&typeof b==="object"&&!["cancelled","noshow"].includes(b.status));
+      plan=L.length;web=L.filter(b=>b.web).length}catch(_){}
+    bkDayInfo[k]={used,plan,web}}));
+  list.forEach(x=>{const el=$("wBk-"+x.d);if(el)el.innerHTML=bkDayLine(x)})}
+function bkDayLine(x){const i=bkDayInfo[x.d+":"+x.at]||{};
+  const fp=i.plan==null?"":`On the floor plan: ${i.plan} booking${i.plan===1?"":"s"}${i.web?` (${i.web} online)`:""}`;
+  if(x.off)return `Customers are asked to call. ${fp}`;
+  const set=x.at?" since "+new Date(x.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+  const now=i.used==null?"":`${i.used} taken${set}. `;
+  return now+fp}
+function bkDaysHtml(w){const t=ukDay(),list=w.bk.filter(x=>x.d>=t);
+  const lbl=k=>new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:k.slice(0,4)===t.slice(0,4)?undefined:"numeric"});
+  const left=x=>{const i=bkDayInfo[x.d+":"+x.at];return i&&i.used!=null?Math.max(0,x.left-i.used):null};
+  const head=x=>{if(x.off)return "⛔ Online bookings OFF";const l=left(x);return l==null?`Up to ${x.left} more online booking${x.left===1?"":"s"}`:l===0?`🔴 Full online (all ${x.left} taken)`:`🟢 ${l} of ${x.left} online booking${x.left===1?"":"s"} left`};
+  setTimeout(()=>loadBkDayInfo(list).then(()=>{if(xKind==="site"&&$("wBkList"))$("wBkList").innerHTML=bkRows()}),0);
+  const bkRows=()=>list.map(x=>`<div class="gprow"><span><b>${esc(lbl(x.d))}: ${head(x)}</b><small id="wBk-${x.d}">${bkDayLine(x)}</small></span><button class="btn sec" data-wbkdel="${x.d}" aria-label="Remove ${esc(lbl(x.d))}">Remove</button></div>`).join("");
+  return `<div class="gl-title"><span>🎟 Online bookings by date</span><em>${list.length||"None"}</em></div>
+   <p class="trial">For a busy day like Christmas: pick the date, then either switch online bookings off for that day, or type how many more online bookings to take. When they're used up (or it's off), the website and the app show that day as full and ask customers to call. Phone bookings aren't affected. Online bookings already made stay as they are.</p>`+
+   (list.length?`<div id="wBkList">${bkRows()}</div>`:`<p class="trial">No limits. Online bookings take any free table on the floor plan.</p>`)+
+   `<div class="pqrow" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px">
+     <div class="fld" style="margin:0;min-width:150px"><label for="wBkD">Date</label><input id="wBkD" type="date" min="${t}"></div>
+     <div class="fld" style="margin:0;min-width:150px"><label for="wBkO">Online bookings that day</label><select id="wBkO" onchange="document.getElementById('wBkNw').style.display=this.value==='1'?'none':''"><option value="0">Limit them</option><option value="1">Switch off</option></select></div>
+     <div class="fld" id="wBkNw" style="margin:0;width:170px"><label for="wBkN">How many more online bookings</label><input id="wBkN" type="number" min="0" max="999" inputmode="numeric" placeholder="e.g. 5"></div>
+     <button class="btn pri" data-wbkadd>Save for that day</button></div>
+   <p class="trial" style="margin-top:-6px">Setting a number again starts a fresh count from now. 0 = full. Saves straight away.</p>`}
+function bkDayAdd(){const v=id=>(($(id)||{}).value||"").trim(),d=v("wBkD"),off=v("wBkO")==="1",n=v("wBkN");
+  if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast("Pick the date first");return}
+  if(d<ukDay()){toast("That date has passed");return}
+  if(!off&&!/^\d{1,3}$/.test(n)){toast("Type how many more online bookings to take (0 = full), or choose Switch off");return}
+  const F=siteForm();F.bk=cleanBkDays([{d,off,left:off?0:+n,at:Date.now()},...F.bk.filter(x=>x.d!==d)]);saveSite(F)}
+function bkDayDel(d){const F=siteForm();F.bk=F.bk.filter(x=>x.d!==d);saveSite(F)}
 // 👥 Visitors: how many different people opened the website each day (not the owner's own devices). The order service
 // counts them without cookies and keeps one number per day in webstats/days, plus totals per day (below) (see supabase/web-visits.sql).
 let webStats={},webStatsUnsub=null;
@@ -6228,6 +6274,8 @@ function openSiteMgr(){webPicNew="";webPicDel=false;if(webUnsub){try{webUnsub()}
     if(e.target.closest("[data-wsave]")){saveSite(siteForm());return}
     if(e.target.closest("[data-wsadd]")){spDayAdd();return}
     const sd=e.target.closest("[data-wsdel]");if(sd){spDayDel(sd.dataset.wsdel);return}
+    if(e.target.closest("[data-wbkadd]")){bkDayAdd();return}
+    const bd=e.target.closest("[data-wbkdel]");if(bd){bkDayDel(bd.dataset.wbkdel);return}
     if(e.target.closest("[data-wpush]")){sendSitePush();return}
     if(e.target.closest("[data-woff]")){const f=siteForm();f.notice.on=false;saveSite(f);return}
     if(e.target.closest("[data-wpic]")){$("wPicF").click();return}
@@ -6254,7 +6302,7 @@ async function saveSite(d){if(readOnly){toast("View only");return}if(!db){toast(
   if(bad){toast("Links must be full web addresses starting https://");return}
   if(webPicNew){const pv=Date.now();try{await db.doc("settings/webpic").set({pic:webPicNew,v:pv})}catch(e){toast("Couldn't save the picture — try a smaller one");return}d.pop.v=pv;webPicNew=""}
   else if(webPicDel){d.pop.v=0;webPicDel=false}
-  d=cleanWeb(d);d.days=d.days.filter(x=>x.d>=ukDay());d={...d,updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
+  d=cleanWeb(d);d.days=d.days.filter(x=>x.d>=ukDay());d.bk=d.bk.filter(x=>x.d>=ukDay());d={...d,updatedAt:Date.now(),by:str((typeof myName==="function"?myName():"")||"Manager",40)};webDoc=d;
   try{await db.doc("settings/web").set(d);toast("Saved: on the website now")}catch(e){toast("Couldn't save — try again");return}renderSiteMgr()}
 // the notice, sent to the customer app as well (same route as the App manager's "Send a notification")
 function sendSitePush(){const b=str((($("wNotX")||{}).value||"").trim(),180);
@@ -6285,6 +6333,7 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
   const std=k=>"Standard: "+WEB_STD[k];
   $("xBody").innerHTML=
     `<div id="wVisits">${visitorsHtml()}</div>`+
+    bkDaysHtml(w)+
     spDaysHtml(w)+
     `<p class="trial">Change the words on the website here. Leave a box empty to keep the standard wording (shown in grey). Tap <b>Save changes</b> at the bottom: the website shows it the next time it's opened.</p>`+
     `<div class="gl-title"><span>📢 Notice bar (top of the website)</span><em>${esc(webNoticeState(N))}</em></div>
@@ -7389,7 +7438,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261214124921";const APP_VER=117;   // both stamped by the publish script
+const APP_BUILD="20261214125833";const APP_VER=118;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
