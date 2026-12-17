@@ -25,7 +25,8 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
     else if (pat.trim()) p.size(2, 2).line("FOR " + pat).size(1, 1);
     // takeaway number: kitchen prints it as big as the collection time, centred, so it can be called out at a glance
     const n = bar ? 2 : 4;
-    p.align(1).line("TAKEAWAY").size(n, n).line("#" + int(t.pno)).size(1, 1).align(0);
+    // owner, Dec 2026: TAKEAWAY itself printed bigger on the kitchen slip
+    p.align(1); if (!bar) p.size(2, 2); p.line("TAKEAWAY").size(n, n).line("#" + int(t.pno)).size(1, 1).align(0);
     const who = [str(t.pname), str(t.pphone)].filter(s => s.trim()).join(" · ");
     if (who.trim()) p.wline(who);
   } else p.size(2, 2).line(str(t.label).toUpperCase()).size(1, 1);
@@ -49,6 +50,7 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
   else items.forEach((x, i) => { if (!skip(x)) order.push(i); });
   let lastC = null;
   const paper = cols >= 48 ? 576 : 384;
+  const tk = t.pickup ? 1.12 : 1;   // takeaways (owner, Dec 2026): dishes and options bigger again
   for (const i of order) {
     const x = items[i];
     if (grouped) {
@@ -68,9 +70,9 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
     const isAlg = note.trim() !== "" && ALG.test(note);
     if (isAlg) alg = true;
     if (!bar) {
-      p.image(pics.textPic(`${q}x ${dish}`, paper, big ? 64 : 52, 40));
+      p.image(pics.textPic(`${q}x ${dish}`, paper, (big ? 64 : 52) * tk, 40));
       if (guest.trim()) p.bold(true).size(1, 2).line("   for: " + guest).size(1, 1).bold(false);
-      if (note.trim()) p.image(pics.textPic((isAlg ? "> !! " : "> ") + note, paper, big ? 52 : 42, 32));
+      if (note.trim()) p.image(pics.textPic((isAlg ? "> !! " : "> ") + note, paper, (big ? 52 : 42) * tk, 32));
       p.feed(1);
     } else if (big) {
       p.bold(true).size(2, 2).wline(name).size(1, 1).bold(false);

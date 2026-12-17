@@ -106,7 +106,8 @@ object Format {
             if (!bar) { line("COLLECTION TIME"); size(4, 4).line(if (pat.isNotBlank()) pat else "ASAP").size(1, 1); bar(8) }
             else if (pat.isNotBlank()) size(2, 2).line("FOR $pat").size(1, 1)
             // takeaway number: kitchen prints it as big as the collection time, centred, so it can be called out at a glance
-            align(1).line("TAKEAWAY").size(if (bar) 2 else 4, if (bar) 2 else 4).line("#" + t.optInt("pno")).size(1, 1).align(0)
+            // owner, Dec 2026: TAKEAWAY itself printed bigger on the kitchen slip
+            align(1); if (!bar) size(2, 2); line("TAKEAWAY").size(if (bar) 2 else 4, if (bar) 2 else 4).line("#" + t.optInt("pno")).size(1, 1).align(0)
             val who = listOf(t.optString("pname"), t.optString("pphone")).filter { it.isNotBlank() }.joinToString(" · ")
             if (who.isNotBlank()) wline(who)
             // website orders (owner, Dec 2026): a big white-on-black banner so nobody misses how it's paid
@@ -163,9 +164,11 @@ object Format {
             if (!bar) {
                 // kitchen: no prices. Dish ("1x Garlic Mushrooms") and options drawn big and heavy, normal letter spacing
                 val paper = if (cols >= 48) 576 else 384
-                image(TextPic.make("${q}x $dish", paper, if (big) 64f else 52f, 40))
+                // takeaways (owner, Dec 2026): dishes and options bigger again
+                val tk = if (t.optBoolean("pickup")) 1.12f else 1f
+                image(TextPic.make("${q}x $dish", paper, (if (big) 64f else 52f) * tk, 40))
                 if (guest.isNotBlank()) bold(true).size(1, 2).line("   for: $guest").size(1, 1).bold(false)
-                if (note.isNotBlank()) image(TextPic.make((if (isAlg) "> !! " else "> ") + note, paper, if (big) 52f else 42f, 32))
+                if (note.isNotBlank()) image(TextPic.make((if (isAlg) "> !! " else "> ") + note, paper, (if (big) 52f else 42f) * tk, 32))
                 feed(1)
             } else if (big) {
                 // extra-large: dish name double width + double height (the printer wraps long names), price small underneath
