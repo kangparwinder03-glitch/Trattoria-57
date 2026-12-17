@@ -154,7 +154,6 @@ function job(j, cols, lg, cutter = true) {
 function labels(j, cols, cutter = true) {
   const p = new EscPos(cols, cutter);
   const paper = cols >= 48 ? 576 : 384;
-  const tk = t.pickup ? 1.12 : 1;   // takeaways (owner, Dec 2026): dishes and options bigger again
   const W = Math.min(paper, Math.floor((Number(j.w) || 50) * 8));
   const H = Math.min(800, Math.max(80, Math.floor((Number(j.h) || 30) * 8)));
   const gap = Math.min(255, Math.max(0, Math.floor((j.gap === undefined ? 2 : Number(j.gap)) * 8)));
