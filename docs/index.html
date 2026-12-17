@@ -254,6 +254,11 @@ textarea{resize:vertical;min-height:44px}
 .tiprow button.on{background:var(--olive-dk);border-color:var(--olive-dk);color:#fff}.tiprow button.on small{color:#e9e2cc}
 .tipother{display:flex;align-items:center;gap:6px;margin:0 0 8px}.tipother input{flex:1;min-width:0;font-size:18px;padding:8px 10px;border:1px solid #d9cfb3;border-radius:10px}
 .tipsum{background:var(--parch);border-radius:10px;padding:10px 12px;font-size:14px}.tipsum b{font-size:22px;display:block}
+.cashrow{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 8px}
+.cashrow button{border:1px solid #d9cfb3;background:#fff;border-radius:10px;padding:12px 4px;font-weight:800;font-size:17px;color:var(--ink)}
+.cashrow button:active{background:var(--olive-dk);color:#fff}.cashrow button.clr{font-size:13px;font-weight:700;color:#8a2b1d}
+.cashchg{border-radius:10px;padding:10px 12px;margin-top:8px;font-size:14px;background:#e6f0d8}.cashchg b{font-size:26px;display:block}
+.cashchg.short{background:#f6dcd4}.cashchg small{display:block;color:#6d6448}
 .seg{display:flex;background:#efe6d6;border-radius:10px;padding:3px;gap:3px}
 .seg button{flex:1;border:0;background:none;border-radius:8px;padding:8px 6px;font-weight:600;font-size:13px;color:#6d6448}
 .seg button.on[data-v=pending]{background:#fff;color:var(--wine);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -2443,9 +2448,9 @@ function subscribeSettings(){
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
 const BAR_CATS=new Set(["Soft Drinks","Beer & Cider","Wine","Prosecco & Spritz","Spirits","Gin","Mixers","Shots","Hot Drinks"]);
 const MENU=[
-["Soft Drinks",[["Coke · Pint",4.80,""],["Coke · Regular",2.40,""],["Diet Coke · Pint",4.80,""],["Diet Coke · Regular",2.40,""],["Lemonade · Pint",4.80,""],["Lemonade · Regular",2.40,""],["Lime Cordial · Pint",3.00,""],["Lime Cordial · Regular",1.50,""],["Blackcurrant Cordial · Pint",3.00,""],["Blackcurrant Cordial · Regular",1.50,""],["Orange Cordial · Pint",3.00,""],["Orange Cordial · Regular",1.50,""],["Mineral Water",3.50,"Still or sparkling"],["Acqua del Rubinetto",0,"Free"],["Acqua Frizzante",3.50,""],["J2O Orange & Passion Fruit",3.00,""],["J2O Apple & Mango",3.00,""],["J2O Apple & Raspberry",3.00,""],["Fanta",3.00,""],["Appletiser",3.00,""],["Apple Juice",2.80,""],["Fresh Orange",2.80,""],["Ginger Ale",2.50,""]]],
+["Soft Drinks",[["Coke · Pint",4.80,""],["Coke · Regular",2.40,""],["Diet Coke · Pint",4.80,""],["Diet Coke · Regular",2.40,""],["Lemonade · Pint",4.80,""],["Lemonade · Regular",2.40,""],["Lime Cordial · Pint",3.00,""],["Lime Cordial · Regular",1.50,""],["Blackcurrant Cordial · Pint",3.00,""],["Blackcurrant Cordial · Regular",1.50,""],["Orange Cordial · Pint",3.00,""],["Orange Cordial · Regular",1.50,""],["Mineral Water",3.50,"Still or sparkling"],["Acqua del Rubinetto",0,"Free"],["Acqua Frizzante",3.50,""],["J2O Orange & Passion Fruit",3.00,""],["J2O Apple & Mango",3.00,""],["J2O Apple & Raspberry",3.00,""],["Fanta",3.00,""],["Appletiser",3.00,""],["Apple Juice",2.80,""],["Fresh Orange",2.80,""],["Ginger Ale",2.50,""],["Lemonade with cordial",0.80,"Cordial topped with lemonade"],["Soda with cordial",0.50,"Cordial topped with soda"]]],
 ["Beer & Cider",[["Peroni · Pint",6.00,""],["Peroni · Half",3.00,""],["Peroni · Bottle",4.20,""],["Gluten Free Peroni · Bottle",4.20,""],["Peroni 0.0% · Bottle",3.90,"Alcohol free"],
- ["Moretti · Bottle",4.20,""],["Magners Cider · Bottle",5.90,""],["Fruity Cider · Bottle",5.50,""],["Black Sheep Bitter · Bottle",4.90,""]]],
+ ["Moretti · Bottle",4.20,""],["Magners Cider · Bottle",5.90,""],["Fruity Cider · Bottle",5.50,""],["Black Sheep Bitter · Bottle",4.90,""],["Lemonade top for beer",0.80,"Shandy"],["Soda top for beer",0.50,""]]],
 ["Wine",[["House Red · 1 Ltr",24.90,"Montepulciano d'Abruzzo"],["House Red · 1/2 Ltr",12.50,"Montepulciano d'Abruzzo"],
  ["House White · 1 Ltr",24.90,"Pinot Grigio, medium dry"],["House White · 1/2 Ltr",12.50,"Pinot Grigio, medium dry"],
  ["House Rosé · 1 Ltr",24.90,"Blush, medium dry"],["House Rosé · 1/2 Ltr",12.50,"Blush, medium dry"],
@@ -2839,9 +2844,13 @@ function drinkChips(c,n){
 // every drink in the Mixers section (including any added later in Edit menu) is offered with spirits & gin
 const mixLabel=m=>String(m).replace(/\s*\(mixer\)\s*$/i,"");
 const MIXERS_NOW=()=>((MENU.find(c=>c[0]==="Mixers")||[0,[]])[1]).map(x=>[mixLabel(x[0]),x[0]]);
-const WINE_ADD=[["Lemonade (spritzer)","Add lemonade to wine"],["Soda","Add soda to wine"]];
-const WINE_ONLY=n=>WINE_ADD.some(x=>x[1]===n);   // only added by picking a wine, never on their own
-function mixFor(n){const c=ITEMS[n]&&ITEMS[n].cat;const l=c==="Spirits"||c==="Gin"?MIXERS_NOW():c==="Wine"&&!/^Add /.test(n)?WINE_ADD:[];return l.filter(([,m])=>ITEMS[m]&&!ITEMS[m].hidden&&!outSet.has(m))}
+// a top-up picked on its drink: lemonade/soda on wine (spritzer), on beer & cider (shandy) and on a cordial
+const ADD_WINE=[["Lemonade (spritzer)","Add lemonade to wine"],["Soda","Add soda to wine"]];
+const ADD_BEER=[["Lemonade (shandy)","Lemonade top for beer"],["Soda","Soda top for beer"]];
+const ADD_CORDIAL=[["Lemonade","Lemonade with cordial"],["Soda","Soda with cordial"]];
+const WINE_ADD=ADD_WINE.concat(ADD_BEER,ADD_CORDIAL);
+const WINE_ONLY=n=>WINE_ADD.some(x=>x[1]===n);   // only added by picking its drink, never on their own
+function mixFor(n){const c=ITEMS[n]&&ITEMS[n].cat;const l=WINE_ONLY(n)?[]:c==="Spirits"||c==="Gin"?MIXERS_NOW():c==="Wine"&&!/^Add /.test(n)?ADD_WINE:c==="Beer & Cider"?ADD_BEER:c==="Soft Drinks"&&/cordial/i.test(n)?ADD_CORDIAL:[];return l.filter(([,m])=>ITEMS[m]&&!ITEMS[m].hidden&&!outSet.has(m))}
 function syncMixers(c){for(let i=c.length-1;i>=0;i--){const x=c[i];if(!x.of)continue;const P=c.find(y=>y.lid===x.of);
     if(!P||(x.ds!=null?!(P.dl&&P.dl[x.ds]===x.n):x.da?!(P.dx&&P.dx[x.n]):(P.mx!==x.n&&!(P.ex&&x.n in P.ex))))c.splice(i,1);else{x.q=P.q;if(P.ex&&x.n in P.ex)x.note=exLineNote(P,x.n)}}
   // a deal dish or add-on deleted on its own: it is no longer picked on the deal
@@ -2980,18 +2989,71 @@ function subscribeTickets(){
 let printers={};
 function updPrinters(){let el=$("prnLights");const st=Object.keys(printers);
   if(!st.length){if(el)el.remove();return}
-  if(!el){el=document.createElement("button");el.id="prnLights";el.className="prnl";$("status").after(el);el.onclick=()=>{
-    toast(["kitchen","bar","till"].filter(k=>printers[k]).map(k=>{const p=printers[k],[c,t]=prnState(p);return `${prName(k)}: ${t}${+p.copies>1?` · ${p.copies} copies of each order`:""}`}).join(" · "),5000)}}
-  el.innerHTML="🖨 "+["kitchen","bar","till"].filter(k=>printers[k]).map(k=>{const [c,t]=prnState(printers[k]);return `<span class="pd ${c}" title="${prName(k)}: ${esc(t)}"><i></i>${prName(k)}</span>`}).join("")}
+  if(!el){el=document.createElement("button");el.id="prnLights";el.className="prnl";$("status").after(el);el.onclick=()=>openKRoute()}
+  el.innerHTML="🖨 "+["kitchen","bar","till"].filter(k=>printers[k]).map(k=>{const [c,t]=prnState(printers[k]);return `<span class="pd ${c}" title="${prName(k)}: ${esc(t)}"><i></i>${prName(k)}</span>`}).join("")+(krOn()?`<span class="pd amber" title="Kitchen tickets are printing on the ${prName(kRoute.to)} printer"><i></i>🍝→${prName(kRoute.to)}</span>`:"")}
 // why a printer can't print right now ("" = fine, or we've never heard from it)
 function prnDown(k){const p=printers&&printers[k];if(!p)return "";const [c,t]=prnState(p);return c==="red"?t.charAt(0).toUpperCase()+t.slice(1):""}
 const PRN_STALE=180000;   // printer tablets/PCs report in once a minute (and straight away when something changes)
 function prnState(p){const age=Date.now()-(+p.at||0);
   if(p.off)return ["red","printing switched off"];if(p.down&&age<=PRN_STALE)return ["red",p.msg||"printer off or out of range"];if(age>PRN_STALE)return ["red","not heard from for "+Math.round(age/60000)+" min — check the printer tablet"];
   if(p.ok===false)return ["amber",p.msg||"last print failed — check paper / power"];return ["green","printing OK"]}
-function subscribePrinters(){const base=db&&db.base?db.base:db;if(!base)return;
+function subscribePrinters(){const base=db&&db.base?db.base:db;if(!base)return;subscribeKRoute();
   base.collection("printers").onSnapshot(sn=>{printers={};sn.docs.forEach(d=>{printers[d.id]=d.data()||{}});updPrinters()},()=>{})}
 setInterval(updPrinters,15000);
+// ---- 🍝→🧾 kitchen printer broken: kitchen tickets print on the till (or bar) printer instead, in the kitchen layout ----
+// One switch for every tablet (settings/kroute). Each tablet watches for kitchen orders the kitchen printer hasn't printed;
+// the first one to claim an order sends it as a print job (so it prints once) and marks it printed, so the kitchen printer
+// won't print it again when it comes back.
+let kRoute={to:"kitchen",at:0,by:""};
+const krOn=()=>kRoute.to!=="kitchen";
+function subscribeKRoute(){const base=db&&db.base?db.base:db;if(!base||!base.doc)return;
+  base.doc("settings/kroute").onSnapshot(sn=>{const d=sn&&sn.exists?sn.data()||{}:{};
+    kRoute={to:["till","bar"].includes(d.to)?d.to:"kitchen",at:+d.at||0,by:str(d.by,40)};updPrinters();setTimeout(krTick,500)},()=>{})}
+async function setKRoute(to){const base=db&&db.base?db.base:db;if(!base){toast("Not connected — check the internet");return}
+  kRoute={to,at:Date.now(),by:waiter?waiter.name:""};updPrinters();
+  try{await base.doc("settings/kroute").set(kRoute);toast(to==="kitchen"?"🍝 Kitchen tickets back on the kitchen printer":`🍝 Kitchen tickets now print on the ${prName(to)} printer (every tablet)`,5000);setTimeout(krTick,300)}
+  catch(e){toast("Couldn't save — check the internet and try again")}}
+function openKRoute(){
+  openX("kroute","🍝 Kitchen tickets print on…","If the kitchen printer isn't working, kitchen orders can print on another printer in the same kitchen layout. Applies to every tablet.",e=>{
+    const b=e.target.closest("[data-kr]");if(!b)return;closeX();setKRoute(b.dataset.kr)});
+  const st=k=>printers[k]?prnState(printers[k])[1]:"no printer app heard from";
+  $("xBody").innerHTML=`<div class="wgrid">${[["kitchen","🍝","Kitchen printer (normal)","var(--olive-dk)"],["till","🧾","Till printer","#3f5f86"],["bar","🍸","Bar printer","var(--wine)"]].map(([k,ic,t,c])=>
+    `<button data-kr="${k}" class="${kRoute.to===k?"lastp":""}"><span class="av" style="background:${c}">${ic}</span><b>${t}${kRoute.to===k?" ✓":""}</b><small>${esc(st(k))}</small></button>`).join("")}</div>
+    <p style="margin:12px 4px 0;font-size:13px;opacity:.8">Kitchen orders from the last 90 minutes that never printed will print straight away on the printer you pick. Reprints, pre-orders and cancelled slips for the kitchen go there too. Tap <b>Kitchen printer</b> to switch back when it's fixed.</p>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button>`}
+// the kitchen ticket as the kitchen printer prints it (same order, starters / mains / desserts, big dish names, no prices)
+function krLines(t,to){const L=[PL.t("*** KITCHEN ***","c",1,2),PL.t("kitchen printer off: printed on "+prName(to),"c")];
+  if(t.pickup){L.push(PL.rule("="),PL.t(t.dlv?"AT THE DOOR":"COLLECTION TIME","c",1),PL.t(t.pat||"ASAP","c",1,3),PL.t("TAKEAWAY","c",1),PL.t("#"+(t.pno||0),"c",1,3));
+    const who=[t.pname,t.pphone].filter(s=>s&&s.trim()).join(" · ");if(who)L.push(PL.t(who,"c"))}
+  else L.push(PL.t(String(t.label||"").toUpperCase(),"c",1,3));
+  L.push(PL.t(`Order #${t.no||0} · ${timeOf(t.createdAt)}${t.covers?" · "+t.covers+" covers":""}`,"c"));
+  if(t.qr)L.push(PL.t("Ordered by QR code","c"));else if(t.byName)L.push(PL.t("Waiter: "+t.byName,"c"));
+  L.push(PL.rule("="));
+  const its=kitItems(t.items).filter(x=>!x.v);let alg=isAlg(t.note);
+  const put=x=>{L.push(PL.t(`${x.q}x ${x.en||kitchenEn(x.n)}`,"l",1,2));if(x.g)L.push(PL.t("   for: "+x.g,"l",1,2));
+    if(x.note){const a=isAlg(x.note);if(a)alg=true;L.push(PL.t((a?"> !! ":"> ")+x.note,"l",1,a?2:1))}L.push(PL.gap())};
+  if(!t.pickup&&its.some(x=>x.c)){let first=true;
+    [["STARTERS",x=>x.c==="s"],["MAINS",x=>x.c==="m"||!x.c],["DESSERTS",x=>x.c==="d"]].forEach(([h,f])=>{const g=its.filter(f);if(!g.length)return;
+      if(!first)L.push(PL.rule("="));first=false;L.push(PL.t("[ "+h+" ]","c",1,2),PL.rule());g.forEach(put)})}
+  else its.forEach(put);
+  L.push(PL.rule());
+  if(t.note)L.push(PL.t("NOTE: "+t.note,"l",1,2),PL.rule());
+  if(alg)L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
+  return L}
+let krBusy=false;const krSeen=new Set();
+async function krTick(){
+  if(!krOn()||krBusy||!db||!db.supa||readOnly||db.guest||!Array.isArray(tickets))return;krBusy=true;
+  try{const to=kRoute.to,from=Date.now()-90*60000;
+    const list=tickets.filter(t=>t.station==="kitchen"&&!t.printed&&!t.hold&&!t.wait&&!t.rejected&&!t.closed&&t.items.some(x=>!x.v)&&(t.createdAt||0)>=from&&!krSeen.has(t.id)).sort((a,b)=>a.createdAt-b.createdAt);
+    for(const t of list){if(!krOn())break;krSeen.add(t.id);
+      let ok=true;if(db.claim){try{ok=await Promise.race([db.claim("claims","kr-"+t.id,{kind:"kroute",to,date:dateKey,at:Date.now(),by:waiter?waiter.name:""}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))])}catch(e){krSeen.delete(t.id);continue}}
+      if(!ok)continue;   // another tablet has it
+      const label=t.pickup?"Takeaway #"+t.pno:t.label;
+      await printJob(to,"order","KITCHEN "+label+" #"+(t.no||""),krLines(t,to),"small",[],"",true);
+      try{await patchTicket(t,{printed:Date.now(),printedBy:to+" (kitchen printer off)"})}catch(e){}
+      toast(`🍝 ${label} kitchen ticket printed on the ${prName(to)} printer`,3000)}}
+  catch(e){}finally{krBusy=false}}
+setInterval(krTick,4000);
 
 // ---- offline safety: if the Wi-Fi drops, orders and changes wait on this tablet and send themselves when it's back ----
 let outbox=[];try{outbox=JSON.parse(localStorage.getItem(LK+"outbox")||"[]")||[]}catch(e){outbox=[]}
@@ -5300,7 +5362,7 @@ function kitLines(t,head){const L=[PL.t("*** KITCHEN ***","c",1)];if(head)L.push
   (stOf(t)==="bar"?t.items:kitItems(t.items)).filter(x=>!x.v).forEach(x=>{L.push(PL.t(`${x.q} x ${x.en||kitchenEn(x.n)}`,"l",1,2));if(x.g)L.push(PL.t("   for: "+x.g,"l",1));
     if(x.note)L.push(PL.t((isAlg(x.note)?"   > !! ":"   > ")+x.note,"l",1,isAlg(x.note)?2:1))});
   if(t.note)L.push(PL.rule(),PL.t("NOTE: "+t.note,"l",1,2));L.push(PL.rule("="));return L}
-function reprintTo(to,t,title){if(to==="kitchen"){const L=kitLines(t,"REPRINT");for(let i=0;i<kitCopies();i++)printJob("kitchen","order","REPRINT "+title,L,"small",null,null,i>0)}
+function reprintTo(to,t,title){if(to==="kitchen"){const L=kitLines(t,"REPRINT");for(let i=0;i<(krOn()?1:kitCopies());i++)printJob("kitchen","order","REPRINT "+title,L,"small",null,null,i>0)}
   else printJob(to,"order",title,orderLines(t),"small")}
 function orderLines(t){const L=[PL.t(t.label+" · order #"+(t.no||""),"c",1),PL.t(timeOf(t.createdAt)+" · "+(stOf(t)==="bar"?"Bar":"Kitchen")+(t.byName?" · "+t.byName:"")+" · "+aoState(t)[1],"c"),PL.rule()];
   t.items.forEach(x=>{L.push(PL.lr((x.v?"VOID ":"")+x.q+" x "+x.n,money(x.q*x.p)));if(x.note)L.push(PL.t("  "+x.note));if(x.v&&x.vr)L.push(PL.t("  "+x.vr+(x.vb?" · "+x.vb:"")))});
@@ -6813,6 +6875,7 @@ function qrPair(){
 }
 function reviewLinks(){const a=[];if(settings.review)a.push({n:"Google",u:settings.review});if(settings.ta)a.push({n:"TripAdvisor",u:settings.ta});return a}
 async function printJob(to,kind,title,lines,logo,social,review,quiet){
+  if(to==="kitchen"&&krOn())to=kRoute.to;   // kitchen printer off: its slips go where the manager switched them
   if(trainNoPrint()){if(!quiet)toast("🎓 Training: printing is off, nothing printed");return}
   if(!canThermal()){toast("Thermal printing works on the website version (GitHub link)");return}
   const id=uid(),target=TRAIN&&db.base?db.base:db;   // training still prints (unless switched off), clearly marked
@@ -6922,7 +6985,7 @@ async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;pr
       const target=TRAIN&&db.base?db.base:db,ref=target.collection("printjobs").doc(id);
       if(!ok){try{const sn=await ref.get();if(sn.exists)continue}catch(e){continue}}   // claimed by another tablet that hasn't finished: it will
       if(!trainNoPrint()){let lines=preLines(key,x,p.pv>0);if(TRAIN)lines=[PL.t("** TRAINING - NOT REAL **","c",1),PL.rule()].concat(lines);
-        const job={to:"kitchen",kind:"preorder",title:(TRAIN?"TRAINING ":"")+"PRE-ORDER "+shortDate(key)+" "+(x.b.time||""),lines,logo:"small",social:[],review:"",reviews:[],date:key,createdAt:Date.now(),by:"Pre-order"};
+        const job={to:krOn()?kRoute.to:"kitchen",kind:"preorder",title:(TRAIN?"TRAINING ":"")+"PRE-ORDER "+shortDate(key)+" "+(x.b.time||""),lines,logo:"small",social:[],review:"",reviews:[],date:key,createdAt:Date.now(),by:"Pre-order"};
         try{await ref.set(job)}catch(e){continue}
         for(let c=2;c<=kitCopies();c++){try{await target.collection("printjobs").doc(id+"-c"+c).set(Object.assign({},job,{createdAt:Date.now()}))}catch(e){}}}   // the printer's copies setting (3): one job per copy
       const st=await loadDay(key),bb=bkRef(st,x.ref);if(bb&&bb.pre&&bb.pre.ver===p.ver){bb.pre.pv=p.ver;bb.pre.printedAt=Date.now();await saveDay(key,st)}
@@ -7060,7 +7123,7 @@ const HUB=[
   ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["hours","⏱","Staff hours"]]],
   ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
-  ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
+  ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["kroute","🍝","Kitchen printer off? Print kitchen tickets elsewhere"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
   ["🌐 Website & app",[["site","🌐","Website manager"],["app","📱","App manager"]]],
 ];
 function openHub(){
@@ -7079,7 +7142,7 @@ function hubClick(e){
   const b=e.target.closest("[data-hub]");if(!b)return;const k=b.dataset.hub;
   if(k==="ver"){if(b.dataset.go)goNewVersion(b.dataset.go);else fillVerCard();return}
   mgrUntil=Math.max(mgrUntil,Date.now()+MGR_GRACE);closeX();
-  ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,closed:()=>openClosedOrders(),hours:openHours,
+  ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,closed:()=>openClosedOrders(),hours:openHours,kroute:openKRoute,
     menu:openMenuEd,deals:openDealsEd,hh:()=>settingsAt("hhOn"),pmenu:()=>pickPrinter(to=>printJob(to,"menu","Menu & prices",menuLines(),"full"),"Print the menu with prices"),
     staff:openManage,mpin:()=>askPin("New manager PIN","Choose a new 4-digit PIN",async v=>{try{await mgrStore.put("main",{pin:await hashPin(v,"manager")})}catch(_){return true}closePad();toast("Manager PIN changed");return true}),
     guests:openGuests,settings:()=>settingsAt("sOwner"),links:()=>settingsAt("sReview"),rcp:()=>settingsAt("sRcp"),qr:()=>{openSettings();$("setQr").click()},
@@ -7163,20 +7226,29 @@ let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("
 $("confNo").onclick=()=>{$("confOv").classList.remove("show");confCb=null};
 // ---- tips: every payment (whole bill, split, each person, part cash part card) asks "Tip?" before it's taken ----
 // the tip is kept apart from the bill: it never changes what's owed, takings or discounts; it shows on the receipt and as its own line on the reports
-let tipSel={k:"0",base:0,m:"card"};
+let tipSel={k:"0",base:0,m:"card",notes:[]};
 const tipAmt=()=>{const b=tipSel.base;if(tipSel.k==="o"){const f=$("tipOther"),v=Math.round(parseFloat(String(f&&f.value||"").replace(/[£,\s]/g,""))*100)/100;return v>0?Math.min(v,999):0}
   const pc=+tipSel.k;return pc>0?Math.round(b*pc+1e-6)/100:0};
 function renderTip(){const b=tipSel.base,t=tipAmt(),card=tipSel.m==="card";
   $("confTip").querySelectorAll("[data-tipk]").forEach(x=>x.classList.toggle("on",x.dataset.tipk===tipSel.k));
   const o=$("tipOtherRow");if(o)o.style.display=tipSel.k==="o"?"":"none";
-  $("tipSum").innerHTML=card?`Put through the card machine<b>${money(b+t)}</b>${t?`${money(b)} bill + ${money(t)} tip`:"No tip"}`:`Cash to take<b>${money(b+t)}</b>${t?`${money(b)} bill + ${money(t)} tip`:"No tip"}`}
+  $("tipSum").innerHTML=card?`Put through the card machine<b>${money(b+t)}</b>${t?`${money(b)} bill + ${money(t)} tip`:"No tip"}`:`Cash to take<b>${money(b+t)}</b>${t?`${money(b)} bill + ${money(t)} tip`:"No tip"}`;
+  renderCash()}
+// cash: tap the notes the customer hands over (£20 twice = £40) and it shows the change to give back
+function renderCash(){const c=$("cashChg");if(!c)return;const due=Math.round((tipSel.base+tipAmt())*100)/100,notes=tipSel.notes||[],g=notes.reduce((a,x)=>a+x,0);
+  if(!notes.length){c.className="cashchg";c.style.display="none";return}c.style.display="";
+  const d=Math.round((g-due)*100)/100,list=notes.map(x=>"£"+x).join(" + ");
+  c.className="cashchg"+(d<0?" short":"");
+  c.innerHTML=d<0?`Still to pay<b>${money(-d)}</b><small>Given ${money(g)} (${list}) · needs ${money(due)}</small>`:`Change to give<b>${money(d)}</b><small>Given ${money(g)} (${list}) · ${money(due)} to take</small>`}
 function askPay(title,text,base,m,cb){
-  ask(title,text,()=>cb(tipAmt()));tipSel={k:"0",base,m};
+  ask(title,text,()=>cb(tipAmt()));tipSel={k:"0",base,m,notes:[]};
   const pc=v=>money(Math.round(base*v+1e-6)/100);
   $("confTip").innerHTML=`<div class="gl-title"><span>Tip?</span></div><div class="tiprow"><button data-tipk="0">No tip</button><button data-tipk="10">10%<small>${pc(10)}</small></button><button data-tipk="12.5">12.5%<small>${pc(12.5)}</small></button><button data-tipk="o">Other<small>£</small></button></div>
-    <div class="tipother" id="tipOtherRow" style="display:none"><b>£</b><input id="tipOther" type="text" inputmode="decimal" autocomplete="off" placeholder="Tip amount"></div><div class="tipsum" id="tipSum"></div>`;
+    <div class="tipother" id="tipOtherRow" style="display:none"><b>£</b><input id="tipOther" type="text" inputmode="decimal" autocomplete="off" placeholder="Tip amount"></div><div class="tipsum" id="tipSum"></div>`+
+    (m==="cash"?`<div class="gl-title" style="margin-top:12px"><span>Cash given? Tap each note</span></div><div class="cashrow"><button data-cnote="5">£5</button><button data-cnote="10">£10</button><button data-cnote="20">£20</button><button data-cnote="50">£50</button><button class="clr" data-cnote="0">Clear</button></div><div class="cashchg" id="cashChg" style="display:none"></div>`:"");
   renderTip()}
-$("confTip").onclick=e=>{const b=e.target.closest("[data-tipk]");if(!b)return;tipSel.k=b.dataset.tipk;renderTip();if(tipSel.k==="o"){const f=$("tipOther");if(f)f.focus()}};
+$("confTip").onclick=e=>{const n=e.target.closest("[data-cnote]");if(n){const v=+n.dataset.cnote;tipSel.notes=v?[...(tipSel.notes||[]),v]:[];renderCash();return}
+  const b=e.target.closest("[data-tipk]");if(!b)return;tipSel.k=b.dataset.tipk;renderTip();if(tipSel.k==="o"){const f=$("tipOther");if(f)f.focus()}};
 $("confTip").oninput=e=>{if(e.target.id==="tipOther")renderTip()};
 const tipOf=(t,f)=>((t&&t.tips)||[]).filter(f||(()=>true)).reduce((a,x)=>a+x.a,0);
 const tipRec=(a,m,tab,at)=>Object.assign({a:Math.round(a*100)/100,m,at:at||Date.now(),who:waiter?waiter.name:""},tab?{tab}:{});
@@ -7491,7 +7563,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261216231900";const APP_VER=125;   // both stamped by the publish script
+const APP_BUILD="20261217205234";const APP_VER=128;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
