@@ -359,6 +359,15 @@ function ukMobile(ph: string) {
   d = d.replace(/\D/g, "");
   return /^07\d{9}$/.test(d) ? "+44" + d.slice(1) : "";
 }
+// Any UK phone number (mobile or landline, +44 or 0…), tidied to "07700 900123" / "01282 816554"; "" if it isn't one.
+// Every online order must have one, so staff can call the customer back. The website checks it the same way.
+function ukPhone(ph: string) {
+  let d = ph.replace(/[^\d+]/g, "");
+  if (d.startsWith("+44")) d = "0" + d.slice(3); else if (d.startsWith("0044")) d = "0" + d.slice(4); else if (/^44\d{9,10}$/.test(d)) d = "0" + d.slice(2);
+  d = d.replace(/\D/g, "").replace(/^00/, "0");
+  if (!/^(07\d{9}|0[123]\d{8,9})$/.test(d)) return "";
+  return /^0[23]/.test(d) && d.length === 11 ? `${d.slice(0, 3)} ${d.slice(3, 7)} ${d.slice(7)}` : `${d.slice(0, 5)} ${d.slice(5)}`;
+}
 const normPh = (p: string) => { const d = String(p || "").replace(/\D/g, ""); return d.length >= 7 ? d.slice(-10) : ""; };   // same key as the app's guest profiles
 
 // ---------- delivery (settings/app "del", edited in ⭐ Manager → App manager → Delivery) ----------
@@ -713,10 +722,10 @@ async function order(b: Doc, ip: string) {
   if ((await countSince(null, Date.now() - 3600e3)) >= 120) return fail("We're very busy right now. Please call us to order.", 429);
 
   const dlv = b.kind === "delivery";
-  const name = s(b.name, 40), phone = s(b.phone, 30), note = s(b.note, 160), pay = b.pay === "cash" && !dlv ? "cash" : "card", email = s(b.email, 80);
+  const name = s(b.name, 40), phone = ukPhone(s(b.phone, 30)), note = s(b.note, 160), pay = b.pay === "cash" && !dlv ? "cash" : "card", email = s(b.email, 80);
   const digits = phone.replace(/\D/g, "");
   if (name.length < 2) return fail("Please add your name.");
-  if (digits.length < 10) return fail("Please add a phone number we can call.");
+  if (!phone) return fail(s(b.phone, 30) ? "Please check your phone number. It needs to be a UK number, like 07700 900123." : "Please add your phone number, so we can call you if we need to.");
   if ((await countSince(["digits", digits], Date.now() - 864e5)) >= 8) return fail("Too many orders for this phone number today. Please call us.", 429);
 
   const appDoc = dlv || b.app ? await getDoc("settings", "app") : null, dc = delCfg(appDoc);

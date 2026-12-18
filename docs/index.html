@@ -247,6 +247,10 @@ textarea{resize:vertical;min-height:44px}
 .toast.show{opacity:1;transform:translateX(-50%)}
 
 .confirm .sheet{max-width:380px}
+#collOv .sheet{max-width:480px}
+.collph{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #cbbd9c;border-radius:12px;padding:10px 14px;margin:4px 0 8px;font-size:15px}
+.collph b{font-size:22px;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.collph.none{color:#8a7d62;border-style:dashed}
 #confTip:empty{display:none}#confTip{padding:0 18px 6px}
 .tiprow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px}
 .tiprow button{border:1px solid #d9cfb3;background:#fff;border-radius:10px;padding:10px 4px;font-weight:700;font-size:15px;color:var(--ink)}
@@ -1339,6 +1343,15 @@ a[href^="#"]:active{filter:brightness(.9)}
     <div class="sh-head"><div><h2 id="confTitle">Are you sure?</h2><div class="sub" id="confText"></div></div></div>
     <div id="confTip"></div>
     <div class="sh-foot"><button class="btn sec" id="confNo">Cancel</button><button class="btn pri" id="confYes">Yes</button></div>
+  </div>
+</div>
+
+<!-- a paid takeaway: see the whole order (number, name, phone, what they ordered), then mark it collected -->
+<div class="overlay" id="collOv">
+  <div class="sheet">
+    <div class="sh-head"><div style="flex:1"><h2 id="collTitle">Takeaway</h2><div class="sub" id="collSub"></div></div></div>
+    <div class="sh-body" id="collBody"></div>
+    <div class="sh-foot"><button class="btn sec" id="collNo">Close</button><button class="btn pri" id="collYes" style="flex:1">✓ Collected</button></div>
   </div>
 </div>
 
@@ -5019,9 +5032,9 @@ function openTables(){
   }
   return rows;
 }
-// a takeaway paid up front stays on the floor tiles and in Open tables with a red PAID until 15 minutes after its collection time
+// a takeaway paid up front stays on the floor tiles and in Open tables with a red PAID until 50 minutes after its collection time
 // (no time picked: 30 minutes after ordering), or until someone taps it and marks it collected (owner, 30 Nov)
-const TA_KEEP=15,TA_ASAP=30;
+const TA_KEEP=50,TA_ASAP=30;
 function taUntil(list){const first=Math.min(...list.map(t=>t.createdAt)),pat=(list.find(t=>t.pat)||{}).pat;if(!pat)return first+TA_ASAP*60000;
   const [h,m]=pat.split(":").map(Number),d=new Date(first);d.setHours(h,m,0,0);return d.getTime()+TA_KEEP*60000}
 // website takeaways: green ONLINE sign, with PAID (card online, or paid at the till) or NOT PAID (to pay on collection) under it
@@ -7275,9 +7288,19 @@ $("areaBar").addEventListener("click",e=>{
   if(e.target.closest("#modeBtn")){mode=mode==="tiles"?"map":"tiles";try{localStorage.setItem("t57-mode",mode)}catch(_){}applyArea()}});
 $("tilesView").addEventListener("click",e=>{if(e.target.closest(".barfold")){area="all";try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}const t=e.target.closest(".tile");if(!t)return;
   if(t.dataset.p){if(t.dataset.paid)askCollected(+t.dataset.p);else openPickup(+t.dataset.p,"sent");return}tableTap(+t.dataset.t)});
-function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)return;
-  ask(`Takeaway #${pno}${r.name?" · "+r.name:""} — collected?`,`Already paid ${money(r.total)}${r.pat?" · collection "+r.pat:""}. It leaves the floor by itself at ${timeOf(r.until)}.`,async()=>{
-    if(readOnly){toast("View only");return}for(const t of r.list)await patchTicket(t,{collected:true});toast(`#${pno} collected`);ticketsChanged()})}
+let collPno=0;
+function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)return;collPno=pno;
+  const R=aoBill(r.list.find(t=>t.paidAt)||r.list[0],r.list),ph=(r.list.find(t=>t.pphone)||{}).pphone||"";
+  $("collTitle").innerHTML=`Takeaway #${pno} ${webBadge(r,"")||`<span class="tpaid">PAID</span>`}`;
+  $("collSub").textContent=[r.name||"No name given",r.pat?"collection "+r.pat:"no time picked",r.items+" items"].join(" · ");
+  $("collBody").innerHTML=(ph?`<div class="collph">📞 <b>${esc(ph)}</b></div>`:`<div class="collph none">📞 No phone number given</div>`)+
+    (R?aoReceiptHtml(R).replace(/<div style="display:flex;gap:8px;margin-top:10px">[\s\S]*<\/div><\/div>$/,"</div>"):`<div class="empty">Paid ${money(r.total)}</div>`)+
+    `<p class="trial" style="margin-top:10px">If nobody presses Collected, it leaves the floor by itself at ${timeOf(r.until)}.</p>`;
+  $("collOv").classList.add("show")}
+$("collNo").onclick=()=>$("collOv").classList.remove("show");
+$("collOv").addEventListener("pointerdown",e=>{if(e.target===$("collOv"))$("collOv").classList.remove("show")});
+$("collYes").onclick=async()=>{if(readOnly){toast("View only");return}const r=pickupRows().find(x=>x.pno===collPno);$("collOv").classList.remove("show");if(!r)return;
+  for(const t of r.list)await patchTicket(t,{collected:true});toast(`#${collPno} collected`);ticketsChanged()};
 $("resetBtn").onclick=()=>{if(readOnly){toast("View only");return}if(Date.now()>=mgrUntil){mgrCheck(()=>$("resetBtn").click(),"Resetting the layout needs a manager");return}
   ask("Reset the layout?","All joined tables split back to their own spots (tables 4, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
     const all=new Set();for(let i=1;i<=N;i++)all.add(i);commit(DEFAULT_GROUPS(),all);toast("Layout reset")})};
@@ -7566,7 +7589,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261218173652";const APP_VER=131;   // both stamped by the publish script
+const APP_BUILD="20261218175702";const APP_VER=132;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
