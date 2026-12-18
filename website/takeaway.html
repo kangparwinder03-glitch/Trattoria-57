@@ -201,7 +201,7 @@ const shownAt=Date.now();
 
 let M=null;                    // menu from the server
 let byN={};                    // dish name → dish
-let basket=(store.get("basket")||[]).filter(x=>x&&x.q>0&&(x.n||x.half||x.deal));   // dishes {n,ch,xl,ex}, half & half {half,cat,ex}, deals {deal,picks,ad}
+let basket=(store.get("basket")||[]).filter(x=>x&&x.q>0&&(x.n||x.half||x.deal)).map(x=>(x.xl&&(x.xl=false),x));   // one size only: an old extra large line becomes normal   // dishes {n,ch,xl,ex}, half & half {half,cat,ex}, deals {deal,picks,ad}
 let step="basket";             // basket | details | code
 let pending=null;              // cash order waiting for its text code
 let me=store.get("me")||{};    // name + phone remembered on this device
@@ -218,7 +218,7 @@ async function api(body,get){
 // ---------- the menu ----------
 const halfShort=n=>String(n).replace(/^Pizza all'/i,"").replace(/^(?:Pizza |PZ\. ?)/i,"").replace(/ Pizza$/i,"");
 const dealOf=n=>(M.deals||[]).find(d=>d.n===n);
-const needsOpt=x=>!!((x.ch&&x.ch.length)||x.xl||(x.ex&&x.ex.length));
+const needsOpt=x=>!!((x.ch&&x.ch.length)||(x.ex&&x.ex.length));
 const exOut=k=>M.addons[k]&&M.addons[k].out;
 // Notes from the printed takeaway menu (1 Dec)
 const CAT_NOTE={"Garlic Pizzas":"All garlic pizzas are 12 inch.","Pizza":"All pizzas are 12 inch. Gluten free base +£2.00, under the pizza's options.","Pasta":"Any pasta can also be had as a smaller starter for £8.90 (under Starters).","Fish":"Ask about our fish of the week.","Children":"Any small children's meal plus ice cream, £8.90.","Sides":"Sides aren't included in the collection discount.","Sauces & Extras":"Sauces aren't included in the collection discount."};
@@ -253,7 +253,7 @@ function optHtml(){const o=opt,btn=(on,attr,label)=>`<button ${attr} aria-presse
   let h="";
   if(o.kind==="d"){const x=byN[o.n];
     if(x.ch&&x.ch.length)h+=`<div class="row"><b>Choose one</b>${x.ch.map(c=>btn(o.ch===c,`data-ch="${esc(c)}"`,esc(c))).join("")}</div>`;
-    if(x.xl)h+=`<div class="row"><b>Size</b>${btn(!o.xl,'data-xl="0"',`Regular <small>${money(x.p)}</small>`)}${btn(o.xl,'data-xl="1"',`Extra large <small>${money(x.xl)}</small>`)}</div>`;
+    if(false&&x.xl)h+=`<div class="row"><b>Size</b>${btn(!o.xl,'data-xl="0"',`Regular <small>${money(x.p)}</small>`)}${btn(o.xl,'data-xl="1"',`Extra large <small>${money(x.xl)}</small>`)}</div>`;
     h+=exRows(x.ex)}
   else if(o.kind==="h"){const list=M.halves[o.cat].filter(n=>byN[n]&&!byN[n].out),sel=(id,v,other)=>`<select id="${id}"><option value="">Choose…</option>${list.filter(n=>n!==other).map(n=>`<option${n===v?" selected":""}>${esc(n)}</option>`).join("")}</select>`;
     h+=`<div class="row"><b>First half</b>${sel("hA",o.a,o.b)}</div><div class="row"><b>Second half</b>${sel("hB",o.b,o.a)}</div>`;

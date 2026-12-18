@@ -211,7 +211,8 @@ async function loadCfg() {
 }
 async function loadMenu() {
   const [m, stock] = await Promise.all([getDoc("settings", "webmenu"), getDoc("stock", "main")]);
-  const items: Item[] = Array.isArray(m?.items) ? m!.items : [];
+  // one size only: extra large is never offered online, even if an older till still sends an XL price
+  const items: Item[] = (Array.isArray(m?.items) ? m!.items : []).map((x: Item) => ({ ...x, xl: undefined }));
   const out = new Set<string>(Array.isArray(stock?.out) ? stock!.out : []);
   const by = new Map(items.map((x) => [x.n, x]));
   const addons: Record<string, Ad> = m?.addons && typeof m.addons === "object" ? m.addons : {};
@@ -296,8 +297,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
   soldOut(it.n);
   let c = "";
   if (it.ch?.length) { c = s(raw.ch, 60); if (!it.ch.includes(c)) throw new Bad(`Please choose an option for ${it.en || it.n}.`); }
-  const xl = !!raw.xl;
-  if (xl && !it.xl) throw gone();
+  const xl = !!raw.xl && !!it.xl;   // one size only: an old app or website basket asking for XL gets the normal dish
   const name = xl ? it.n + " (XL)" : it.n;
   const e = extras(it.ex || [], name), lid = e.ex.length ? newLid() : "";
   const top: TI = { n: name, q, p: xl ? it.xl! : it.p, note: [...e.txt, c, ...chips(it), note].filter(Boolean).join(", ").slice(0, 120), kn: xl ? (it.kn || it.n) + " (XL)" : it.kn, tk: !!it.tk };
