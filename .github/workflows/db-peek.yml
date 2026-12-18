@@ -46,6 +46,10 @@ jobs:
               for k in ("pphone", "pname", "payNote"):
                   if d.get(k): d[k] = "***"
               print(r["id"], r["updated_at"], json.dumps(d, ensure_ascii=False, sort_keys=True))
+          print("== today's website orders (weborders; names, phones and emails hidden)")
+          for r in call("/rest/v1/t57_docs?coll=eq.weborders&select=id,updated_at,data&order=updated_at.desc&limit=15", headers=A) or []:
+              d = r["data"] or {}
+              print(r["id"], r["updated_at"], json.dumps({k: d.get(k) for k in ("status", "pay", "paidVia", "pi", "piId", "session", "wallet", "total", "pno", "no", "date", "pat", "at", "placedAt", "verifiedAt", "kind", "tickets")}, ensure_ascii=False))
           print("== takeaway print jobs today")
           start = rows and min((r["data"] or {}).get("createdAt", now) for r in rows) - 3600e3 or now - 18 * 3600e3
           for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=300", headers=A) or []:
