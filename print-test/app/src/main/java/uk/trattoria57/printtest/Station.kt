@@ -95,8 +95,9 @@ object Format {
 
     fun ticket(t: JSONObject, cols: Int, lg: Logos, copy: Int = 1, copies: Int = 1, training: Boolean = false, big: Boolean = false, buzz: Boolean = false): ByteArray = EscPos(cols).apply {
         val bar = t.optString("station") == "bar"
-        if (!bar) heavy()   // kitchen: all text bold and extra dark
-        if (lg.small != null) image(lg.small).feed(1) else align(1).bold(true).line("TRATTORIA 57").bold(false)
+        heavy()   // kitchen and bar: all text bold and extra dark (owner, Dec 2026: bar too)
+        // owner, Dec 2026: no logo on bar slips
+        if (!bar) { if (lg.small != null) image(lg.small).feed(1) else align(1).bold(true).line("TRATTORIA 57").bold(false) }
         align(1).bold(true).line(if (bar) "*** BAR ***" else "*** KITCHEN ***")
         if (training) line("** TRAINING - NOT REAL **")
         if (copies > 1) line("Copy $copy of $copies")
@@ -120,7 +121,7 @@ object Format {
                 if (!card) line(" TAKE PAYMENT ")
                 size(1, 1).reverse(false).feed(1).align(0)
             }
-        } else size(2, 2).line(t.optString("label").uppercase(Locale.UK)).size(1, 1)
+        } else { val ts = if (bar) 3 else 2; size(ts, ts).line(t.optString("label").uppercase(Locale.UK)).size(1, 1) }   // owner, Dec 2026: bigger table on bar slips
         bold(false)
         val time = SimpleDateFormat("HH:mm", Locale.UK).format(Date(t.optLong("createdAt", System.currentTimeMillis())))
         if (t.optLong("firedAt", 0L) > 0L) line("*** MAINS - FIRED ***")
