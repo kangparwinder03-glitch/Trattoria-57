@@ -74,6 +74,20 @@ const env = (k: string): string => {
   if (re) { const v = Object.values(all).find((x) => re.test(String(x).trim())); if (v) return v.trim(); }
   return "";
 };
+// Stripe keys. A test key and a live key can both be stored as secrets, and which one the lookup above found used to depend on
+// the order Supabase happened to hand the secrets over in, so some orders went to a Stripe TEST page (owner, 18 Dec: order #77
+// was "paid" on a test page, no money was taken, and the till showed PAID). Now the live key is always used when there is one.
+const stripeKeys = (k: string) => {
+  let all: Record<string, string> = {};
+  try { all = Deno.env.toObject(); } catch { /* only the exact name then */ }
+  const re = PREFIX[k], list = [...new Set([env(k), ...Object.values(all)].map((v) => String(v || "").trim()).filter((v) => re.test(v)))];
+  return list;
+};
+const keyMode = (k: string) => (/_live_/.test(k) ? "live" : /_test_/.test(k) ? "test" : "");
+const stripeKey = (k: string, mode?: string) => {
+  const list = stripeKeys(k), want = mode || (list.some((v) => keyMode(v) === "live") ? "live" : "test");
+  return list.find((v) => keyMode(v) === want) || "";
+};
 const sb = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 const SITE = (env("SITE_URL") || "https://kangparwinder03-glitch.github.io/T57wedsite/").replace(/\/?$/, "/");
 const TZ = "Europe/London";
@@ -429,10 +443,10 @@ async function milesTo(a: Addr): Promise<{ mi: number; via: string } | string> {
 
 // ---------- outside services ----------
 const form = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
-async function stripe(path: string, body?: Record<string, string | number>) {
+async function stripe(path: string, body?: Record<string, string | number>, mode?: string) {
   const r = await fetch("https://api.stripe.com/v1/" + path, {
     method: body ? "POST" : "GET",
-    headers: { Authorization: "Bearer " + env("STRIPE_SECRET_KEY"), ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+    headers: { Authorization: "Bearer " + stripeKey("STRIPE_SECRET_KEY", mode), ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
     body: body ? form(body) : undefined,
   });
   const j = await r.json();
@@ -441,9 +455,8 @@ async function stripe(path: string, body?: Record<string, string | number>) {
 }
 // the app's Apple Pay sheet needs the publishable key, in the same mode (test or live) as the secret key
 const applePk = () => {
-  const sk = env("STRIPE_SECRET_KEY"), pk = env("STRIPE_PUBLISHABLE_KEY");
-  const mode = (k: string) => (/_live_/.test(k) ? "live" : /_test_/.test(k) ? "test" : "");
-  return sk && pk && mode(sk) && mode(sk) === mode(pk) ? pk : "";
+  const sk = stripeKey("STRIPE_SECRET_KEY"), pk = sk ? stripeKey("STRIPE_PUBLISHABLE_KEY", keyMode(sk)) : "";
+  return sk && pk ? pk : "";
 };
 const twilioOn = () => !!(env("TWILIO_ACCOUNT_SID") && env("TWILIO_AUTH_TOKEN") && env("TWILIO_VERIFY_SID"));
 async function twilio(path: string, body: Record<string, string>) {
@@ -497,8 +510,15 @@ async function place(id: string, how: Doc) {
   let no = no0;
   for (let i = 0; i < 40; i++) if (await claim("claims", `no-${date}-${no0 + i}`, { kind: "no", n: no0 + i, date, at: now, by: "Website" })) { no = no0 + i; break; }
 
+  // PAID only for a real (live) Stripe payment of the whole amount. A Stripe TEST payment (no money moves, even with a real card
+  // in Apple Pay or Google Pay) or a short amount still reaches the kitchen, but as NOT PAID, with a warning, so staff take the money.
+  if (how.pay === "card" && !(how.live === true && Math.round(+how.paidAmt || 0) >= Math.round(o.total * 100) - 1)) {
+    how = { ...how, pay: "cash", cardProblem: how.live === true ? "short" : "test" };
+  }
   const paid = how.pay === "card", dlv = o.kind === "delivery";
-  const head = dlv ? `🛵 DELIVERY · PAID BY CARD · ${o.addrLine || ""}${o.addr?.info ? " (" + o.addr.info + ")" : ""} · ${o.miles} mi`
+  const warn = how.cardProblem === "test" ? `⚠️ STRIPE TEST PAYMENT · NO MONEY TAKEN · TAKE £${o.total.toFixed(2)}`
+    : how.cardProblem === "short" ? `⚠️ CARD PAYMENT DIDN'T COVER THE ORDER · TAKE £${o.total.toFixed(2)}` : "";
+  const head = warn && !dlv ? `🌐 WEBSITE · ${warn}` : dlv ? `🛵 DELIVERY · ${warn || "PAID BY CARD"} · ${o.addrLine || ""}${o.addr?.info ? " (" + o.addr.info + ")" : ""} · ${o.miles} mi`
     : paid ? `🌐 WEBSITE · PAID BY CARD` : `🌐 WEBSITE · CASH ON COLLECTION £${o.total.toFixed(2)}`;
   const made: string[] = [];
   const items: TI[] = [...(Array.isArray(o.items) ? o.items : [])];
@@ -635,7 +655,7 @@ async function menu() {
   const [cfg, m, appDoc, webDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app"), getDoc("settings", "web")]);
   const dc = delCfg(appDoc);
   const [sl, dsl] = await Promise.all([slotsFor(cfg), dc.on ? slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : null]);
-  const card = cfg.card && !!env("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
+  const card = cfg.card && !!stripeKey("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
   const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
   const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
   const extra = m.items.filter((x) => x.only).map(dish);   // dishes only offered inside a deal
@@ -731,7 +751,7 @@ async function order(b: Doc, ip: string) {
   }
 
   if (pay === "card") {
-    if (!cfg.card || !env("STRIPE_SECRET_KEY")) return fail("Card payment isn't available right now.");
+    if (!cfg.card || !stripeKey("STRIPE_SECRET_KEY")) return fail("Card payment isn't available right now.");
     if (sum.total > cfg.cap) return fail(`Online card orders can be up to £${cfg.cap}. For bigger orders, please call us.`);
   } else {
     if (!cfg.cash || !twilioOn()) return fail("Cash on collection isn't available right now.");
@@ -741,6 +761,7 @@ async function order(b: Doc, ip: string) {
 
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
   const o: Doc = { status: pay === "card" ? "pay" : "code", pay, name, phone, digits, mobile, note, email, items, labels, pat, date: ymd(ukParts(Date.now())), ...sum, tko: dlv ? 0 : cfg.tko, ip, at: Date.now(), tries: 0, sends: 1 };
+  if (pay === "card") o.mode = keyMode(stripeKey("STRIPE_SECRET_KEY"));
   if (dlv && dist) Object.assign(o, { kind: "delivery", addr, addrLine: addrLine(addr), miles: dist.mi, via: dist.via, fee: sum.fee || 0 });
   // Apple Pay in the iOS app: a PaymentIntent, paid in the app's own Apple Pay sheet (no web page)
   if (pay === "card" && b.wallet === "apple" && applePk()) {
@@ -1096,19 +1117,20 @@ async function status(id: string) {
   let o = await getDoc("weborders", id);
   if (!o) return fail("Order not found.", 404);
   // card: if Stripe's message hasn't arrived yet, ask Stripe directly
-  if (o.status === "pay" && o.piId && env("STRIPE_SECRET_KEY")) {
+  const md = o.mode || (/^cs_test_/.test(o.session || "") ? "test" : "live");
+  if (o.status === "pay" && o.piId && stripeKey("STRIPE_SECRET_KEY", md)) {
     try {
-      const pi = await stripe("payment_intents/" + encodeURIComponent(o.piId));
-      if (pi.status === "succeeded") o = await place(id, { pay: "card", pi: pi.id, paidVia: "check" });
+      const pi = await stripe("payment_intents/" + encodeURIComponent(o.piId), undefined, md);
+      if (pi.status === "succeeded") o = await place(id, { pay: "card", pi: pi.id, paidVia: "check", live: pi.livemode === true, paidAmt: +pi.amount_received || 0 });
       else if (pi.status === "canceled" || (Date.now() - (+o.at || 0) > 35 * 60000 && pi.status === "requires_payment_method")) {
-        if (pi.status !== "canceled") await stripe("payment_intents/" + encodeURIComponent(o.piId) + "/cancel", {}).catch(() => {});
+        if (pi.status !== "canceled") await stripe("payment_intents/" + encodeURIComponent(o.piId) + "/cancel", {}, md).catch(() => {});
         o = { ...o, status: "expired" }; await putDoc("weborders", id, o);
       }
     } catch (_) { /* try again on the next poll */ }
-  } else if (o.status === "pay" && o.session && env("STRIPE_SECRET_KEY")) {
+  } else if (o.status === "pay" && o.session && stripeKey("STRIPE_SECRET_KEY", md)) {
     try {
-      const ses = await stripe("checkout/sessions/" + encodeURIComponent(o.session));
-      if (ses.payment_status === "paid") o = await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "check", email: s(ses.customer_details?.email, 80) });
+      const ses = await stripe("checkout/sessions/" + encodeURIComponent(o.session), undefined, md);
+      if (ses.payment_status === "paid") o = await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "check", email: s(ses.customer_details?.email, 80), live: ses.livemode === true, paidAmt: +ses.amount_total || 0 });
       else if (ses.status === "expired") { o = { ...o, status: "expired" }; await putDoc("weborders", id, o); }
     } catch (_) { /* try again on the next poll */ }
   }
@@ -1117,22 +1139,24 @@ async function status(id: string) {
 }
 
 async function webhook(req: Request) {
-  const body = await req.text(), sig = req.headers.get("stripe-signature") || "", secret = env("STRIPE_WEBHOOK_SECRET");
-  if (!secret) return new Response("no webhook secret set", { status: 500 });
+  // a test and a live webhook can both be set up: accept a message signed with any stored webhook secret (live or test is
+  // checked separately below, from the message itself)
+  const body = await req.text(), sig = req.headers.get("stripe-signature") || "", secrets = stripeKeys("STRIPE_WEBHOOK_SECRET");
+  if (!secrets.length) return new Response("no webhook secret set", { status: 500 });
   const parts = Object.fromEntries(sig.split(",").map((x) => x.split("=", 2)).filter((x) => x.length === 2).map(([k, v]) => [k, v]));
   const v1s = sig.split(",").filter((x) => x.startsWith("v1=")).map((x) => x.slice(3));
   const t = +parts.t;
   if (!t || Math.abs(Date.now() / 1000 - t) > 600) return new Response("old or missing timestamp", { status: 400 });
-  const want = await hmacHex(secret, `${t}.${body}`);
-  if (!v1s.some((v) => sameStr(v, want))) return new Response("bad signature", { status: 400 });
+  const wants = await Promise.all(secrets.map((x) => hmacHex(x, `${t}.${body}`)));
+  if (!v1s.some((v) => wants.some((w) => sameStr(v, w)))) return new Response("bad signature", { status: 400 });
   const ev = JSON.parse(body);
   const ses = ev?.data?.object || {};
   const id = s(ses.client_reference_id || ses.metadata?.order, 40);
   if (!id) return new Response("ok");
   if (ev.type === "payment_intent.succeeded" && ses.object === "payment_intent") {
-    await place(id, { pay: "card", pi: ses.id, paidVia: "webhook", email: s(ses.receipt_email, 80) });
+    await place(id, { pay: "card", pi: ses.id, paidVia: "webhook", email: s(ses.receipt_email, 80), live: ev.livemode === true && ses.livemode === true, paidAmt: +ses.amount_received || 0 });
   } else if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && ses.payment_status === "paid") {
-    await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "webhook", email: s(ses.customer_details?.email, 80) });
+    await place(id, { pay: "card", pi: ses.payment_intent || "", paidVia: "webhook", email: s(ses.customer_details?.email, 80), live: ev.livemode === true && ses.livemode === true, paidAmt: +ses.amount_total || 0 });
   } else if (ev.type === "checkout.session.expired") {
     const o = await getDoc("weborders", id);
     if (o && o.status === "pay") await putDoc("weborders", id, { ...o, status: "expired" });
