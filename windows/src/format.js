@@ -14,8 +14,9 @@ const int = v => { const n = parseInt(v, 10); return isNaN(n) ? 0 : n; };
 function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = false, buzz = false, cutter = true } = {}) {
   const p = new EscPos(cols, cutter);
   const bar = t.station === "bar";
-  if (!bar) p.heavy();
-  if (lg.small) p.image(lg.small).feed(1); else p.align(1).bold(true).line("TRATTORIA 57").bold(false);
+  // owner, Dec 2026: bar slips are all bold and extra dark too, and print no logo
+  p.heavy();
+  if (!bar) { if (lg.small) p.image(lg.small).feed(1); else p.align(1).bold(true).line("TRATTORIA 57").bold(false); }
   p.align(1).bold(true).line(bar ? "*** BAR ***" : "*** KITCHEN ***");
   if (training) p.line("** TRAINING - NOT REAL **");
   if (copies > 1) p.line(`Copy ${copy} of ${copies}`);
@@ -29,7 +30,7 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
     p.align(1); if (!bar) p.size(2, 2); p.line("TAKEAWAY").size(n, n).line("#" + int(t.pno)).size(1, 1).align(0);
     const who = [str(t.pname), str(t.pphone)].filter(s => s.trim()).join(" · ");
     if (who.trim()) p.wline(who);
-  } else p.size(2, 2).line(str(t.label).toUpperCase()).size(1, 1);
+  } else { const ts = bar ? 3 : 2; p.size(ts, ts).line(str(t.label).toUpperCase()).size(1, 1); }   // owner, Dec 2026: bigger table on bar slips
   p.bold(false);
   const time = hhmm(t.createdAt || Date.now());
   if ((t.firedAt || 0) > 0) p.line("*** MAINS - FIRED ***");

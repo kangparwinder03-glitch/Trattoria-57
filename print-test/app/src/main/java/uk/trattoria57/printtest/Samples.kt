@@ -42,8 +42,8 @@ object Samples {
     }.bytes()
 
     fun barTicket(cols: Int, lg: Logos) = EscPos(cols).apply {
-        smallHeader(this, lg)
-        align(1).bold(true).line("*** BAR ***").size(2, 2).line("TABLE B4").size(1, 1).bold(false)
+        heavy()
+        align(1).bold(true).line("*** BAR ***").size(3, 3).line("TABLE B4").size(1, 1).bold(false)
         line("Order #8 · ${now()}").line("Waiter: Gopi").align(0).rule()
         bold(true).size(1, 2).line("2 x Peroni · Pint").line("1 x Aperol Spritz").line("1 x Coke · Regular").size(1, 1).bold(false).line("    > No ice")
         rule(); feed(4); cut()

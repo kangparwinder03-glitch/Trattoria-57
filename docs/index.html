@@ -5296,7 +5296,7 @@ function openAllOrders(){aoOpen=null;aoDel=null;aoF="all";
     const f=e.target.closest("[data-aof]");if(f){aoF=f.dataset.aof;renderAllOrders();return}
     if(e.target.closest("[data-aoprint]")){const all=tickets.filter(t=>t.items.length&&!t.hold).sort((a,b)=>b.createdAt-a.createdAt).filter(t=>aoF==="all"||aoState(t)[0]===aoF);
       {const f0=aoF;pickPrinter(to=>{printJob(to,"orders","Orders list",aoListLines(all),"small");openAllOrders();aoF=f0;renderAllOrders()},"Print the orders list")};return}
-    const rc=e.target.closest("[data-aorcp]");if(rc){const t=tickets.find(x=>x.id===rc.dataset.aorcp),R=t&&aoBill(t);if(R){const f0=aoF,id0=aoOpen;pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",...qrPair());openAllOrders();aoF=f0;aoOpen=id0;renderAllOrders()},"Reprint the customer's receipt")};return}
+    const rc=e.target.closest("[data-aorcp]");if(rc){const t=tickets.find(x=>x.id===rc.dataset.aorcp),R=t&&aoBill(t);if(R){const f0=aoF,id0=aoOpen;pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",[],"");openAllOrders();aoF=f0;aoOpen=id0;renderAllOrders()},"Reprint the customer's receipt")};return}
     const rf=e.target.closest("[data-aorpdf]");if(rf){const t=tickets.find(x=>x.id===rf.dataset.aorpdf),R=t&&aoBill(t);if(R)offerPdf(receiptPdf(R.B,{who:R.who,at:R.cx.at,notes:R.cx.notes,tnotes:R.cx.tnotes,pays:R.pays}),`Trattoria57_Receipt_${R.head.replace(/[^A-Za-z0-9+]/g,"")}_${dateKey}.pdf`);return}
     const rp=e.target.closest("[data-aorep]");if(rp){const t=tickets.find(x=>x.id===rp.dataset.aorep);if(t){const f0=aoF;pickPrinter(to=>{reprintTo(to,t,"Order "+(t.no||"")+" "+t.label);openAllOrders();aoF=f0;aoOpen=t.id;renderAllOrders()},"Reprint this order")};return}
     const d=e.target.closest("[data-aodel]");if(d){const go=()=>{aoDel=d.dataset.aodel;renderAllOrders()};if(Date.now()<repUnlockUntil)go();else mgrCheck(go,"Deleting orders needs a manager");return}
@@ -5416,7 +5416,7 @@ function coClick(e){
   if(e.target.closest("[data-coback]")){coOpen=null;renderClosed();return}
   const C=coOpen&&coBills(coSrc()).find(x=>x.id===coOpen);
   if(e.target.closest("[data-corcp]")&&C&&C.R){const R=C.R;
-    pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",...qrPair());openClosedOrders(true);toast("🧾 Receipt sent to the printer")},"Reprint the customer's receipt");return}
+    pickPrinter(to=>{printJob(to,"receipt","Receipt "+R.head+" (copy)",aoReceiptLines(R),"full",[],"");openClosedOrders(true);toast("🧾 Receipt sent to the printer")},"Reprint the customer's receipt");return}
   if(e.target.closest("[data-copdf]")&&C&&C.R){const R=C.R;
     offerPdf(receiptPdf(R.B,{who:R.who,at:R.cx.at,notes:R.cx.notes,tnotes:R.cx.tnotes,pays:R.pays}),`Trattoria57_Receipt_${R.head.replace(/[^A-Za-z0-9+]/g,"")}_${coDay}.pdf`);return}
   const sl=e.target.closest("[data-coslip]");if(sl&&C){const t=C.list.find(x=>x.id===sl.dataset.coslip);
@@ -6594,7 +6594,7 @@ function payTab(n,m){
   askPay(`${n} paid ${money(amt)} by ${m}?`,TB.lines.map(l=>qf(l.q)+"× "+l.n).join(", "),amt,m,async tip=>{
     const it={};TB.lines.forEach(l=>{it[l.k]=l.q});
     if(settings.autoRc!==false&&canThermal()){const L=billLines(TB,n);L.splice(L.length-3,0,PL.lr("PAID ("+m+")",money(amt),1),PL.rule(),...tipLines(tip,amt));
-      printJob(rcpPrinter(),"receipt","Receipt "+gname(curGroup())+" · "+n,L,"full",...qrPair())}
+      printJob(rcpPrinter(),"receipt","Receipt "+gname(curGroup())+" · "+n,L,"full",[],"")}
     await recordPay(amt,m,it,n,tip)})}
 async function retab(key){
   if(readOnly){toast("View only");return}
@@ -6766,7 +6766,7 @@ async function finishBill(pay,tip){
     if(named&&!isP){const TB=tabBillBy(all,x=>{const s=shOf(x);return s?s.filter(n=>!paidTabs.has(n)).length/s.length:!x.g||!paidTabs.has(x.g)});L=TB.live.some(t=>t.items.some(x=>!x.v))?billLines(TB,paidTabs.size?"":"Table"):null;if(L)L.splice(L.length-3,0,...paidLines(TB.total),PL.rule())}
     else{L=billLines(B,"",{noPays:true});L.splice(L.length-3,0,...paidLines(B.total),PL.rule())}
     if(L)
-    printJob(rcpPrinter(),"receipt","Receipt "+(isP?"Takeaway "+pno:gname(g)),L,"full",...qrPair());
+    printJob(rcpPrinter(),"receipt","Receipt "+(isP?"Takeaway "+pno:gname(g)),L,"full",[],"");
   }
   if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`);closeOrder();ticketsChanged();return}
   const L=leadOf(g),bk=state.bookings[L];
@@ -6865,7 +6865,7 @@ guestIndex();
 // ---------- thermal printing (website version): jobs picked up by the kitchen/bar printer tablets ----------
 const canThermal=()=>!!(db&&db.supa);
 function socialLinks(){const a=[];if(settings.ig){const h=(settings.ig.match(/instagram\.com\/([^/?#]+)/)||[])[1];a.push({n:"Instagram",h:h?"@"+h:"",u:settings.ig})}if(settings.fb)a.push({n:"Facebook",h:"Trattoria 57",u:settings.fb});return a}
-// 2 QR codes per receipt: one review site + one social page, rotating so every receipt shows a different pair
+// 2 QR codes per bill: one review site + one social page, rotating so every bill shows a different pair (owner, Dec 2026: none on final receipts)
 // (Google+Instagram, TripAdvisor+Facebook, Google+Facebook, TripAdvisor+Instagram, …)
 function qrPair(){
   const R=reviewLinks(),S=socialLinks();let k=0;
@@ -7563,7 +7563,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261217205617";const APP_VER=129;   // both stamped by the publish script
+const APP_BUILD="20261218111432";const APP_VER=130;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
