@@ -96,6 +96,13 @@ jobs:
           node test/tablets-test.js
           if ($LASTEXITCODE -ne 0) { throw "tablets test failed" }
 
+      - name: The internet goes down - a tablet on the website moves to the till, its order still prints
+        shell: pwsh
+        env: { PW_CHANNEL: "chrome" }
+        run: |
+          node test/offline-test.js
+          if ($LASTEXITCODE -ne 0) { throw "no-internet test failed" }
+
       - name: Check the printer helper (Bluetooth / USB list)
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File "$((Get-Item $env:T57_EXE).DirectoryName)\resources\rawprint.ps1" list

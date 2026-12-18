@@ -80,6 +80,15 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   let online = await mockCall("GET", "/__all");
   check("the change went online within seconds", online["tickets/new1"] && online["tickets/new1"].data.paid === true);
   check("the tablets can find this computer (heartbeat online)", online["hub/main"] && online["hub/main"].data.pub === "203.0.113.7" && online["hub/main"].data.at > 0);
+  // the linking key: a tablet or printer that read it online links itself, even with no internet
+  const key = online["hub/main"] && online["hub/main"].data.key;
+  check("linking key published for signed-in devices", /^[0-9a-f]{48}$/.test(key || ""));
+  r = await call("POST", "/hub/pair", { key: "0".repeat(48) });
+  check("a wrong linking key is refused", r.status === 401);
+  r = await call("POST", "/hub/pair", { key, name: "T57 Printer" });
+  const ktok = r.j && r.j.token; check("links with the key, no password", !!ktok);
+  r = await call("POST", "/hub/api", { op: "printlist", coll: "tickets", filters: [["station", "kitchen"]], unprinted: true, since: 1 }, ktok);
+  check("printer app gets what still needs printing from here", r.status === 200 && Array.isArray(r.j) && r.j.some(([i]) => i === "t1") && !r.j.some(([i]) => i === "t5"), JSON.stringify(r.j && r.j.map(x => x[0])));
 
   // a customer's QR order saved online gets picked up
   await mockCall("POST", "/__put", { coll: "tickets", id: "qr1", data: { qr: true, hold: true, station: "kitchen", date: "2031-01-01", label: "Table 3" } });
@@ -103,6 +112,11 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   await call("POST", "/hub/api", { op: "set", coll: "tickets", id: "off1", data: { label: "while offline" } }, tok);
   await wait(3500);
   check("change waits on this computer while offline", hub.store.dirty.has("tickets/off1"));
+  // no internet: the app page comes straight from the copy kept here (no waiting for the website first)
+  hub.online.noNet = true; hub.site = "http://10.255.255.1/";   // an address that never answers
+  let t0 = Date.now(); r = await call("GET", "/");
+  check("app page served at once with no internet", r.status === 200 && r.t.includes("window.T57_HUB") && Date.now() - t0 < 1500, (Date.now() - t0) + " ms");
+  hub.online.noNet = false; hub.site = "http://127.0.0.1:9/";
 
   // restart: everything still there, waiting changes still go up
   es.destroy();

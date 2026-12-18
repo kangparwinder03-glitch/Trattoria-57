@@ -1721,6 +1721,26 @@ function joinPlan(id,target){
 function theta(){return view3d?46*Math.PI/180:0}
 function kEff(){return kFit*zoom}
 const AREAS={all:{x:0,y:0,w:2000,h:1460},bar:{x:140,y:0,w:1850,h:615},din:{x:0,y:585,w:2000,h:875}};
+// ---- the internet went down on the website: the tablet moved to the till computer, bringing what it had (see goTillNoInternet) ----
+// Read before anything looks at the address. The till's copy of this page keeps it all; the website copy only tidies the address.
+(()=>{try{const h=location.hash,i=h.indexOf("~t57h=");if(i<0)return;
+  history.replaceState(null,"",location.pathname+location.search+h.slice(0,i));
+  if(!window.T57_HUB)return;
+  const p=JSON.parse(decodeURIComponent(h.slice(i+6)));if(!p||p.v!==1)return;
+  if(p.key)localStorage.setItem("t57-hub-key",String(p.key));
+  localStorage.setItem("t57-moved-at",String(Date.now()));
+  for(const [k,v] of Object.entries(p.ls||{})){if(!/^t57/.test(k)||typeof v!=="string")continue;
+    if(/outbox$/.test(k)){   // orders not sent yet: add them to any waiting here, none twice
+      let mine=[];try{mine=JSON.parse(localStorage.getItem(k)||"[]")||[]}catch(_){}
+      const seen=new Set(mine.map(q=>q.op+"|"+q.id+"|"+q.at));
+      (JSON.parse(v)||[]).forEach(q=>{if(q&&q.id&&!seen.has(q.op+"|"+q.id+"|"+q.at))mine.push(q)});
+      mine.sort((a,b)=>(a.at||0)-(b.at||0));localStorage.setItem(k,JSON.stringify(mine))}
+    else if(/(p23|p23dirty)-\d{4}-\d\d-\d\d$|carts$/.test(k)){localStorage.setItem(k,v);   // today's floor and unsent items: the website copy is the newest
+      // what "online" last had isn't what the till has (it may not have picked up the last few seconds yet): forget it, so the tables
+      // on this floor that the till hasn't got are put back there
+      if(/p23-\d{4}/.test(k))localStorage.removeItem(k.replace("p23-","p23sync-"))}
+    else if(localStorage.getItem(k)===null)localStorage.setItem(k,v)}   // settings (what this tablet is for, who's serving…): only if not set here
+}catch(_){}})();
 const TRAIN=(()=>{try{return localStorage.getItem("t57-train")==="1"&&!/^#table-/.test(location.hash)}catch(e){return false}})();
 const LK=TRAIN?"t57-tr-":"t57-";
 // training only: this device can switch printing off (no kitchen/bar tickets, bills, receipts or Alexa while practising)
@@ -7404,6 +7424,8 @@ function subscribe(){
     // after a reload, remember what the cloud had last time so changes made here but never sent still go up
     if(!synced||synced._k!==key){const sv=loadSynced(key);if(sv)synced=sv;else if(isDirty(key)){if(writing)return;markDirty(key,false)}}
     // nothing saved in the cloud for this day (new day, or a manager reset): show a clean floor, not an old copy kept on this tablet
+    // (except just after moving here with no internet: the till may not have this day yet, so the floor brought along goes up)
+    if(!snap.exists&&(()=>{try{return Date.now()-(+localStorage.getItem("t57-moved-at")||0)<180000}catch(_){return false}})()&&Object.keys(state.bookings||{}).length){setSynced(defaultState(),key);save();return}
     if(!snap.exists){setSynced(defaultState(),key);if(Object.keys(state.bookings||{}).length||(state.done||[]).length){state=defaultState();saveLocal();for(const k in carts)delete carts[k];for(const k in cartOwner)delete cartOwner[k];keepCarts();render()}return}
     if(planOld(key,snap))return;   // an older copy arriving late (another tablet's save from a moment ago): never step back to it
     const s=sanitize(clone(snap.data()));
@@ -7601,7 +7623,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261218194304";const APP_VER=133;   // both stamped by the publish script
+const APP_BUILD="20261218195649";const APP_VER=134;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
@@ -7719,14 +7741,47 @@ async function publicIp(){if(myIp&&Date.now()-myIpAt<1800000)return myIp;
   try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),4000);const r=await fetch("https://api.ipify.org?format=json",{signal:ac.signal,cache:"no-store"});clearTimeout(tm);myIp=(await r.json()).ip||null;myIpAt=Date.now()}catch(_){myIp=null}
   return myIp}
 async function findTill(){
-  try{if(window.T57_HUB||window.claude||view==="guest"||/Android|Electron/i.test(navigator.userAgent)||/[?&]online\b/.test(location.search))return false;
-    let g=0;try{g=+sessionStorage.getItem("t57-hubtry")||0}catch(_){}if(Date.now()-g<600000)return false;
+  try{if(window.T57_HUB||window.claude||view==="guest"||/Electron/i.test(navigator.userAgent))return false;
     const {data,error}=await sbc.from("t57_docs").select("data").eq("coll","hub").eq("id","main").maybeSingle();
     const h=!error&&data&&data.data;if(!h||!h.url||!h.pub||Date.now()-(+h.at||0)>330000)return false;
     if(await publicIp()!==h.pub)return false;   // not in the restaurant (e.g. checking from home): stay online
+    // remember it: if the internet goes down, this tablet can go straight to the till over the Wi-Fi (goTillNoInternet)
+    try{localStorage.setItem("t57-till",JSON.stringify({url:h.url,key:h.key||"",seen:Date.now()}))}catch(_){}
+    if(/Android/i.test(navigator.userAgent)||/[?&]online\b/.test(location.search))return false;
+    let g=0;try{g=+sessionStorage.getItem("t57-hubtry")||0}catch(_){}if(Date.now()-g<600000)return false;
     try{sessionStorage.setItem("t57-hubtry",String(Date.now()))}catch(_){}
     try{keepCarts()}catch(_){}
     location.replace(h.url+location.hash);return true}catch(_){return false}}
+// ---- no internet on the website: carry on from the till computer over the Wi-Fi ----
+// The website can't reach the till itself (a secure page can't talk to a plain local address), so the tablet moves there,
+// bringing today's floor, items not sent yet, orders waiting to send and its settings in the address (never sent anywhere:
+// the part after # stays on the tablet). Only when the till was seen running in the last half hour, so it's surely there.
+function rememberedTill(){try{const t=JSON.parse(localStorage.getItem("t57-till")||"null");return t&&/^http:\/\//.test(t.url)&&Date.now()-(+t.seen||0)<1800000?t:null}catch(_){return null}}
+function goTillNoInternet(why){
+  const t=rememberedTill();if(!t||window.T57_HUB||window.claude||view==="guest"||appBusy())return false;
+  try{keepCarts()}catch(_){}try{saveLocal()}catch(_){}
+  const ls={};let size=0;
+  const want=k=>/^t57/.test(k)&&!/^t57(-tr)?-tk-|^t57-till$|^t57-hub|p23sync-/.test(k);
+  const must=k=>/outbox$|carts$|(p23|p23dirty)-\d{4}/.test(k)&&(k.indexOf(dateKey)>=0||!/\d{4}-\d\d-\d\d$/.test(k));
+  try{const keys=[];for(let i=0;i<localStorage.length;i++)keys.push(localStorage.key(i));
+    keys.filter(want).sort((a,b)=>must(b)-must(a)).forEach(k=>{const v=localStorage.getItem(k);if(v==null)return;
+      if(must(k)||(v.length<20000&&size+v.length<300000)){ls[k]=v;size+=v.length}})}catch(_){return false}
+  const pay="~t57h="+encodeURIComponent(JSON.stringify({v:1,key:t.key||"",ls}));
+  if(pay.length>1500000)return false;   // far too much to carry: stay, everything sends itself when the internet is back
+  // the till has them now: never send them again from here later (an old copy could undo a change made on the till)
+  try{localStorage.setItem(LK+"outbox-moved",JSON.stringify({at:Date.now(),q:outbox}));outbox=[];localStorage.setItem(LK+"outbox","[]")}catch(_){}
+  toast("📶 No internet: moving to the till computer…",4000);
+  setTimeout(()=>location.replace(t.url+(location.hash||"#")+pay),400);return true}
+let netFails=0;
+setInterval(async()=>{
+  if(window.T57_HUB||window.claude||view==="guest"||!sbc||!sbUser||!rememberedTill()||document.hidden)return;
+  // an order that couldn't be sent: go now
+  if(outbox.length&&Date.now()-(outbox[0].at||0)>8000){goTillNoInternet("outbox");return}
+  // nothing being sent (kitchen screen, quiet moment): a tiny check every half minute
+  if(Date.now()%30000>=10000)return;
+  let ok=false;try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),6000);const r=await fetch(SUPA_URL+"/auth/v1/health",{headers:{apikey:SUPA_KEY},signal:ac.signal,cache:"no-store"});clearTimeout(tm);ok=r.status<500}catch(_){ok=false}
+  netFails=ok?0:netFails+1;if(netFails>=2){netFails=0;goTillNoInternet("check")}
+},10000);
 // ---- opened from the till computer ----
 let hubMode="";
 function hubBadge(m){hubMode=m;document.body.dataset.hub=m}
@@ -7753,6 +7808,10 @@ async function bootHub(){
   setStatus("saving","Connecting to the till…");
   const libP=loadSupaLib("/hub/lib/supabase.js").then(l=>{if(!sbc)makeSbc(l);return l}).catch(()=>null);
   let p=tok?await makeHubDb(tok).ping():null;
+  // came from the website with the till's linking key: link by itself, no password (works with no internet too)
+  if(!tok||(p&&!p.linked)){let k="";try{k=localStorage.getItem("t57-hub-key")||""}catch(_){}
+    if(k)try{const r=await fetch("/hub/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k,name:navigator.platform||""})});
+      const j=await r.json().catch(()=>({}));if(r.ok&&j.token){tok=j.token;p={linked:true};try{localStorage.setItem("t57-hub-token",tok)}catch(_){}}}catch(_){}}
   if(!tok||(p&&!p.linked)){await libP;tok=await new Promise(done=>showHubLogin(done))}
   const hubDb=makeHubDb(tok);
   let onlineDb=null;

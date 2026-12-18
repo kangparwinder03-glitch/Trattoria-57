@@ -175,10 +175,11 @@ class Online {
       await this.pull();
       await this.push();
       if (Date.now() - (this.lastBeat || 0) > BEAT_MS) await this.beat();
-      this.ok = true; this.msg = "Online copy up to date";
+      this.ok = true; this.noNet = false; this.msg = "Online copy up to date";
       if (Math.abs(this.skew) > 90000) this.msg = `⚠ This computer's clock is ${Math.round(Math.abs(this.skew) / 60000)} min ${this.skew > 0 ? "fast" : "slow"}. Fix the time in Windows settings`;
     } catch (e) {
-      this.ok = false; this.msg = /no internet|ENOTFOUND|EAI_AGAIN|timed out|ECONN/i.test(e.message) ? "No internet: everything still works here, the online copy catches up when it's back" : "Online copy: " + e.message;
+      this.noNet = /no internet|ENOTFOUND|EAI_AGAIN|timed out|ECONN/i.test(e.message);
+      this.ok = false; this.msg = this.noNet ? "No internet: everything still works here, the online copy catches up when it's back" : "Online copy: " + e.message;
     } finally {
       this.busy = false; this.hub.status();
       if (this.again) { this.again = false; this.kick(200); } else this.kick(PULL_MS);
@@ -258,7 +259,7 @@ class Online {
     if (!this.pub || Date.now() - this.pubAt > 1800000) {
       try { const r = await request(process.env.T57_IPIFY || "https://api.ipify.org?format=json", { timeout: 6000 }); this.pub = JSON.parse(r.text).ip || ""; this.pubAt = Date.now(); } catch (e) {}
     }
-    await this.call("/rest/v1/rpc/t57_merge", "POST", { c: "hub", i: "main", patch: { url: u[0] || "", urls: u, at: this.hub.ready && this.store.meta.imported ? Date.now() : 0, pub: this.pub || "", name: os.hostname(), port: PORT } });
+    await this.call("/rest/v1/rpc/t57_merge", "POST", { c: "hub", i: "main", patch: { url: u[0] || "", urls: u, key: this.hub.key, at: this.hub.ready && this.store.meta.imported ? Date.now() : 0, pub: this.pub || "", name: os.hostname(), port: PORT } });
     this.lastBeat = Date.now();
   }
   async goodbye() { try { await this.call("/rest/v1/rpc/t57_merge", "POST", { c: "hub", i: "main", patch: { at: 0, off: Date.now() } }); } catch (e) {} }
@@ -276,6 +277,10 @@ class Hub {
     this.clients = new Set(); this.devs = {}; this.fails = []; this.ready = false; this.port = PORT;
     this.localToken = crypto.randomBytes(18).toString("hex");
     try { this.devs = JSON.parse(fs.readFileSync(path.join(dir, "devices.json"), "utf8")) || {}; } catch (e) {}
+    // the linking key: published online for the restaurant's signed-in devices only, so a tablet or printer that has seen it
+    // can link itself to this computer later, even when the internet is down (no password to type)
+    this.key = ""; try { this.key = fs.readFileSync(path.join(dir, "linkkey.txt"), "utf8").trim(); } catch (e) {}
+    if (!/^[0-9a-f]{32,}$/.test(this.key)) { this.key = crypto.randomBytes(24).toString("hex"); try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "linkkey.txt"), this.key); } catch (e) {} }
     this.store.listeners.add(ev => this.broadcast(ev));
     this.store.listeners.add(ev => { if (ev.local) this.online.changed(); });
     this.onStatus = () => {};
@@ -338,6 +343,7 @@ class Hub {
       case "claim": return { ok: S.claim(q.coll, q.id, q.data) };
       case "since": return S.since(q.coll, q.since);
       case "newest": return { t: S.newest() };
+      case "printlist": return this.printList(q.coll, q.filters || [], { unprinted: !!q.unprinted, since: +q.since || 0 });
       case "pullnow": return this.online.cycle().then(() => ({ ok: this.online.ok }));
       default: throw new Error("unknown op " + q.op);
     }
@@ -373,7 +379,9 @@ class Hub {
       if (this.fails.length >= 6) return json(429, { error: "Too many tries. Wait a minute." });
       const email = String(b.email || "").trim().toLowerCase(), pass = String(b.password || "");
       const c = this.online.creds;
-      let ok = !!(c && c.email.toLowerCase() === email && c.pass === pass);
+      const k = String(b.key || "");
+      let ok = k.length === this.key.length && k.length > 0 && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(this.key));
+      if (!ok) ok = !!(c && c.email.toLowerCase() === email && c.pass === pass);
       if (!ok && email && pass) { try { ok = await this.online.checkLogin(email, pass); } catch (e) { ok = false; } }
       if (!ok) { this.fails.push(Date.now()); return json(401, { error: c ? "Wrong email or password" : "Sign this computer in first (Printers & backups screen)" }); }
       const t = crypto.randomBytes(24).toString("hex");
@@ -428,7 +436,8 @@ class Hub {
     const cache = path.join(this.dir, "site", rel);
     const fresh = rel === "index.html" || rel === "version.json";     // always try for the newest app first
     let buf = null;
-    if (fresh || !fs.existsSync(cache)) {
+    // no internet: the copy kept here, straight away (asking online first made every tablet wait several seconds)
+    if (!this.online.noNet && (fresh || !fs.existsSync(cache))) {
       try {
         const r = await request(this.site + rel + (fresh ? "?t=" + Date.now() : ""), { follow: true, timeout: fresh ? 5000 : 15000, binary: true });
         if (r.status === 200) { buf = r.buf; fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache, buf); }

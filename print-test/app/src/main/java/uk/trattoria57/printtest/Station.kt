@@ -65,7 +65,49 @@ object Cloud {
      *  unprinted = only items no printer has printed yet; since = only items created at/after that time.
      *  (These checks run every few seconds all day, so the database only sends what's still waiting:
      *  usually nothing. Downloading the whole day each time used most of the free data allowance.) */
-    fun list(coll: String, filters: List<Pair<String, String>>, unprinted: Boolean = false, since: Long = 0L): List<Pair<String, JSONObject>> {
+    fun list(coll: String, filters: List<Pair<String, String>>, unprinted: Boolean = false, since: Long = 0L): List<Pair<String, JSONObject>> =
+        either({ TillHub.list(coll, filters, unprinted, since) }) { onlineList(coll, filters, unprinted, since) }
+
+    /** Adds fields to a saved item (used to mark an order as printed). */
+    fun merge(coll: String, id: String, patch: JSONObject) { either({ if (TillHub.merge(coll, id, patch)) Unit else null }) { onlineMerge(coll, id, patch) } }
+
+    // ---- no internet: the till computer (Windows app) keeps a copy of everything, so orders still print over the Wi-Fi ----
+    // Online first, as always. When online fails, the till computer, and it stays on the till (asking online first
+    // would hold every ticket up while it times out) until a quick check every 30 seconds sees the internet is back.
+    @Volatile private var onlineDown = false
+    @Volatile private var nextProbe = 0L
+    /** true while tickets are coming from the till computer because the internet is down */
+    @Volatile var viaTill = false
+        private set
+    private fun <T> either(hub: () -> T?, online: () -> T): T {
+        if (onlineDown) hub()?.let { viaTill = true; probeLater(); return it }
+        try { val r = online(); onlineDown = false; viaTill = false; TillHub.lookForTill(); return r }
+        catch (e: Exception) {
+            onlineDown = true; nextProbe = System.currentTimeMillis() + 30_000L
+            hub()?.let { viaTill = true; return it }
+            viaTill = false
+            throw e
+        }
+    }
+    private fun probeLater() {
+        if (System.currentTimeMillis() < nextProbe) return
+        nextProbe = System.currentTimeMillis() + 30_000L
+        Thread {
+            try {
+                val c = (URL("$BASE/auth/v1/health").openConnection() as HttpURLConnection).apply { connectTimeout = 4000; readTimeout = 4000; setRequestProperty("apikey", KEY) }
+                try { if (c.responseCode in 200..499) onlineDown = false } finally { c.disconnect() }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true }.start()
+    }
+    /** Used by the till: reads the till computer's details online (only signed-in devices can). */
+    internal fun get(path: String): String {
+        val c = conn(path, "GET")
+        try { if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}"); return c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+    }
+    internal val savedLogin: Pair<String, String> get() = (prefs?.getString("auth_email", "") ?: "") to (prefs?.getString("auth_pass", "") ?: "")
+    internal val store: android.content.SharedPreferences? get() = prefs
+
+    private fun onlineList(coll: String, filters: List<Pair<String, String>>, unprinted: Boolean, since: Long): List<Pair<String, JSONObject>> {
         val q = StringBuilder("/rest/v1/t57_docs?select=id,data&coll=eq.").append(enc(coll))
         filters.forEach { (k, v) -> q.append('&').append(enc("data->>$k")).append("=eq.").append(enc(v)) }
         // (an order saved back by a tablet can carry printed = 0, which still means "not printed")
@@ -79,14 +121,93 @@ object Cloud {
         } finally { c.disconnect() }
     }
 
-    /** Adds fields to a saved item (used to mark an order as printed). */
-    fun merge(coll: String, id: String, patch: JSONObject) {
+    private fun onlineMerge(coll: String, id: String, patch: JSONObject) {
         val c = conn("/rest/v1/rpc/t57_merge", "POST"); c.doOutput = true
         try {
             c.outputStream.use { it.write(JSONObject().put("c", coll).put("i", id).put("patch", patch).toString().toByteArray()) }
             if (c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
         } finally { c.disconnect() }
     }
+}
+
+/**
+ * The till computer (Trattoria 57 for Windows) as the restaurant hub. It keeps every order on the computer and the
+ * tablets save there over the Wi-Fi, so with the internet down this printer still gets its tickets from it.
+ * Found online (its address and linking key), remembered on this tablet, linked by itself: nothing to set up.
+ */
+object TillHub {
+    @Volatile private var lastLook = 0L
+    @Volatile private var lastPair = 0L
+    @Volatile private var working = ""   // the address that answered last
+
+    private val p get() = Cloud.store
+    private fun urls(): List<String> {
+        val a = try { JSONArray(p?.getString("hub_urls", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val l = (0 until a.length()).map { a.optString(it) }.filter { it.startsWith("http://") }
+        return if (working in l) listOf(working) + (l - working) else l
+    }
+
+    /** Online: note the till computer's addresses and linking key (every couple of minutes, a tiny read). */
+    fun lookForTill() {
+        if (System.currentTimeMillis() - lastLook < 120_000L) return
+        lastLook = System.currentTimeMillis()
+        try {
+            val arr = JSONArray(Cloud.get("/rest/v1/t57_docs?select=data&coll=eq.hub&id=eq.main"))
+            if (arr.length() == 0) return
+            val d = arr.getJSONObject(0).getJSONObject("data")
+            val u = d.optJSONArray("urls") ?: JSONArray().apply { if (d.optString("url").isNotBlank()) put(d.optString("url")) }
+            if (u.length() == 0) return
+            p?.edit()?.putString("hub_urls", u.toString())?.putString("hub_key", d.optString("key"))?.apply()
+            if ((p?.getString("hub_tok", "") ?: "").isBlank()) pair()
+        } catch (_: Exception) {}
+    }
+
+    /** Links this tablet to the till computer: with the linking key, or the restaurant login kept on this tablet. */
+    private fun pair(): String {
+        if (System.currentTimeMillis() - lastPair < 30_000L) return ""
+        lastPair = System.currentTimeMillis()
+        val (email, pass) = Cloud.savedLogin
+        val body = JSONObject().put("key", p?.getString("hub_key", "") ?: "").put("email", email).put("password", pass).put("name", "T57 Printer " + (android.os.Build.MODEL ?: ""))
+        for (u in urls()) try {
+            val r = post(u + "hub/pair", body, null) ?: continue
+            if (r.first == 200) { val t = JSONObject(r.second).optString("token"); if (t.isNotBlank()) { p?.edit()?.putString("hub_tok", t)?.apply(); working = u; return t } }
+        } catch (_: Exception) {}
+        return ""
+    }
+
+    private fun post(url: String, body: JSONObject, tok: String?): Pair<Int, String>? {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 3000; readTimeout = 8000; doOutput = true
+            setRequestProperty("Content-Type", "application/json"); if (tok != null) setRequestProperty("Authorization", "Bearer $tok") }
+        try {
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            return code to ((if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: "")
+        } catch (_: Exception) { return null } finally { c.disconnect() }
+    }
+
+    /** Asks the till computer. null = not there / not ready (then the caller goes online). */
+    private fun api(q: JSONObject): String? {
+        if (urls().isEmpty()) return null
+        var tok = p?.getString("hub_tok", "") ?: ""
+        if (tok.isBlank()) tok = pair()
+        if (tok.isBlank()) return null
+        for (u in urls()) {
+            var r = post(u + "hub/api", q, tok) ?: continue
+            if (r.first == 401) { p?.edit()?.remove("hub_tok")?.apply(); lastPair = 0L; val t = pair(); if (t.isBlank()) return null; r = post(u + "hub/api", q, t) ?: continue }
+            if (r.first == 200) { working = u; return r.second }
+            return null   // 503: still copying from online when it started
+        }
+        return null
+    }
+
+    fun list(coll: String, filters: List<Pair<String, String>>, unprinted: Boolean, since: Long): List<Pair<String, JSONObject>>? {
+        val f = JSONArray(); filters.forEach { (k, v) -> f.put(JSONArray().put(k).put(v)) }
+        val t = api(JSONObject().put("op", "printlist").put("coll", coll).put("filters", f).put("unprinted", unprinted).put("since", since)) ?: return null
+        return try { val a = JSONArray(t); (0 until a.length()).map { val x = a.getJSONArray(it); x.getString(0) to x.getJSONObject(1) } } catch (_: Exception) { null }
+    }
+
+    fun merge(coll: String, id: String, patch: JSONObject): Boolean = api(JSONObject().put("op", "merge").put("coll", coll).put("id", id).put("patch", patch)) != null
 }
 
 /** Turns orders and print jobs from the website into printer slips. */
