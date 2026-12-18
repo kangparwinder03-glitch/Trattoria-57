@@ -2602,6 +2602,9 @@ function xlRule(v){const t=String(v==null?"":v).replace(/[£\s+]/g,"");if(!t)ret
   if(!isFinite(x)||x<=0||(pc?x>200:x>999))return null;return pc?x+"%":x.toFixed(2)}
 function xlAdd(p,r){return /%$/.test(r)?Math.round(p*parseFloat(r))/100:+r}
 const xlName=n=>n+" (XL)";
+// Trattoria 57 only does one size: extra large is switched off everywhere (till, tablet, website, app).
+// The XL items stay registered so an old order that already has an "(XL)" line still prices and prints.
+const XL_ON=false;
 function addXL(){for(const k in ITEMS)if(ITEMS[k].xl)delete ITEMS[k];
   // every food dish can go extra large; the waiter types the extra (or it uses the manager's preset for that dish)
   for(const n of Object.keys(ITEMS)){const b=ITEMS[n];if(!b||b.half||b.alias||b.xl||b.custom||b.deal||b.dealAddon||BAR_CATS.has(b.cat)||pastaStarterOf(n))continue;const r=(menuOv.xl||{})[n]||"";
@@ -2919,7 +2922,7 @@ function popHtml(n){if(isDeal(n))return dealPopHtml(n);const P=ord.pop,L=P.cur,h
   const mx=o.mix&&o.mix.length?`<div class="pq mix"><span>Mixer?</span>${o.mix.map(([lab,m])=>`<button data-pmx="${esc(m)}" class="mx${L&&L.mx===m?" on":""}">${esc(lab)} <small>+${money(priceOf(m))}</small></button>`).join("")}</div>`:"";
   const xb=ITEMS[n]&&ITEMS[n].xl||n,xi=ITEMS[xlName(xb)],isXL=!!(L&&ITEMS[L.n]&&ITEMS[L.n].xl);
   const xa=isXL?Math.round((linePrice(L)-priceOf(xb))*100)/100:0;
-  const xr=xi?`<div class="pq choice xlrow"><span>Size?</span><button data-pxl="0" class="ch${isXL?"":" on"}">Regular</button><button data-pxl="1" class="ch${isXL?" on":""}">⬆ Extra large</button>${isXL?`<button data-pxh class="ch${Math.abs(xa-xlHalf(xb))<0.005?" on":""}">+50% <small>${money(xlHalf(xb))}</small></button><label class="xla">or +£<input data-pxa type="number" inputmode="decimal" step="0.10" min="0" max="99" value="${xa.toFixed(2)}"></label>`:""}</div>`:"";
+  const xr=xi&&(XL_ON||isXL)?`<div class="pq choice xlrow"><span>Size?</span><button data-pxl="0" class="ch${isXL?"":" on"}">Regular</button><button data-pxl="1" class="ch${isXL?" on":""}">⬆ Extra large</button>${isXL?`<button data-pxh class="ch${Math.abs(xa-xlHalf(xb))<0.005?" on":""}">+50% <small>${money(xlHalf(xb))}</small></button><label class="xla">or +£<input data-pxa type="number" inputmode="decimal" step="0.10" min="0" max="99" value="${xa.toFixed(2)}"></label>`:""}</div>`:"";
   const exr=exRows(addonsFor(n),L&&L.ex||{},k=>`data-pex="${esc(k)}"`,k=>`data-pexn="${esc(k)}"`);
   return `<div class="mipop">${xr}${mx}${exr}${ch?`<div class="pq choice"><span>${freeSide(n)?"Free side?":"Which one?"}</span>${ch.map(t=>chip(t,"ch")).join("")}</div>`:""}${o.cook?`<div class="pq cook"><span>How cooked?</span>${DONENESS.map(t=>chip(t,"ck")).join("")}</div>`:""}
     <div class="pq">${o.opts.map(t=>chip(t)).join("")}</div>${o.alg?`<div class="pq">${ALG_CHIPS.map(t=>chip(t,"alg")).join("")}</div>`:""}
@@ -3504,7 +3507,7 @@ function receiptHtml(B){
   return `<div class="rcpt"><div class="rc-h"><i>TRATTORIA</i><b>57</b><small>ITALIAN KITCHEN &amp; BAR</small><span>55/57 Gisburn Road, Barnoldswick · 01282 816554</span></div>
     <div class="rc-m"><span>${who}</span><span>${d.toLocaleDateString("en-GB")} ${timeOf(d.getTime())}</span></div>
     <div class="rc-hint">Tap an item to give it a discount</div>
-    ${B.lines.map(l=>`<div class="rc-l rc-it${l.d?" has":""}" data-ld="${esc(l.k)}"><span>${l.q} × ${esc(l.n)} <em>${ITEMS[xlName(l.n)]?"⬆ ":""}🏷</em></span><span>${money(l.q*l.p)}</span></div>${l.d?`<div class="rc-l rc-idisc" data-ld="${esc(l.k)}"><span>↳ ${esc(idiscLabel(l.d))}</span><span>−${money(l.dAmt)}</span></div>`:""}`).join("")}
+    ${B.lines.map(l=>`<div class="rc-l rc-it${l.d?" has":""}" data-ld="${esc(l.k)}"><span>${l.q} × ${esc(l.n)} <em>${XL_ON&&ITEMS[xlName(l.n)]?"⬆ ":""}🏷</em></span><span>${money(l.q*l.p)}</span></div>${l.d?`<div class="rc-l rc-idisc" data-ld="${esc(l.k)}"><span>↳ ${esc(idiscLabel(l.d))}</span><span>−${money(l.dAmt)}</span></div>`:""}`).join("")}
     <div class="rc-l rc-sub"><span>Subtotal</span><span>${money(B.sub)}</span></div>
     ${B.itemDisc?`<div class="rc-l rc-disc"><span>Item discounts</span><span>−${money(B.itemDisc)}</span></div>`:""}
     ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}<i>Food only · not sides, sauces or deals</i></span><span>−${money(B.autoDisc)}</span></div>`:""}
@@ -3848,7 +3851,7 @@ $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.ope
     if(!Object.keys(L.ex).length)delete L.ex;L.note=popNote(L);renderOrder();
     if(L.ex&&k in L.ex&&exAsk(k))requestAnimationFrame(()=>{const i=[...$("oBody").querySelectorAll("[data-pexn]")].find(x=>x.dataset.pexn===k);if(i)try{i.focus()}catch(e){}});return}
   const px=e.target.closest("[data-pxl]");if(px&&ord.pop){const L=popLine();if(!L)return;const b=ITEMS[L.n]&&ITEMS[L.n].xl||L.n;
-    if(px.dataset.pxl==="1"&&ITEMS[xlName(b)]){const xi=ITEMS[xlName(b)];L.n=xlName(b);L.xa=xi.xlr?Math.round((priceOf(L.n)-priceOf(b))*100)/100:xlHalf(b)}else{L.n=b;delete L.xa}
+    if(px.dataset.pxl==="1"&&XL_ON&&ITEMS[xlName(b)]){const xi=ITEMS[xlName(b)];L.n=xlName(b);L.xa=xi.xlr?Math.round((priceOf(L.n)-priceOf(b))*100)/100:xlHalf(b)}else{L.n=b;delete L.xa}
     renderOrder();requestAnimationFrame(()=>{const i=$("oBody").querySelector("[data-pxa]");if(i)try{i.focus();i.select()}catch(e){}});return}
   if(e.target.closest("[data-pxh]")&&ord.pop){const L=popLine();if(!L||!ITEMS[L.n]||!ITEMS[L.n].xl)return;L.xa=xlHalf(ITEMS[L.n].xl);renderOrder();return}
   const dk=e.target.closest("[data-dpk]");if(dk&&ord.pop){const L=popLine();if(!L)return;const D=ITEMS[L.n]&&ITEMS[L.n].deal;if(!D)return;const i=+dk.dataset.dpk,v=dk.dataset.v,c=cart();
@@ -5530,7 +5533,7 @@ function renderMenuEd(){
   $("xBody").innerHTML=tabs+meSecPanel()+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
     return `<div class="merow${off?" off":""}"><span class="men"><b>${esc(r.n)}</b>${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}</span>
       ${own?crsSel(`data-mecrs="${i}"`,r.c):""}${setOnly?"":`<label class="mep${chg?" chg":""}">£<input type="number" step="0.05" min="0" max="999" inputmode="decimal" data-mep="${i}" value="${p.toFixed(2)}"></label>`}
-      ${BAR_CATS.has(meCat)||setOnly?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
+      ${BAR_CATS.has(meCat)||setOnly||!XL_ON?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
       <button class="btn sec meh" data-mehide="${i}">${off?"↩ Put back":"Remove"}</button>${r.custom?`<button class="btn dng meh" data-medel="${i}" title="Delete for good">🗑</button>`:""}</div>`}).join("")}</div>
     ${meCat==="Specials"?`<div class="mehint" style="background:#fff6dc;border:1px solid #c79a2b;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px">⭐ Add today's or this week's specials here. They show on the tablets and the QR menu straight away and go to the kitchen with the mains. When a special is finished, tap <b>Remove</b> on it. The Specials tab hides itself when it's empty.</div>`:""}
     ${own&&!rows.length?`<p class="trial">No dishes in ${esc(meCat)} yet — add the first one below.</p>`:""}
@@ -5808,7 +5811,7 @@ function profStrip(b){const P=bkProf(b);if(!P)return "";const d=daysToBday(P.bda
 // The website's takeaway menu is published from here, so price changes, new dishes and hidden dishes reach it straight away.
 // Out-of-stock dishes are read from the stock list by the website itself. No drinks online.
 var webMenuSent="",webMenuT=0;
-// No drinks online (owner, 30 Nov): food only, with extra large, half & half, extras, sauces and deals like on the tablets.
+// No drinks online (owner, 30 Nov): food only (one size, no extra large since 18 Dec), half & half, extras, sauces and deals like on the tablets.
 function webMenuDoc(){const cats=[],items=[],addons={};
   const enOf=n=>{const b=pastaStarterOf(n);if(b){const e=EN_OF[b]||EN_SHOW[b]||"";return e?e+" (starter size)":""}return EN_OF[n]||EN_SHOW[n]||""};
   const isAd=n=>isPizzaAddon(n)||isPizzaAddon(String(n).replace(/ \(Starter\)$/,""));   // extras are offered on their dish, not on their own
@@ -5816,7 +5819,7 @@ function webMenuDoc(){const cats=[],items=[],addons={};
   const ch=n=>{const c=CHOICES[n];return Array.isArray(c)&&c.length?c.filter(food).length||!c.some(x=>ITEMS[x])?c.slice(0,60):null:null};
   const addAd=k=>{if(!addons[k]&&ITEMS[k])addons[k]={p:priceOf(k),kn:kitchenEn(k),tk:tkOk(k),l:exLabel(k),ask:exAsk(k)?exPh(k):"",sauce:isSauce(k)}};
   const dish=(n,p,d,cat)=>{const o={n,en:enOf(n),kn:kitchenEn(n),d:d||"",cat,p,tk:tkOk(n)};const c=ch(n);if(c)o.ch=c;
-    const x=ITEMS[xlName(n)];if(x){o.xl=x.xlr?priceOf(x.n):Math.round((priceOf(n)+xlHalf(n))*100)/100}
+    const x=XL_ON&&ITEMS[xlName(n)];if(x){o.xl=x.xlr?priceOf(x.n):Math.round((priceOf(n)+xlHalf(n))*100)/100}
     const ex=addonsFor(n);if(ex.length){o.ex=ex;ex.forEach(addAd)}
     const q=optsFor(n),op=(q.opts||[]).filter(t=>t!=="Starter size");if(op.length)o.op=op;if(q.cook)o.ck=1;if(q.alg)o.al=1;   // the same quick options as the tablet's dish pop-up
     return o};
@@ -7062,7 +7065,7 @@ async function makeXL(k,extra){
 function openItemDisc(k){
   if(readOnly){toast("View only");return}
   const B=billOf(ordTickets()),l=B.lines.find(x=>x.k===k);if(!l||!B.anchor)return;
-  const canXL=!!ITEMS[xlName(l.n)],xr=(menuOv.xl||{})[l.n],xlDef=xr?xlAdd(l.p,xr):Math.round(l.p*50)/100;
+  const canXL=XL_ON&&!!ITEMS[xlName(l.n)],xr=(menuOv.xl||{})[l.n],xlDef=xr?xlAdd(l.p,xr):Math.round(l.p*50)/100;
   const cur=B.idisc[k];let sel={t:cur?cur.t:"pct",v:cur?cur.v:0,r:cur?cur.r:(ord.pickup?"Takeaway deal":"Promo")};
   const draw=()=>{const g=l.q*l.p,amt=sel.v?Math.round((sel.t==="pct"?g*sel.v/100:Math.min(g,sel.v))*100)/100:0;
     $("xBody").innerHTML=(canXL?`<div class="xlbox"><div class="gl-title"><span>⬆ Extra large</span></div><div class="xlmk"><button class="btn sec" data-xlhalf style="flex:0 0 auto">+50% · ${money(Math.round(l.p*50)/100)}</button><label class="xla">or +£<input id="xlVal" type="number" inputmode="decimal" min="0" max="99" step="0.10" value="${(Math.round(xlDef*100)/100).toFixed(2)}"></label><button class="btn pri" data-xlmake>Make ${l.q>1?"1 of "+l.q:"it"} extra large</button></div></div><div class="gl-title" style="margin-top:12px"><span>🏷 Or discount</span></div>`:"")+`<div class="spsum"><div><span>Item</span><b>${money(g)}</b></div><div><span>Discount</span><b>−${money(amt)}</b></div><div class="lft"><span>Now</span><b>${money(g-amt)}</b></div></div>
@@ -7563,7 +7566,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261218111432";const APP_VER=130;   // both stamped by the publish script
+const APP_BUILD="20261218173652";const APP_VER=131;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
