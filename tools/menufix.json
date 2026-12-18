@@ -1,1 +1,32 @@
-{"dump": true, "apply": false, "stamp": 1}
+{
+ "apply": false,
+ "subs": {"New year eve": "New Year's Eve", "Christmas Tiramisu": "Christmas Tiramisù"},
+ "rename": {
+  "Arancini al rogu": "Arancini al Ragù",
+  "Gnocchi sorrentina": "Gnocchi alla Sorrentina",
+  "Frito misto": "Fritto Misto",
+  "Filetto catanese": "Filetto alla Catanese",
+  "Rigatoni vodka nduja calabtian hot sausages": "Rigatoni Vodka 'Nduja with Calabrian Hot Sausage",
+  "Pizza of the month": "Pizza of the Month",
+  "Fillets of seabass": "Fillets of Sea Bass",
+  "Parmigiana De Melenzane": "Parmigiana di Melanzane",
+  "Rigatoni Vodka Nduja": "Rigatoni Vodka 'Nduja"
+ },
+ "addDesc": {
+  "Arancini al Ragù": "Rice balls filled with Italian ragù, on a creamy tomato & basil sauce",
+  "Gnocchi alla Sorrentina": "Baked gnocchi in tomato and fresh basil, with mozzarella and parmesan",
+  "Fritto Misto": "Butterflied & tempura king prawns, squid, whitebait, tartare & sweet chilli",
+  "Pizza of the Month": "Goat's cheese, Parma ham, red onion & rocket on a tomato & mozzarella base",
+  "Fillets of Sea Bass": "In a white wine and lemon butter sauce, with prawns",
+  "Parmigiana di Melanzane": "Baked aubergine layered with fresh mozzarella, basil and parmesan",
+  "Ravioli Filled with Mushroom and Truffle": "Tossed in a sunblush tomato and basil cream sauce"
+ },
+ "desc": {
+  "Pasticcio de Fegato": "Chicken liver pâté, cranberry sauce, toast",
+  "Pizza of the Month": "Meat Feast",
+  "Calzone Kiev": "Mozzarella, chicken, garlic butter & mushrooms",
+  "Pizza 4 Formaggi": "Mozzarella, parmesan, dolcelatte, stilton",
+  "Calamari Fritti": "Deep-fried calamari, tartare sauce",
+  "Scampi Fritti": "Breaded scampi, tartare sauce, fries"
+ }
+}
