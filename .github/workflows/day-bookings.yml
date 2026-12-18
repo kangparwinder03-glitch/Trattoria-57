@@ -54,3 +54,29 @@ jobs:
           print("website requests for that day by status:", dict(collections.Counter(e.get("status") for e in enq)))
           for e in enq:
               g = e.get("guests"); print("  request", e.get("time"), "party", len(g) if isinstance(g, list) else (e.get("size") or g), "status", e.get("status"), "enq", bool(e.get("enq")))
+          # ---- free tables at a time (same rules as the website's table picker) ----
+          at = (open("tools/daybookings.txt").read().split() + ["19:00"])[1]
+          tm = int(at[:2]) * 60 + int(at[3:])
+          mainset = (call("/rest/v1/t57_docs?coll=eq.settings&id=eq.main&select=data", headers=A) or [{}])[0].get("data") or {}
+          turn = int(mainset.get("turn")) if str(mainset.get("turn")) in ("60", "90", "120", "150", "180") else 90
+          webset = (call("/rest/v1/t57_docs?coll=eq.settings&id=eq.web&select=data", headers=A) or [{}])[0].get("data") or {}
+          print("== free at", at, "| sitting length:", turn, "min")
+          print("online limit for that day (Website manager):", json.dumps([x for x in (webset.get("bk") or []) if isinstance(x, dict) and x.get("d") == day]))
+          seats = [2,2,2,4,2,2,2,4,4, 2,2,2,4,4,4,4,4,4,4, 4,2,4,2,4,4]
+          names = ['B1','B2','B3','B4','B5','B6','B7','B8','B9','4A','4B','3','2','1','5','6','7','8','9','10A','10B','11A','11B','12','13']
+          dining = list(range(10, 26))
+          grp = d.get("groups") if isinstance(d.get("groups"), list) else [[10,11],[20,21],[22,23]]
+          used, units = [], []
+          for u in grp:
+              ids = sorted({int(x) for x in u if str(x).isdigit() and 1 <= int(x) <= 25 and int(x) not in used})
+              if len(ids) >= 2: used += ids; units.append(ids)
+          units += [[i] for i in dining if i not in used]
+          def tmin(s): return int(s[:2]) * 60 + int(s[3:])
+          entries = [(int(k), b) for k, b in live.items() if str(k).isdigit() and isinstance(b, dict)] + [(int(b["table"]), b) for b in later.values() if isinstance(b, dict) and str(b.get("table", "")).isdigit()]
+          for ids in units:
+              if not set(ids) <= set(dining): print("  (bar group kept for staff)", ids); continue
+              s = sum(seats[x - 1] for x in ids) + (2 if 16 in ids and 17 in ids else 0)
+              clash = [b.get("time") for t, b in entries if t in ids and b.get("status") not in ("cancelled", "noshow")
+                       and (b.get("walkin") or not str(b.get("time") or "")[:2].isdigit() or abs(tmin(b["time"]) - tm) < turn)]
+              label = "Table " + "+".join(names[x - 1] for x in ids).replace("4A+4B", "4").replace("10A+10B", "10").replace("11A+11B", "11")
+              print(f"  {label:<26} seats={s:<3} " + ("FREE" if not clash else "taken (bookings at " + ", ".join(map(str, clash)) + ")"))
