@@ -1,0 +1,56 @@
+name: Day bookings (read-only)
+# Counts the table bookings on one day. Prints times and party sizes only
+# (no names, phones or emails: this log is public). Changes nothing.
+on:
+  push:
+    paths: ["tools/daybookings.txt"]
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Count (signed in as the restaurant, read only)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, collections, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          day = open("tools/daybookings.txt").read().split()[0]
+          print("day:", day)
+          docs = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq." + day + "&select=id,updated_at,data", headers=A) or []
+          print("plan docs:", len(docs), [x["updated_at"] for x in docs])
+          d = (docs[0]["data"] if docs else {}) or {}
+          live = dict(d.get("bookings") or {})
+          later = dict(d.get("later") or {})
+          for k, v in d.items():
+              for p, tgt in (("b:", live), ("q:", later)):
+                  if k.startswith(p):
+                      if isinstance(v, dict): tgt[k[2:]] = v
+                      else: tgt.pop(k[2:], None)
+          done = [v for v in (d.get("done") or []) if isinstance(v, dict)] + [v for k, v in d.items() if k.startswith("d:") and isinstance(v, dict)]
+          def party(b): return max(int(b.get("size") or 0), len([g for g in (b.get("guests") or []) if (g or {}).get("name", "").strip()]))
+          allb = [("table " + str(k), v) for k, v in live.items() if isinstance(v, dict)] + [("later t" + str(v.get("table")), v) for v in later.values() if isinstance(v, dict)]
+          st = collections.Counter(); guests = 0
+          for where, b in sorted(allb, key=lambda x: str(x[1].get("time") or "")):
+              s = b.get("status") or "?"; st[s] += 1
+              if s != "cancelled": guests += party(b)
+              print(f"{b.get('time')}  {where:<12} party={party(b):<3} status={s} walkin={bool(b.get('walkin'))} web={bool(b.get('web'))} app={bool(b.get('app'))} dep={bool(b.get('dep'))}")
+          print("statuses:", dict(st))
+          print("BOOKINGS (not cancelled):", sum(n for s, n in st.items() if s != "cancelled"), "| guests:", guests)
+          print("done/closed entries on that day:", len(done))
+          print("groups (joined tables):", json.dumps(d.get("groups") or []))
+          enq = [r["data"] or {} for r in (call("/rest/v1/t57_docs?coll=eq.webbook&select=data&data->>date=eq." + day, headers=A) or [])]
+          print("website requests for that day by status:", dict(collections.Counter(e.get("status") for e in enq)))
+          for e in enq:
+              g = e.get("guests"); print("  request", e.get("time"), "party", len(g) if isinstance(g, list) else (e.get("size") or g), "status", e.get("status"), "enq", bool(e.get("enq")))
