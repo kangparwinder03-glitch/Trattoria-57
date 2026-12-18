@@ -1,5 +1,5 @@
 {
- "apply": false,
+ "apply": true,
  "subs": {"New year eve": "New Year's Eve", "Christmas Tiramisu": "Christmas Tiramisù"},
  "rename": {
   "Arancini al rogu": "Arancini al Ragù",
