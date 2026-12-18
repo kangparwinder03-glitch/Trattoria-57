@@ -77,7 +77,7 @@ class PrintService : Service() {
 
     private fun loop() {
         while (running) {
-            try { poll(); Hub.net("Connected · checked ${SimpleDateFormat("HH:mm:ss", Locale.UK).format(Date())}", true) }
+            try { poll(); Hub.net((if (Cloud.viaTill) "No internet · printing from the till computer · checked " else "Connected · checked ") + SimpleDateFormat("HH:mm:ss", Locale.UK).format(Date()), true) }
             catch (e: Exception) { Hub.net("⚠ Can't reach orders (${e.message ?: "no internet"}) — retrying", false) }
             val sts = Stations.on(prefs)
             // every minute without a print, check each printer is really on (so the light goes red if it's switched off)

@@ -45,12 +45,16 @@ function filt(q) {
   }
   return out;
 }
+let netDown = false;
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   let body = ""; req.on("data", d => body += d);
   req.on("end", () => {
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }); res.end(obj === undefined ? "" : JSON.stringify(obj)); };
     log.push(req.method + " " + u.pathname);
+    // pretend the internet is down: everything but these test switches gets no answer
+    if (u.pathname === "/__net") { netDown = u.searchParams.get("down") === "1"; return send(200, { down: netDown }); }
+    if (netDown && !u.pathname.startsWith("/__")) return req.socket.destroy();
     if (req.method === "OPTIONS") { res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS", "Access-Control-Allow-Private-Network": "true" }); return res.end(); }
     if (u.pathname === "/auth/v1/token") {
       const b = JSON.parse(body || "{}");
