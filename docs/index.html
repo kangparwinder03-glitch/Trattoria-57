@@ -1834,7 +1834,7 @@ function renderTiles(){
   }
   const picks=typeof pickupRows==="function"?pickupRows():[];
   const part=(title,list)=>list.length?`<div class="tsec"><h4>${title}</h4><div class="tgrid">${list.sort((a,c)=>a.min-c.min).map(x=>x.html).join("")}</div></div>`:"";
-  el.innerHTML=(picks.length?`<div class="tsec"><h4>🍕 TAKEAWAYS</h4><div class="tgrid">${picks.map(p=>`<button class="tile pick${p.web?" webta":p.paid?" paidta":p.st==="served"?" ready":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}>${p.web?"":p.paid?`<span class="tpaid">PAID</span>`:""}<div class="tn"><b>#${p.pno}</b>${webBadge(p," in")||"<span>takeaway</span>"}</div><div class="who">${esc(p.name||"Takeaway")}</div><div class="meta">${p.pat?`⏰ <b>for ${esc(p.pat)}</b> · `:""}${p.items} items · ${ago(p.first)}</div><div class="tt2"><i>${p.paid?"Waiting for pickup":p.st==="served"?"🔔 Ready":p.sched?"⏰ Scheduled":p.st==="preparing"?"Cooking":"Sent"}</i><em>${money(p.total)}</em></div></button>`).join("")}</div></div>`:"")+
+  el.innerHTML=(picks.length?`<div class="tsec"><h4>🍕 TAKEAWAYS</h4><div class="tgrid">${picks.map(p=>`<button class="tile pick${p.web?" webta":p.paid?" paidta":p.st==="served"?" ready":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}${p.web?' data-web="1"':""}>${p.web?"":p.paid?`<span class="tpaid">PAID</span>`:""}<div class="tn"><b>#${p.pno}</b>${webBadge(p," in")||"<span>takeaway</span>"}</div><div class="who">${esc(p.name||"Takeaway")}</div><div class="meta">${p.pat?`⏰ <b>for ${esc(p.pat)}</b> · `:""}${p.items} items · ${ago(p.first)}</div><div class="tt2"><i>${p.paid?"Waiting for pickup":p.st==="served"?"🔔 Ready":p.sched?"⏰ Scheduled":p.st==="preparing"?"Cooking":"Sent"}</i><em>${money(p.total)}</em></div></button>`).join("")}</div></div>`:"")+
     (effArea()!=="din"?part("BAR",sec.bar):area==="auto"?`<button class="barfold" data-area="all">🍸 Bar tables — nobody there yet · tap to show</button>`:"")+(effArea()!=="bar"?part("RESTAURANT",sec.din):"");
 }
 function applyArea(){
@@ -5062,7 +5062,7 @@ function renderList(){
       ${r.tags.length?`<div class="tags">${r.tags.map(([c,t])=>`<span class="tg ${c}">${t}</span>`).join("")}</div>`:""}</div>
       <div class="amt">${r.ordered?money(r.total):"—"}<small>${r.ordered?"bill so far":""}</small></div></div>`};
   $("listBody").innerHTML=(ord.length?`<h4>ORDERED (${ord.length})</h4>`+ord.map(row).join(""):`<div class="empty">No tables have ordered yet.</div>`)+
-    (picks.length?`<h4>🍕 PICKUP ORDERS (${picks.length})</h4>`+picks.map(p=>`<div class="orow${p.st==="served"&&!p.paid?" attn":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}><div class="tn2" style="color:#3f5f86">#${p.pno}${webBadge(p," sm")||(p.paid?`<span class="tpaid sm">PAID</span>`:"")}</div>
+    (picks.length?`<h4>🍕 PICKUP ORDERS (${picks.length})</h4>`+picks.map(p=>`<div class="orow${p.st==="served"&&!p.paid?" attn":""}" data-p="${p.pno}"${p.paid?' data-paid="1"':""}${p.web?' data-web="1"':""}><div class="tn2" style="color:#3f5f86">#${p.pno}${webBadge(p," sm")||(p.paid?`<span class="tpaid sm">PAID</span>`:"")}</div>
       <div class="who"><b>${p.web?"🌐 ":""}${esc(p.name||"Takeaway")}${p.pat?" · ⏰ for "+esc(p.pat):""}</b>${p.items} items · ordered ${ago(p.first)}<div class="tags"><span class="tg ${p.st}">${p.paid?"Paid · waiting for pickup":p.st==="served"?"Ready to collect":p.sched?"Scheduled":p.st==="preparing"?"Cooking":p.st}</span></div></div>
       <div class="amt">${money(p.total)}<small>${p.paid?"paid":"to pay"}</small></div></div>`).join(""):"")+
     (wait.length?`<h4>SEATED OR BOOKED · NO ORDER YET (${wait.length})</h4>`+wait.map(row).join(""):"");
@@ -5072,7 +5072,7 @@ $("listBtn").onclick=()=>{$("listOv").classList.add("show");renderList()};
 $("listClose").onclick=()=>$("listOv").classList.remove("show");
 $("listOv").addEventListener("pointerdown",e=>{if(e.target===$("listOv"))$("listOv").classList.remove("show")});
 $("listBody").addEventListener("click",e=>{const r2=e.target.closest(".orow");if(!r2)return;
-  if(r2.dataset.p){$("listOv").classList.remove("show");if(r2.dataset.paid)askCollected(+r2.dataset.p);else openPickup(+r2.dataset.p,"sent");return}const id=+r2.dataset.t,g=groupFor(id);
+  if(r2.dataset.p){$("listOv").classList.remove("show");if(r2.dataset.paid||r2.dataset.web)askCollected(+r2.dataset.p);else openPickup(+r2.dataset.p,"sent");return}const id=+r2.dataset.t,g=groupFor(id);
   $("listOv").classList.remove("show");if(state.bookings[leadOf(g)]||activeFor(g).length)openOrder(id,activeFor(g).length?"sent":"menu");else openSheet(id)});
 setInterval(()=>{if($("listOv").classList.contains("show"))renderList()},30000);
 
@@ -7287,19 +7287,30 @@ $("areaBar").addEventListener("click",e=>{
   const a=e.target.closest("[data-area]");if(a){area=a.dataset.area;try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}
   if(e.target.closest("#modeBtn")){mode=mode==="tiles"?"map":"tiles";try{localStorage.setItem("t57-mode",mode)}catch(_){}applyArea()}});
 $("tilesView").addEventListener("click",e=>{if(e.target.closest(".barfold")){area="all";try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}const t=e.target.closest(".tile");if(!t)return;
-  if(t.dataset.p){if(t.dataset.paid)askCollected(+t.dataset.p);else openPickup(+t.dataset.p,"sent");return}tableTap(+t.dataset.t)});
-let collPno=0;
-function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)return;collPno=pno;
-  const R=aoBill(r.list.find(t=>t.paidAt)||r.list[0],r.list),ph=(r.list.find(t=>t.pphone)||{}).pphone||"";
-  $("collTitle").innerHTML=`Takeaway #${pno} ${webBadge(r,"")||`<span class="tpaid">PAID</span>`}`;
-  $("collSub").textContent=[r.name||"No name given",r.pat?"collection "+r.pat:"no time picked",r.items+" items"].join(" · ");
-  $("collBody").innerHTML=(ph?`<div class="collph">📞 <b>${esc(ph)}</b></div>`:`<div class="collph none">📞 No phone number given</div>`)+
-    (R?aoReceiptHtml(R).replace(/<div style="display:flex;gap:8px;margin-top:10px">[\s\S]*<\/div><\/div>$/,"</div>"):`<div class="empty">Paid ${money(r.total)}</div>`)+
-    `<p class="trial" style="margin-top:10px">If nobody presses Collected, it leaves the floor by itself at ${timeOf(r.until)}.</p>`;
+  if(t.dataset.p){if(t.dataset.paid||t.dataset.web)askCollected(+t.dataset.p);else openPickup(+t.dataset.p,"sent");return}tableTap(+t.dataset.t)});
+// tap a paid takeaway, or any website takeaway (card or cash): see the whole order first, with the phone number.
+// Paid: press Collected. Cash still to pay: Take payment opens the order to take it, then it shows PAID and can be marked collected.
+let collPno=0,collPaid=false;
+function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)return;collPno=pno;collPaid=r.paid;
+  const ph=(r.list.find(t=>t.pphone)||{}).pphone||"",stTxt=r.st==="served"?"ready to collect":r.sched?"scheduled":r.st==="preparing"?"cooking":"sent to the kitchen";
+  let rc;
+  if(r.paid){const R=aoBill(r.list.find(t=>t.paidAt)||r.list[0],r.list);rc=R?aoReceiptHtml(R).replace(/<div style="display:flex;gap:8px;margin-top:10px">[\s\S]*<\/div><\/div>$/,"</div>"):`<div class="empty">Paid ${money(r.total)}</div>`}   // no reprint buttons here
+  else{const B=billOf(r.list),notes={};r.list.forEach(x=>x.items.forEach(i=>{if(i.v||!i.note)return;const k=i.n+"|"+i.p,arr=notes[k]||(notes[k]=[]);if(!arr.includes(i.note))arr.push(i.note)}));
+    const tn=[...new Set(r.list.map(x=>x.note).filter(Boolean))];
+    rc=`<div class="rcpt">${B.lines.map(l=>`<div class="rc-l"><span>${l.q} × ${esc(l.n)}${(notes[l.k]||[]).map(n=>`<i>${esc(n)}</i>`).join("")}</span><span>${money(l.q*l.p)}</span></div>`).join("")}
+      ${tn.map(n=>`<div class="rc-l"><span><i>Note: ${esc(n)}</i></span></div>`).join("")}
+      ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}</span><span>−${money(B.autoDisc)}</span></div>`:""}
+      <div class="rc-l rc-tot"><span>TO PAY${r.web?" (cash)":""}</span><span>${money(B.total)}</span></div></div>`}
+  $("collTitle").innerHTML=`Takeaway #${pno} ${webBadge(r,"")||(r.paid?`<span class="tpaid">PAID</span>`:"")}`;
+  $("collSub").textContent=[r.name||"No name given",r.pat?"collection "+r.pat:"no time picked",r.items+" items",...(r.paid?[]:[stTxt])].join(" · ");
+  $("collBody").innerHTML=(ph?`<div class="collph">📞 <b>${esc(ph)}</b></div>`:`<div class="collph none">📞 No phone number given</div>`)+rc+
+    (r.paid?`<p class="trial" style="margin-top:10px">If nobody presses Collected, it leaves the floor by itself at ${timeOf(r.until)}.</p>`:`<p class="trial" style="margin-top:10px">Cash on collection: take the payment when they come in. After that it shows PAID, and you can mark it collected.</p>`);
+  $("collYes").textContent=r.paid?"✓ Collected":"💷 Take payment";
   $("collOv").classList.add("show")}
 $("collNo").onclick=()=>$("collOv").classList.remove("show");
 $("collOv").addEventListener("pointerdown",e=>{if(e.target===$("collOv"))$("collOv").classList.remove("show")});
-$("collYes").onclick=async()=>{if(readOnly){toast("View only");return}const r=pickupRows().find(x=>x.pno===collPno);$("collOv").classList.remove("show");if(!r)return;
+$("collYes").onclick=async()=>{$("collOv").classList.remove("show");if(!collPaid){openPickup(collPno,"sent");return}
+  if(readOnly){toast("View only");return}const r=pickupRows().find(x=>x.pno===collPno);if(!r)return;
   for(const t of r.list)await patchTicket(t,{collected:true});toast(`#${collPno} collected`);ticketsChanged()};
 $("resetBtn").onclick=()=>{if(readOnly){toast("View only");return}if(Date.now()>=mgrUntil){mgrCheck(()=>$("resetBtn").click(),"Resetting the layout needs a manager");return}
   ask("Reset the layout?","All joined tables split back to their own spots (tables 4, 10 and 11 go back to one table each). Bookings stay on their first table.",()=>{
@@ -7589,7 +7600,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261218175702";const APP_VER=132;   // both stamped by the publish script
+const APP_BUILD="20261218180004";const APP_VER=132;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
