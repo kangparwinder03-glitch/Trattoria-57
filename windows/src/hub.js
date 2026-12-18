@@ -437,7 +437,7 @@ class Hub {
     const fresh = rel === "index.html" || rel === "version.json";     // always try for the newest app first
     let buf = null;
     // no internet: the copy kept here, straight away (asking online first made every tablet wait several seconds)
-    if ((fresh && !this.online.noNet) || !fs.existsSync(cache)) {
+    if (!this.online.noNet && (fresh || !fs.existsSync(cache))) {
       try {
         const r = await request(this.site + rel + (fresh ? "?t=" + Date.now() : ""), { follow: true, timeout: fresh ? 5000 : 15000, binary: true });
         if (r.status === 200) { buf = r.buf; fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache, buf); }
