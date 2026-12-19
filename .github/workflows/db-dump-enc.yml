@@ -1,0 +1,44 @@
+name: DB dump today (read-only, encrypted output)
+on:
+  push:
+    paths: ["tools/dbdump.txt"]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read today's records (read only) and encrypt them, so this public log shows nothing
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, gzip, base64, subprocess, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          rows, step = [], 1000
+          since = time.strftime("%Y-%m-%dT05:00:00Z", time.gmtime())
+          while True:
+              part = call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&updated_at=gte.{since}&order=updated_at.asc&offset={len(rows)}&limit={step}", headers=A) or []
+              rows += part
+              if len(part) < step: break
+          rows += call("/rest/v1/t57_docs?select=coll,id,data,updated_at&coll=eq.settings", headers=A) or []
+          print("rows:", len(rows))
+          blob = gzip.compress(json.dumps(rows, ensure_ascii=False).encode())
+          k = os.urandom(32).hex()
+          open("blob.gz", "wb").write(blob)
+          subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-salt", "-in", "blob.gz", "-out", "blob.enc", "-pass", "pass:" + k], check=True)
+          ek = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", "tools/dbdump-pub.pem", "-pkeyopt", "rsa_padding_mode:oaep"], input=k.encode(), capture_output=True, check=True).stdout
+          print("KEY-BEGIN"); print(base64.b64encode(ek).decode()); print("KEY-END")
+          data = base64.b64encode(open("blob.enc", "rb").read()).decode()
+          print("DATA-BEGIN")
+          for i in range(0, len(data), 4000): print(data[i:i+4000])
+          print("DATA-END")
