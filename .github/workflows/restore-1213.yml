@@ -1,0 +1,39 @@
+name: Put back 12+13 orders deleted by mistake (one-off)
+on:
+  push:
+    paths: ["tools/restore1213.json"]
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore the five 12+13 orders and table 12's booking as they were at 8:28pm
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request, sys
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          R = json.load(open("tools/restore1213.json"))
+          for tid, orig in R["tickets"].items():
+              d = call(f"/rest/v1/t57_docs?coll=eq.tickets&id=eq.{tid}&select=data", headers=A)[0]["data"]
+              if d.get("paid") or not d.get("closed") or not all(i.get("v") and str(i.get("vr", "")).startswith("Deleted") for i in d.get("items", [])):
+                  print(tid, d.get("no"), "SKIPPED: changed since the delete"); continue
+              call("/rest/v1/rpc/t57_merge", {"c": "tickets", "i": tid, "patch": {"items": orig["items"], "status": orig["status"], "closed": False, "updatedAt": int(time.time() * 1000)}}, "POST", A)
+              d = call(f"/rest/v1/t57_docs?coll=eq.tickets&id=eq.{tid}&select=data", headers=A)[0]["data"]
+              print(tid, "order", d.get("no"), "restored: closed", d.get("closed"), "status", d.get("status"), "live items", sum(1 for i in d["items"] if not i.get("v")))
+          p = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq.2026-12-19&select=data", headers=A)[0]["data"]
+          if p.get("b:24") is None and not any(24 in g for g in p.get("groups") or []):
+              call("/rest/v1/rpc/t57_merge", {"c": "plan23", "i": "2026-12-19", "patch": {"b:24": R["b24"], "updatedAt": int(time.time() * 1000)}}, "POST", A)
+              print("table 12 booking restored")
+          else: print("table 12 booking NOT restored: table 12 has changed")
