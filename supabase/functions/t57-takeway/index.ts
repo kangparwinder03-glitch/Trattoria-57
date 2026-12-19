@@ -55,9 +55,12 @@
 //                           account above). A sender name ("Trattoria57") or a Twilio number. Missing → no texts
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
+//   GET  ?a=dep&id=…&k=…    the "Pay the £10 deposit" button in a confirmed large party's email → a Stripe Checkout page.
+//                           Paid (Stripe webhook, metadata "dep") → saved on the enquiry as "dep", emails to the customer
+//                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, bookingText, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -581,11 +584,57 @@ async function saveGuest(o: Doc) {
   });
 }
 
+// ---------- large party deposits (Dec 2026) ----------
+// The confirmed email for a party of 7+ links here (a signed link, so nobody can make deposit pages for other bookings).
+// Each click makes a fresh Stripe Checkout page, so an old email still works. Paying twice: the second payment is refunded.
+const FN_URL = (env("SUPABASE_URL") || "https://uzrkewizkqdnqpovwune.supabase.co").replace(/\/+$/, "") + "/functions/v1/t57-takeway";
+const ENQ_ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
+const depTok = async (id: string) => (await hmacHex(env("SUPABASE_SERVICE_ROLE_KEY") || "t57", "dep|" + id)).slice(0, 24);
+const goTo = (url: string) => new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+async function depPay(id: string, k: string) {
+  const back = (why: string) => goTo(SITE + "deposit.html?" + why);
+  if (!ENQ_ID.test(id) || !k || !sameStr(k, await depTok(id))) return back("bad=1");
+  const [q, main] = await Promise.all([getDoc("webbook", id), getDoc("settings", "main")]);
+  if (!q || !q.enq) return back("bad=1");
+  if (q.dep || (await getDoc("deppaid", id))) return back("paid=1");
+  const amt = depositAmount(main);
+  if (q.status !== "confirmed" || String(q.date || "") < ymd(ukParts(Date.now())) || !amt || !stripeKey("STRIPE_SECRET_KEY")) return back("closed=1");
+  const when = `${q.date} ${q.time}`, email = s(q.email, 80);
+  let ses: Doc;
+  try { ses = await stripe("checkout/sessions", {
+    mode: "payment", locale: "en-GB", client_reference_id: "dep-" + id, "metadata[dep]": id,
+    success_url: SITE + "deposit.html?paid=1", cancel_url: SITE + "deposit.html?cancelled=1",
+    ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { customer_email: email } : {}),
+    "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": "gbp", "line_items[0][price_data][unit_amount]": amt * 100,
+    "line_items[0][price_data][product_data][name]": `Deposit: table for ${+q.size || 0} on ${when}`,
+    "line_items[0][price_data][product_data][description]": "Taken off your bill at the end of your meal at Trattoria 57.",
+    "payment_intent_data[description]": `Trattoria 57 deposit · ${s(q.name, 60)} · ${+q.size || 0} guests · ${when}`, "payment_intent_data[metadata][dep]": id,
+  }); } catch (e) { console.error("deposit page", e); return back("error=1"); }
+  return goTo(ses.url);
+}
+// Stripe says a deposit is paid: record it once, put it on the enquiry for the till, send the emails
+async function depPaid(id: string, pay: { pi: string; amt: number; live: boolean; email: string }) {
+  if (!ENQ_ID.test(id)) return;
+  const rec = { a: Math.round(pay.amt) / 100, pi: pay.pi, live: pay.live, email: pay.email, at: Date.now() };
+  if (!(await claim("deppaid", id, rec))) {
+    // the same payment told twice (Stripe sends two messages) does nothing; a second payment for the same party is refunded
+    const had = await getDoc("deppaid", id);
+    if (had && pay.pi && had.pi !== pay.pi && (await claim("deprefund", pay.pi, { id, at: Date.now() }))) {
+      await stripe("refunds", { payment_intent: pay.pi, reason: "duplicate" }, pay.live ? "live" : "test").catch((e) => console.error("deposit refund", e));
+    }
+    return;
+  }
+  const q = await getDoc("webbook", id);
+  if (q) await putDoc("webbook", id, { ...q, dep: rec });
+  await depositMail(mailDeps, id).catch((e) => console.error("deposit mail", e));
+}
+
 // ---------- emails (mail.ts) ----------
 const mailDeps: MailDeps = {
   env, getDoc, claim, today: () => ymd(ukParts(Date.now())),
   push: (phone, title, body, data) => pushTo({ ph: normPh(phone) }, title, body, data),
   text: (phone, body) => sendSms(phone, body),
+  depLink: async (id) => stripeKey("STRIPE_SECRET_KEY") ? `${FN_URL}?a=dep&id=${encodeURIComponent(id)}&k=${await depTok(id)}` : "",
   justBooked: async (date, time, digits) => {
     const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "webbook")
       .filter("data->>date", "eq", date).filter("data->>time", "eq", time).filter("data->>digits", "eq", digits)
@@ -1160,6 +1209,16 @@ async function webhook(req: Request) {
   if (!v1s.some((v) => wants.some((w) => sameStr(v, w)))) return new Response("bad signature", { status: 400 });
   const ev = JSON.parse(body);
   const ses = ev?.data?.object || {};
+  // a large party's deposit (see depPay), not a takeaway order
+  const depId = s(ses.metadata?.dep, 40);
+  if (depId) {
+    const live = ev.livemode === true && ses.livemode === true;
+    if (ev.type === "payment_intent.succeeded" && ses.object === "payment_intent") await depPaid(depId, { pi: s(ses.id, 80), amt: +ses.amount_received || 0, live, email: s(ses.receipt_email, 80) });
+    else if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && ses.payment_status === "paid") {
+      await depPaid(depId, { pi: s(ses.payment_intent, 80), amt: +ses.amount_total || 0, live, email: s(ses.customer_details?.email, 80) });
+    }
+    return new Response("ok");
+  }
   const id = s(ses.client_reference_id || ses.metadata?.order, 40);
   if (!id) return new Response("ok");
   if (ev.type === "payment_intent.succeeded" && ses.object === "payment_intent") {
@@ -1427,6 +1486,7 @@ Deno.serve(async (req) => {
       if (a === "menu") return await menu();
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
       if (a === "pic") return await webPic();
+      if (a === "dep") return await depPay(s(u.searchParams.get("id"), 30), s(u.searchParams.get("k"), 40));
       return fail("unknown", 404);
     }
     const raw = await req.text();

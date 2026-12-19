@@ -27,6 +27,8 @@ export type MailDeps = {
   push?: (phone: string, title: string, body: string, data?: Doc) => Promise<number>;
   // a text message to a UK mobile (false = texts aren't set up, or it didn't go)
   text?: (phone: string, body: string) => Promise<boolean>;
+  // the "Pay the deposit" link for a confirmed large party enquiry ("" = card payments aren't set up)
+  depLink?: (id: string) => Promise<string>;
 };
 
 const R = { name: "Trattoria 57", addr: "55/57 Gisburn Road, Barnoldswick, BB18 5HB", tel: "01282 816554", site: "https://trattoria57.co.uk" };
@@ -237,7 +239,8 @@ export async function bookingMail(deps: MailDeps, date: string) {
 //   sent      → the owner gets the details to call back; the customer gets "We've got your enquiry" (not confirmed yet)
 //   confirmed → the customer gets "Your table is confirmed" (only ever after a person pressed Confirm on the till)
 //   declined  → the customer gets "Sorry, we can't fit you in"
-// The deposit policy (till → Settings, "depositPolicy") goes in the customer's emails when one is set.
+// The deposit policy (till → Settings, "depositPolicy") goes in the customer's emails when one is set. The confirmed email
+// carries a "Pay the £10 deposit" button instead (Dec 2026, see depositAmount), when card payments are set up.
 export async function enquiryMail(deps: MailDeps, id: string) {
   if (!/^\d{8}-\d{6}-[0-9a-f]{6}$/.test(id)) return { sent: 0 };
   const [q, main] = await Promise.all([deps.getDoc("webbook", id), deps.getDoc("settings", "main")]);
@@ -249,7 +252,16 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const date = String(q.date || ""), when = `${longDate(date)} at ${t12(String(q.time))}`, party = guests(+q.size || 0);
   const deposit = typeof main?.depositPolicy === "string" ? main.depositPolicy.trim().slice(0, 600) : "";
   const depo = deposit ? [p(`<b>Deposit:</b> ${esc(deposit)}`)] : [];
+  // the online deposit (till → Settings, "depOnline", £10 a booking unless changed, 0 = off): the confirmed email carries
+  // a "Pay the deposit" button (Stripe). Paid → it comes off the bill on the night. Shown instead of the policy text.
   const tel = `<a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>`;
+  const depAmt = depositAmount(main), link = depAmt && !q.dep && q.status === "confirmed" && deps.depLink ? await deps.depLink(id) : "";
+  const payDep = link ? [
+    p(`<b>A £${depAmt} deposit is required to hold your table.</b> For parties of 7 or more we ask for a £${depAmt} deposit for the booking. It will be taken off your bill at the end of your meal.`),
+    p(`The deposit is <b>refundable if you cancel at least 72 hours before your booking</b>. Just call us on ${tel}.`),
+    p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${depAmt} deposit</a>`),
+    p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe. We'll email you to say it's paid.</span>`),
+  ] : depo;
   const details = box([["When", when], ["Party", party], ["Name", name]]);
   const once = (kind: string) => deps.claim("mailed", `enq-${id}-${kind}`, { kind: "enq-" + kind, at: Date.now(), live });
   let sent = 0;
@@ -287,7 +299,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
     if (live) await send(deps, {
       to: email, reply: owner, subject: `Your table is confirmed: ${party}, ${when}`,
       html: page(`Your table is confirmed, ${first}`, [
-        p("We look forward to seeing you all:"), details, ...depo,
+        p("We look forward to seeing you all:"), details, ...payDep,
         p("Please tell us about any allergies when you arrive. If your numbers or plans change, please call us."),
       ]),
     }) && sent++;
@@ -302,6 +314,50 @@ export async function enquiryMail(deps: MailDeps, id: string) {
     }) && sent++;
   }
   console.log("enquiry mail", JSON.stringify({ status: q.status, key: live, owner: !!owner, email: !!email, sent }));
+  return { sent };
+}
+
+// the online deposit for a large party: £10 a booking unless changed on the till (settings/main depOnline), 0 = no link
+export function depositAmount(main: Doc | null): number {
+  const v = main?.depOnline;
+  if (v === undefined || v === null || v === "") return 10;
+  const n = Math.round(+v);
+  return n > 0 && n <= 500 ? n : 0;
+}
+// the deposit was paid (Stripe): a thank-you to the customer and a note to the owner. Once each.
+export async function depositMail(deps: MailDeps, id: string) {
+  const [q, main] = await Promise.all([deps.getDoc("webbook", id), deps.getDoc("settings", "main")]);
+  if (!q || !q.enq || !q.dep) return { sent: 0 };
+  const live = !!deps.env("RESEND_API_KEY");
+  const owner = okEmail(main?.ownerEmail) ? String(main!.ownerEmail).trim() : "";
+  const email = okEmail(q.email) ? String(q.email).trim() : okEmail(q.dep.email) ? String(q.dep.email).trim() : "";
+  const name = String(q.name || "").trim(), first0 = name.split(/\s+/)[0] || "there", first = first0.charAt(0).toUpperCase() + first0.slice(1);
+  const date = String(q.date || ""), when = `${longDate(date)} at ${t12(String(q.time))}`, party = guests(+q.size || 0);
+  const amt = `£${(+q.dep.a || 0).toFixed(2)}`, test = q.dep.live === false;
+  const once = (kind: string) => deps.claim("mailed", `enq-${id}-${kind}`, { kind: "enq-" + kind, at: Date.now(), live });
+  let sent = 0;
+  if (live && email && (await once("dep"))) {
+    await send(deps, {
+      to: email, reply: owner, subject: `Deposit received: ${party}, ${when}`,
+      html: page(`Thank you, ${first}`, [
+        p(`We've received your <b>${amt} deposit</b>, so your table is held:`), box([["When", when], ["Party", party], ["Name", name]]),
+        p(`The ${amt} will be taken off your bill at the end of your meal. If you need to cancel, it's refundable up to 72 hours before your booking.`),
+        p(`If your numbers or plans change, please call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>.`),
+      ]),
+    }) && sent++;
+  }
+  if (live && owner && (await once("depown"))) {
+    await send(deps, {
+      to: owner, reply: email, subject: `${test ? "TEST " : ""}Deposit paid: ${name || "Guest"}, ${party}, ${longDate(date)} ${t12(String(q.time))}`,
+      html: page(`${amt} deposit paid online`, [
+        box([["When", when], ["Party", party], ["Name", name], ["Phone", String(q.phone || "")], ["Email", email]]),
+        p(test ? "This was a Stripe <b>test</b> payment: no money was taken, and it isn't put on the bill." :
+          q.booked ? "The till puts it on the party's booking by itself, and it comes off their bill on the night." :
+          "When you give the party a table on the till, the deposit goes on the booking by itself and comes off their bill on the night."),
+        ...(test ? [] : [p("If they cancel at least 72 hours before, refund it in Stripe (Payments → this payment → Refund) and take the deposit off their booking on the till (💷 Deposit).")]),
+      ]),
+    }) && sent++;
+  }
   return { sent };
 }
 

@@ -1429,7 +1429,8 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
       <div class="hhbox"><label class="hhon"><input type="checkbox" id="lvOn"> ⭐ <b>Special event loyalty card %</b></label>
         <div class="row3"><div class="fld"><label for="lvPct">% off</label><input id="lvPct" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="10"></div><div class="fld"><label for="lvTo">Last day</label><input id="lvTo" type="date"></div><div class="fld"><label for="lvName">Event name (optional)</label><input id="lvName" maxlength="30" placeholder="e.g. Christmas week"></div></div>
         <small style="display:block;color:#6b6257;font-size:12.5px;margin-top:6px">Cards get this % up to and including the last day, then go back to the normal % above. The customer app shows it too.</small></div>
-      <div class="fld" style="margin-bottom:12px"><label for="sDep">Deposit policy for large parties (shown in the enquiry emails · blank = none)</label><textarea id="sDep" maxlength="600" rows="3" placeholder="e.g. Parties of 7 or more: £10 a head deposit, taken when we confirm, refundable up to 48 hours before."></textarea></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sDep">Deposit policy for large parties (shown in the "we've got your enquiry" email · blank = none)</label><textarea id="sDep" maxlength="600" rows="3" placeholder="e.g. Parties of 7 or more: £10 a head deposit, taken when we confirm, refundable up to 48 hours before."></textarea></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sDepOn">Online deposit for parties of 7+, £ per booking (a "Pay the deposit" card link in the "Your table is confirmed" email · 0 = no link)</label><input id="sDepOn" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="10"></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
@@ -2461,8 +2462,9 @@ function priceOf(n){const it=ITEMS[n];if(!it)return 0;if(hhActive()&&settings.hh
 const PRE_TIMES=["10:00","11:00","12:00","13:00","14:00","14:30","15:00","15:30","16:00","17:00"];
 function cleanPreAt(v){return PRE_TIMES.includes(v)?v:"15:00"}
 const preAt=()=>cleanPreAt(settings.preAt);
+function cleanDepOn(v){if(v===undefined||v===null||v==="")return 10;v=Math.round(+v);return v>0&&v<=500?v:0}
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:90}
-let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,depositPolicy:"",review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:90,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
+let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,depositPolicy:"",depOnline:10,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:90,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
 const cleanUrl=u=>{u=str(u,200).trim();if(!u)return "";if(/^@?[A-Za-z0-9._]{2,30}$/.test(u))return "https://www.instagram.com/"+u.replace(/^@/,"")+"/";return /^https?:\/\//.test(u)?u:"https://"+u};
 const pickPct=v=>v===undefined||v===null||v===""?10:Math.max(0,Math.min(50,+v||0));
@@ -2476,7 +2478,7 @@ const TK_NO_CATS=new Set(["Sides","Sauces & Extras","Deals"]);   // never discou
 // food only: no drinks of any kind (owner, 27 Nov), and no sides, sauces or deals
 const tkOk=n=>{const it=ITEMS[n];return !(it&&(TK_NO_CATS.has(it.cat)||BAR_CATS.has(it.cat)||it.station==="bar"))&&!isDeal(n)};
 const tkLabel=B=>`Takeaway discount ${B.tko}%`;
-try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),loyEv:cleanLoyEv(v.loyEv),depositPolicy:str(v.depositPolicy,600),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem("t57-3d-settings")||"null");if(v)settings={ownerEmail:str(v.ownerEmail,80),auto:v.auto!==false,pickupPct:pickPct(v.pickupPct),tkPct:cleanTk(v.tkPct),loyPct:cleanLoy(v.loyPct),loyEv:cleanLoyEv(v.loyEv),depositPolicy:str(v.depositPolicy,600),depOnline:cleanDepOn(v.depOnline),review:cleanLink(v.review)||"https://maps.app.goo.gl/sYsLiAabsE6TCct89",autoRc:v.autoRc!==false,ig:cleanUrl(v.ig)||settings.ig,fb:v.fb===undefined?settings.fb:cleanUrl(v.fb),ta:v.ta===undefined?settings.ta:cleanLink(v.ta),hh:cleanHH(v.hh),turn:cleanTurn(v.turn),preAt:cleanPreAt(v.preAt)}}catch(e){}
 function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
@@ -2537,7 +2539,7 @@ function skinNow(){try{const v=localStorage.getItem("t57-skin");return v==="glas
 function skinMark(){const v=skinNow();document.querySelectorAll("#sSkin button").forEach(b=>b.classList.toggle("on",b.dataset.v===v))}
 function setSkin(v){const r=document.documentElement.classList;r.remove("skin-glass","skin-apple");if(v==="glass"||v==="apple")r.add("skin-"+v);try{localStorage.setItem("t57-skin",v)}catch(_){}skinMark()}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#sSkin button");if(b)setSkin(b.dataset.v)});
-function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;fillLoyEv();$("sDep").value=settings.depositPolicy||"";$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();skinMark();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
+function openSettings(){$("sOwner").value=settings.ownerEmail;$("sTk").value=settings.tkPct;$("sLoy").value=settings.loyPct;fillLoyEv();$("sDep").value=settings.depositPolicy||"";$("sDepOn").value=cleanDepOn(settings.depOnline);$("sAuto").checked=settings.auto;$("sIg").value=settings.ig||"";$("sReview").value=settings.review||"";$("sTa").value=settings.ta||"";fillHH();{const m=MODES[devMode];$("sDevModeLbl").textContent=m?m.icon+" "+m.name:"⭐ Manager (everything)"}$("sRcp").value=rcpPrinter();skinMark();$("sAutoRc").checked=settings.autoRc!==false;$("sFb").value=settings.fb||"";$("sTurn").value=String(turnMins());{const sel=$("sPreAt");if(!sel.options.length)sel.innerHTML=PRE_TIMES.map(t=>`<option value="${t}">${t}${t==="15:00"?" (an hour before opening)":""}</option>`).join("");sel.value=preAt()}$("setOv").classList.add("show")}
 $("setBtn").onclick=()=>openHubGated();
 $("setClose").onclick=()=>$("setOv").classList.remove("show");
 $("setOv").addEventListener("pointerdown",e=>{if(e.target===$("setOv"))$("setOv").classList.remove("show")});
@@ -2546,10 +2548,10 @@ $("setSave").onclick=async()=>{
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   if($("lvOn").checked&&!readLoyEv()){toast("Special event: add a % and its last day");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),loyEv:readLoyEv(),depositPolicy:str($("sDep").value,600),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),loyEv:readLoyEv(),depositPolicy:str($("sDep").value,600),depOnline:cleanDepOn($("sDepOn").value===""?10:$("sDepOn").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
-  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,loyEv:settings.loyEv||null,depositPolicy:settings.depositPolicy,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
+  if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,loyEv:settings.loyEv||null,depositPolicy:settings.depositPolicy,depOnline:settings.depOnline,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
   ticketsChanged();
 };
 function subscribeSettings(){
@@ -2563,7 +2565,7 @@ function subscribeSettings(){
   // 📅 special open & closed days (Website manager), shown on the floor plan's date banner
   db.doc("settings/web").onSnapshot(sn=>{spDays=cleanSpDays(sn.exists?(sn.data()||{}).days:null);try{setDayBanner()}catch(_){}},()=>{});
   db.doc("settings/main").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data()||{};
-    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),loyEv:cleanLoyEv(d.loyEv),depositPolicy:str(d.depositPolicy,600),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
+    publishWebMenu();settings={ownerEmail:str(d.ownerEmail,80),auto:d.auto!==false,pickupPct:pickPct(d.pickupPct),tkPct:cleanTk(d.tkPct),loyPct:cleanLoy(d.loyPct),loyEv:cleanLoyEv(d.loyEv),depositPolicy:str(d.depositPolicy,600),depOnline:cleanDepOn(d.depOnline),review:cleanLink(d.review)||settings.review,autoRc:d.autoRc!==false,ig:cleanUrl(d.ig)||settings.ig,fb:d.fb===undefined?settings.fb:cleanUrl(d.fb),ta:d.ta===undefined?settings.ta:cleanLink(d.ta),hh:d.hh===undefined?settings.hh:cleanHH(d.hh),turn:d.turn===undefined?settings.turn:cleanTurn(d.turn),preAt:d.preAt===undefined?settings.preAt:cleanPreAt(d.preAt)};try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}},()=>{});
 }
 
 // Drinks — from the Trattoria 57 drinks list. These categories go to the BAR.
@@ -5289,6 +5291,7 @@ $("nbSave").onclick=async()=>{
   const st=k===dateKey?state:await loadDay(k);
   const g=unitsOf(st.groups).find(u=>u.includes(nb.table));const L=leadOf(g);
   const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
+  {const dq=nb.enq&&enqDepOf(enqStore.docs[nb.enq]);if(dq)nbk.dep=dq}
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
   nb.okClash=false;
@@ -5296,7 +5299,7 @@ $("nbSave").onclick=async()=>{
   try{await saveDay(k,st)}catch(e){toast("Couldn't save — try again");return}
   {const ph=$("nbPhone").value.trim(),nt=$("nbNotes").value.trim(),bd=parseBday($("nbBday").value);
    if(normPh(ph))upsertGuest(ph,Object.assign({name},em?{email:em}:{},bd?{bday:bd}:{},isAlg(nt)?{allergy:nt}:{}))}
-  if(nb.enq){const id=nb.enq,q=enqStore.docs[id];nb.enq=null;if(q)try{await enqStore.put(id,{...q,table:gname(g),booked:k+" "+nbk.time})}catch(_){}renderEnqBadge()}
+  if(nb.enq){const id=nb.enq,q=enqStore.docs[id];nb.enq=null;if(q)try{await enqStore.put(id,{...enqStore.docs[id]||q,table:gname(g),booked:k+" "+nbk.time,...(nbk.dep?{depSet:true}:{})})}catch(_){}renderEnqBadge()}
   $("nbOv").classList.remove("show");
   toast(`Booked ${name} · ${dayLabel(k)} ${$("nbTime").value} · ${gname(g)}`);
   if(k!==dateKey)setDate(k);
@@ -6001,7 +6004,7 @@ function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
 // the floor plan yet stays listed (here, at the top of Bookings, and on the orange button) until it is given a table.
 // The orange "Party enquiries" button shows at the bottom while any are waiting or still need a table.
 let enqSeen=null;
-const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq();renderBkEnq()},q=>q.where("enq","==",true));enqStore.start();
+const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq();renderBkEnq();syncEnqDeps()},q=>q.where("enq","==",true));enqStore.start();
 function enqList(){return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="enquiry").map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 // confirmed on the till but not put on the floor plan yet (no table): these must not vanish
 function enqNeed(){const t=todayKey();return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="confirmed"&&!q.table&&!q.booked&&String(q.date||"")>=t).map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
@@ -6018,16 +6021,34 @@ async function setEnq(id,st){if(readOnly){toast("View only");return false}const 
   try{await enqStore.put(id,{...q,status:st,doneAt:Date.now()});toast(st==="confirmed"?"✓ Confirmed":"Declined");return true}catch(_){return false}}
 // confirm without a table: it stays at the top of Bookings ("No table yet") until staff join tables on the day and give it one
 function enqConfirm(id){const q=enqStore.docs[id];if(!q)return;
-  ask("Confirm this party?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Your table is confirmed" email now (if they gave an email). It stays at the top of Bookings until you give it a table.`,()=>setEnq(id,"confirmed"))}
+  ask("Confirm this party?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Your table is confirmed" email now (if they gave an email)${cleanDepOn(settings.depOnline)?`, with a link to pay the £${cleanDepOn(settings.depOnline)} deposit by card`:""}. It stays at the top of Bookings until you give it a table.`,()=>setEnq(id,"confirmed"))}
 function enqDecline(id){const q=enqStore.docs[id];if(!q)return;
   ask("Decline this enquiry?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Sorry, we can't fit you in" email (if they gave an email).`,()=>setEnq(id,"declined"))}
 // the large party part at the top of Bookings: enquiries to confirm, and confirmed parties with no table yet
 function enqBkHtml(){const L=enqList(),N=enqNeed();const tel=q=>`<a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>`;let h="";
-  if(L.length)h+=`<div class="bkday"><h4><span>👥 LARGE PARTY ENQUIRIES · CALL, THEN CONFIRM</span><span>${L.length}</span></h4>`+L.map(q=>`<div class="bkrow enqrow"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · ${tel(q)}${q.notes?" · "+esc(q.notes):""}</small></div><div class="tb" style="display:flex;gap:6px"><button class="btn sec" data-bkenqno="${esc(q.id)}">✕ Decline</button><button class="btn pri" data-bkenqok="${esc(q.id)}">✓ Confirm</button></div></div>`).join("")+`</div>`;
-  if(N.length)h+=`<div class="bkday"><h4><span>✓ CONFIRMED PARTIES · NO TABLE YET</span><span>${N.length}</span></h4>`+N.map(q=>`<div class="bkrow enqrow"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · ${tel(q)} · join tables on the day, then give it a table</small></div><div class="tb"><button class="btn pri" data-bkenqtbl="${esc(q.id)}">📍 Give a table</button></div></div>`).join("")+`</div>`;
+  if(L.length)h+=`<div class="bkday"><h4><span>👥 LARGE PARTY ENQUIRIES · CALL, THEN CONFIRM</span><span>${L.length}</span></h4>`+L.map(q=>`<div class="bkrow enqrow"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · ${tel(q)}${q.notes?" · "+esc(q.notes):""}${depChip(q)}</small></div><div class="tb" style="display:flex;gap:6px"><button class="btn sec" data-bkenqno="${esc(q.id)}">✕ Decline</button><button class="btn pri" data-bkenqok="${esc(q.id)}">✓ Confirm</button></div></div>`).join("")+`</div>`;
+  if(N.length)h+=`<div class="bkday"><h4><span>✓ CONFIRMED PARTIES · NO TABLE YET</span><span>${N.length}</span></h4>`+N.map(q=>`<div class="bkrow enqrow"><div class="tm">${esc(q.time||"—")}</div><div class="nm"><b>${esc(q.name||"Guest")} · ${+q.size||0}</b><small>${esc(dayLabel(q.date))} · ${tel(q)}${depChip(q)} · join tables on the day, then give it a table</small></div><div class="tb"><button class="btn pri" data-bkenqtbl="${esc(q.id)}">📍 Give a table</button></div></div>`).join("")+`</div>`;
   return h}
 function renderBkEnq(){const el=$("bkEnq");if(!el||!$("bkOv").classList.contains("show"))return;el.innerHTML=enqBkHtml();
   const e=$("bkBody").querySelector(".empty");if(e)e.hidden=!!el.innerHTML}
+// ---- online deposits for large parties (Dec 2026): the "Your table is confirmed" email has a "Pay the £10 deposit" link
+// (Stripe, see depPay in the order service). Paid → the service saves it on the enquiry as dep {a, live, at}. Giving the party
+// a table puts it on the booking as a 💷 card deposit, so it comes off the bill on the night; if the party already has a
+// table, the first tablet that sees the payment puts it on that booking (matched by day, time and phone number).
+function enqDepOf(q){const d=q&&q.dep;if(!d||d.live===false||!(+d.a>0))return null;return {a:Math.round(+d.a*100)/100,m:"card",at:+d.at||Date.now(),who:"Paid online"}}
+function depChip(q){const d=q&&q.dep;if(!d||!(+d.a>0))return "";return ` · <span class="depchip">💷 ${money(+d.a)} deposit paid online${d.live===false?" (TEST, not real)":""}</span>`}
+const depSyncing=new Set();
+async function syncEnqDeps(){if(readOnly||!db)return;
+  for(const [id,q] of Object.entries(enqStore.docs)){
+    const dep=enqDepOf(q);if(!dep||q.depSet||!q.booked||depSyncing.has(id))continue;
+    const [k,tm]=String(q.booked).split(" ");if(!/^\d{4}-\d\d-\d\d$/.test(k||"")||k<todayKey())continue;
+    depSyncing.add(id);
+    try{const st=await loadDay(k),ph=normPh(q.phone);
+      const all=[...Object.values(st.bookings||{}),...Object.values(st.later||{})].filter(b=>b&&!b.walkin&&b.time===tm);
+      const b=all.find(b=>ph&&normPh(b.guests&&b.guests[0]&&b.guests[0].phone)===ph)||(all.length===1?all[0]:null);
+      if(b&&!b.dep){b.dep=dep;await saveDay(k,st);toast(`💷 ${money(dep.a)} deposit paid online by ${q.name||"a large party"}: saved on their booking`,4500)}
+      if(b)await enqStore.put(id,{...enqStore.docs[id],depSet:true})}
+    catch(_){}finally{depSyncing.delete(id)}}}
 // open the new-booking form filled in from a confirmed enquiry; saving it marks the enquiry as on the floor plan
 function enqToBooking(id){const q=enqStore.docs[id];if(!q)return;closeX();openNewBooking();nb.enq=id;
   if(/^\d{4}-\d{2}-\d{2}$/.test(q.date||"")&&q.date>=todayKey())$("nbDate").value=q.date;
@@ -6036,7 +6057,7 @@ function enqToBooking(id){const q=enqStore.docs[id];if(!q)return;closeX();openNe
   $("nbName").value=q.name||"";$("nbPhone").value=q.phone||"";$("nbEmail").value=q.email||"";$("nbNotes").value=("Large party (confirmed)"+(q.notes?" · "+q.notes:"")).slice(0,200);
   nbRefresh();toast("Pick a table for the party, then Save. Join tables on that day's floor plan first if none fits.")}
 function renderEnq(){if(xKind!=="enq")return;const L=enqList(),N=enqNeed();
-  $("xBody").innerHTML=(N.length?`<div class="gl-title"><span>✓ Confirmed, not on the floor plan yet</span></div>`+N.map(q=>`<div class="gprow"><span><b>${esc(q.name||"Guest")} · ${q.size} guests</b><small>${esc(q.date)} at ${esc(q.time)} · <a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>${q.notes?"<br>"+esc(q.notes):""}</small></span><span style="display:flex;gap:6px"><button class="btn pri" data-enqok="${esc(q.id)}">📍 Give a table</button></span></div>`).join("")+(L.length?`<div class="gl-title" style="margin-top:12px"><span>Waiting for a call back</span></div>`:""):"")+L.map(q=>`<div class="gprow"><span><b>${esc(q.name||"Guest")} · ${q.size} guests</b><small>${esc(q.date)} at ${esc(q.time)} · <a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>${q.email?" · "+esc(q.email):""}${q.notes?"<br>"+esc(q.notes):""}<br>${q.from==="app"?"From the app":"From the website"}</small></span><span style="display:flex;gap:6px"><button class="btn sec" data-enqno="${esc(q.id)}">✕ Decline</button><button class="btn pri" data-enqok="${esc(q.id)}">✓ Confirm</button></span></div>`).join("")||(N.length?"":`<p class="trial">No enquiries waiting.</p>`);
+  $("xBody").innerHTML=(N.length?`<div class="gl-title"><span>✓ Confirmed, not on the floor plan yet</span></div>`+N.map(q=>`<div class="gprow"><span><b>${esc(q.name||"Guest")} · ${q.size} guests</b><small>${esc(q.date)} at ${esc(q.time)} · <a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>${depChip(q)}${q.notes?"<br>"+esc(q.notes):""}</small></span><span style="display:flex;gap:6px"><button class="btn pri" data-enqok="${esc(q.id)}">📍 Give a table</button></span></div>`).join("")+(L.length?`<div class="gl-title" style="margin-top:12px"><span>Waiting for a call back</span></div>`:""):"")+L.map(q=>`<div class="gprow"><span><b>${esc(q.name||"Guest")} · ${q.size} guests</b><small>${esc(q.date)} at ${esc(q.time)} · <a href="tel:${esc(String(q.phone||"").replace(/[^\d+]/g,""))}">${esc(q.phone||"")}</a>${q.email?" · "+esc(q.email):""}${q.notes?"<br>"+esc(q.notes):""}<br>${q.from==="app"?"From the app":"From the website"}</small></span><span style="display:flex;gap:6px"><button class="btn sec" data-enqno="${esc(q.id)}">✕ Decline</button><button class="btn pri" data-enqok="${esc(q.id)}">✓ Confirm</button></span></div>`).join("")||(N.length?"":`<p class="trial">No enquiries waiting.</p>`);
   $("xFoot").innerHTML=`<button class="btn pri" data-xdone>Done</button>`}
 $("sEnqBtn").addEventListener("click",openEnq);
 
@@ -7710,7 +7731,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261218230603";const APP_VER=137;   // both stamped by the publish script
+const APP_BUILD="20261219005905";const APP_VER=138;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
