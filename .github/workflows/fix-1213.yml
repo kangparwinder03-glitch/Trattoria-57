@@ -1,0 +1,36 @@
+name: Rejoin tables 12+13 tonight (one-off)
+on:
+  push:
+    paths: ["tools/fix1213.txt"]
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Rejoin 12+13 and remove the false unpaid-order guest on 13 (checks first, changes nothing if anything moved)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request, sys
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          d = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq.2026-12-19&select=data", headers=A)[0]["data"]
+          groups = d.get("groups") or []
+          print("groups now:", groups)
+          if any(24 in g or 25 in g for g in groups): print("STOP: 12 or 13 is already joined"); sys.exit(1)
+          b25 = d.get("b:25") or {}
+          if not str(b25.get("notes", "")).startswith("Found unpaid"): print("STOP: table 13 booking is not the false warning any more"); sys.exit(1)
+          if str((d.get("b:24") or {}).get("ref")) != "9485": print("STOP: table 12 booking changed"); sys.exit(1)
+          patch = {"groups": groups + [[24, 25]], "b:25": None, "updatedAt": int(time.time() * 1000)}
+          call("/rest/v1/rpc/t57_merge", {"c": "plan23", "i": "2026-12-19", "patch": patch}, "POST", A)
+          d = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq.2026-12-19&select=data", headers=A)[0]["data"]
+          print("groups after:", d.get("groups"), "| table 13 booking now:", d.get("b:25"))
