@@ -1789,6 +1789,10 @@ const leadOf=g=>Math.min.apply(null,g);
 function commit(newGroups,movedSet,silent){
   const L=layoutFrom(newGroups);if(!L.ok){if(!silent)toast("No room in that row — split another table first");return false}
   const before=unitsOf(state.groups),after=unitsOf(newGroups);
+  // 19 Dec 2026: joined tables stay joined until their bill is paid. Splitting 12+13 mid-meal left the party's orders on both
+  // tables and a false "unpaid order" guest on 13. Adding more tables to a joined table is still fine; taking any away is not.
+  const busy=before.find(g=>g.length>1&&activeFor(g).length&&!g.every(i=>(after.find(x=>x.includes(g[0]))||[]).includes(i)));
+  if(busy){if(!silent)toast(`${gname(busy)} has an unpaid bill — take payment before splitting these tables`,5000);return false}
   const lead={};after.forEach(g=>{const l=leadOf(g);g.forEach(i=>lead[i]=l)});
   const nb={};
   for(const g of before){const l=leadOf(g),b=state.bookings[l];if(!b)continue;
@@ -7710,7 +7714,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261218230603";const APP_VER=137;   // both stamped by the publish script
+const APP_BUILD="20261219203359";const APP_VER=138;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
