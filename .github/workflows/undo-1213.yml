@@ -1,0 +1,35 @@
+name: Undo rejoin of tables 12+13 (one-off)
+on:
+  push:
+    paths: ["tools/undo1213.txt"]
+jobs:
+  undo:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Put 12 and 13 back the way they were at 8:31pm
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+          B25: '{"xc": 0, "size": 1, "time": "19:58", "email": "", "notes": "Found unpaid after the Wi-Fi came back: 1\u00d7 Peroni 0.0% \u00b7 Bottle, 1\u00d7 Coke \u00b7 Regular, 1\u00d7 Trebbiano (white) \u00b7 250ml, 1\u00d7 Trebbiano (white) \u00b7 250ml", "guests": [{"name": "\u26a0 Unpaid order", "phone": ""}], "status": "confirmed", "walkin": true, "reminded": 0, "sentOwner": 0, "sentCustomer": 0}'
+        shell: python
+        run: |
+          import json, os, time, urllib.request, sys
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          d = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq.2026-12-19&select=data", headers=A)[0]["data"]
+          groups = d.get("groups") or []
+          print("groups now:", groups)
+          if [24, 25] not in groups: print("STOP: 12+13 not joined any more"); sys.exit(1)
+          patch = {"groups": [g for g in groups if g != [24, 25]], "updatedAt": int(time.time() * 1000)}
+          if d.get("b:25") is None: patch["b:25"] = json.loads(os.environ["B25"])
+          call("/rest/v1/rpc/t57_merge", {"c": "plan23", "i": "2026-12-19", "patch": patch}, "POST", A)
+          d = call("/rest/v1/t57_docs?coll=eq.plan23&id=eq.2026-12-19&select=data", headers=A)[0]["data"]
+          print("groups after:", d.get("groups"), "| table 13 restored:", bool(d.get("b:25")))
