@@ -55,7 +55,7 @@
 //                           account above). A sender name ("Trattoria57") or a Twilio number. Missing → no texts
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
-//   GET  ?a=dep&id=…&k=…    the "Pay the £10 deposit" button in a confirmed large party's email → a Stripe Checkout page.
+//   GET  ?a=dep&id=…&k=…    the "Pay the deposit" button (£10 a person: 7 guests → £70) in a confirmed large party's email → a Stripe Checkout page.
 //                           Paid (Stripe webhook, metadata "dep") → saved on the enquiry as "dep", emails to the customer
 //                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
@@ -585,7 +585,7 @@ async function saveGuest(o: Doc) {
 }
 
 // ---------- large party deposits (Dec 2026) ----------
-// The confirmed email for a party of 7+ links here (a signed link, so nobody can make deposit pages for other bookings).
+// The confirmed email for a party of 7+ links here (the deposit is £10 a person, settings/main depOnline × guests). (a signed link, so nobody can make deposit pages for other bookings).
 // Each click makes a fresh Stripe Checkout page, so an old email still works. Paying twice: the second payment is refunded.
 const FN_URL = (env("SUPABASE_URL") || "https://uzrkewizkqdnqpovwune.supabase.co").replace(/\/+$/, "") + "/functions/v1/t57-takeway";
 const ENQ_ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
@@ -597,7 +597,7 @@ async function depPay(id: string, k: string) {
   const [q, main] = await Promise.all([getDoc("webbook", id), getDoc("settings", "main")]);
   if (!q || !q.enq) return back("bad=1");
   if (q.dep || (await getDoc("deppaid", id))) return back("paid=1");
-  const amt = depositAmount(main);
+  const amt = depositAmount(main) * (+q.size || 0);
   if (q.status !== "confirmed" || String(q.date || "") < ymd(ukParts(Date.now())) || !amt || !stripeKey("STRIPE_SECRET_KEY")) return back("closed=1");
   const when = `${q.date} ${q.time}`, email = s(q.email, 80);
   let ses: Doc;
@@ -607,7 +607,7 @@ async function depPay(id: string, k: string) {
     ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { customer_email: email } : {}),
     "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": "gbp", "line_items[0][price_data][unit_amount]": amt * 100,
     "line_items[0][price_data][product_data][name]": `Deposit: table for ${+q.size || 0} on ${when}`,
-    "line_items[0][price_data][product_data][description]": "Taken off your bill at the end of your meal at Trattoria 57.",
+    "line_items[0][price_data][product_data][description]": `£${depositAmount(main)} per person. Taken off your bill at the end of your meal at Trattoria 57.`,
     "payment_intent_data[description]": `Trattoria 57 deposit · ${s(q.name, 60)} · ${+q.size || 0} guests · ${when}`, "payment_intent_data[metadata][dep]": id,
   }); } catch (e) { console.error("deposit page", e); return back("error=1"); }
   return goTo(ses.url);

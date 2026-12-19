@@ -1430,7 +1430,7 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
         <div class="row3"><div class="fld"><label for="lvPct">% off</label><input id="lvPct" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="10"></div><div class="fld"><label for="lvTo">Last day</label><input id="lvTo" type="date"></div><div class="fld"><label for="lvName">Event name (optional)</label><input id="lvName" maxlength="30" placeholder="e.g. Christmas week"></div></div>
         <small style="display:block;color:#6b6257;font-size:12.5px;margin-top:6px">Cards get this % up to and including the last day, then go back to the normal % above. The customer app shows it too.</small></div>
       <div class="fld" style="margin-bottom:12px"><label for="sDep">Deposit policy for large parties (shown in the "we've got your enquiry" email · blank = none)</label><textarea id="sDep" maxlength="600" rows="3" placeholder="e.g. Parties of 7 or more: £10 a head deposit, taken when we confirm, refundable up to 48 hours before."></textarea></div>
-      <div class="fld" style="margin-bottom:12px"><label for="sDepOn">Online deposit for parties of 7+, £ per booking (a "Pay the deposit" card link in the "Your table is confirmed" email · 0 = no link)</label><input id="sDepOn" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="10"></div>
+      <div class="fld" style="margin-bottom:12px"><label for="sDepOn">Online deposit for parties of 7+, £ per person (7 guests × £10 = £70 · a "Pay the deposit" card link in the "Your table is confirmed" email · 0 = no link)</label><input id="sDepOn" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="10"></div>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
@@ -6021,7 +6021,7 @@ async function setEnq(id,st){if(readOnly){toast("View only");return false}const 
   try{await enqStore.put(id,{...q,status:st,doneAt:Date.now()});toast(st==="confirmed"?"✓ Confirmed":"Declined");return true}catch(_){return false}}
 // confirm without a table: it stays at the top of Bookings ("No table yet") until staff join tables on the day and give it one
 function enqConfirm(id){const q=enqStore.docs[id];if(!q)return;
-  ask("Confirm this party?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Your table is confirmed" email now (if they gave an email)${cleanDepOn(settings.depOnline)?`, with a link to pay the £${cleanDepOn(settings.depOnline)} deposit by card`:""}. It stays at the top of Bookings until you give it a table.`,()=>setEnq(id,"confirmed"))}
+  ask("Confirm this party?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Your table is confirmed" email now (if they gave an email)${cleanDepOn(settings.depOnline)?`, with a link to pay the £${cleanDepOn(settings.depOnline)*(+q.size||0)} deposit by card (£${cleanDepOn(settings.depOnline)} a person)`:""}. It stays at the top of Bookings until you give it a table.`,()=>setEnq(id,"confirmed"))}
 function enqDecline(id){const q=enqStore.docs[id];if(!q)return;
   ask("Decline this enquiry?",`${q.name||"Guest"}, ${q.size} guests, ${q.date} ${q.time}. They get a "Sorry, we can't fit you in" email (if they gave an email).`,()=>setEnq(id,"declined"))}
 // the large party part at the top of Bookings: enquiries to confirm, and confirmed parties with no table yet
@@ -6031,7 +6031,7 @@ function enqBkHtml(){const L=enqList(),N=enqNeed();const tel=q=>`<a href="tel:${
   return h}
 function renderBkEnq(){const el=$("bkEnq");if(!el||!$("bkOv").classList.contains("show"))return;el.innerHTML=enqBkHtml();
   const e=$("bkBody").querySelector(".empty");if(e)e.hidden=!!el.innerHTML}
-// ---- online deposits for large parties (Dec 2026): the "Your table is confirmed" email has a "Pay the £10 deposit" link
+// ---- online deposits for large parties (Dec 2026): the "Your table is confirmed" email has a "Pay the £70 deposit" link (£10 a person)
 // (Stripe, see depPay in the order service). Paid → the service saves it on the enquiry as dep {a, live, at}. Giving the party
 // a table puts it on the booking as a 💷 card deposit, so it comes off the bill on the night; if the party already has a
 // table, the first tablet that sees the payment puts it on that booking (matched by day, time and phone number).
