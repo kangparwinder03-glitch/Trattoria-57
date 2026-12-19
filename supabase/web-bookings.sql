@@ -3,7 +3,8 @@
 -- so nobody has to paste it. It can still be pasted into Supabase → SQL Editor → New query → Run by hand.
 --
 -- When a customer books on the website, this looks at the till's floor plan for that day and puts the booking
--- on the smallest free DINING ROOM table (or joined table) that fits, as "Pending", with "Website" in the notes.
+-- on the smallest free DINING ROOM table (or joined table) that fits, already "Confirmed" (no staff tap needed, Dec 2026),
+-- with "Website" in the notes.
 -- A table can hold several bookings in a day, like on the tablets (v68): it counts as free at the asked time when
 -- every other booking on it is at least one sitting away (Settings → sitting length, 1h30 unless changed).
 -- On a table that already has a booking, the website one goes in as a later booking ("Next 19:00" on the floor plan)
@@ -137,7 +138,7 @@ $$;
 revoke all on function public.t57_book_days() from public;
 grant execute on function public.t57_book_days() to anon, authenticated;
 
--- The booking itself. Answers {"r":"ok","ref":"KX4P"} (booked, pending on the till), {"r":"full"} or {"r":"no"} (refused).
+-- The booking itself. Answers {"r":"ok","ref":"KX4P"} (booked, confirmed on the till), {"r":"full"} or {"r":"no"} (refused).
 -- t57_web_book below gives the old answer (true / null / false) to website pages and app versions from before references.
 drop function if exists public.t57_web_book(jsonb);
 drop function if exists public.t57_web_book2(jsonb);
@@ -293,7 +294,7 @@ begin
   -- put it on the table, the same way a tablet saves a booking
   booking := jsonb_build_object('time', t, 'notes', left(case when r ->> 'from' = 'app' then 'App' else 'Website' end || case when nt <> '' then ': ' || nt else '' end, 200),
     'guests', jsonb_build_array(jsonb_build_object('name', nm, 'phone', ph)), 'email', em, 'size', n, 'walkin', false,
-    'status', 'pending', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0, 'web', true)
+    'status', 'confirmed', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0, 'web', true)
     || case when code <> '' then jsonb_build_object('ref', code) else '{}'::jsonb end
     || case when r ->> 'from' = 'app' then '{"app": true}'::jsonb else '{}'::jsonb end;   -- booked in the app: it's already there
   if bk ? best_lead::text and jsonb_typeof(bk -> best_lead::text) = 'object' then

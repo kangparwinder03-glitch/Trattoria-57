@@ -1,7 +1,8 @@
 // Trattoria 57 — automatic emails (Resend, free up to 3,000 a month).
 //
-// Website bookings: the customer gets "We've got your booking" when they book on the website, then "Your table is
-// confirmed" when staff tap Confirmed on the till, or "Your booking has been cancelled" when staff cancel it.
+// Website and app bookings go on the till already confirmed (Dec 2026), so the customer gets one email straight away:
+// "Your booking has been confirmed", or "Your booking has been cancelled" if staff cancel it later.
+// A till booking left as Pending gets "We've got your booking", then "Your booking has been confirmed" when staff tap Confirmed.
 // The owner (⭐ Manager → Settings → Owner email on the till) gets an alert for each new website booking.
 // Website takeaway orders: the customer gets their order with the collection time (card orders: the email they gave Stripe).
 //
@@ -200,17 +201,18 @@ export async function bookingMail(deps: MailDeps, date: string) {
       }
       if (st === "confirmed" && email && (await once(key, "ok"))) {
         if (live) await send(deps, {
-          to: email, reply: owner, subject: `Your table is confirmed: ${longDate(date)} at ${t12(b.time)}`,
-          html: page(`Your table is confirmed, ${first}`, [
+          to: email, reply: owner, subject: `Your booking has been confirmed: ${longDate(date)} at ${t12(b.time)}`,
+          html: page(`Your booking has been confirmed, ${first}`, [
             p("We look forward to seeing you:"), details,
             ...(b.pre ? [] : refRows(b)),
             p("Please tell us about any allergies when you arrive. If your plans change, please call us so we can give the table to someone else."),
+            p(`Need to change anything? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
           ]),
         }) && sent++;
       }
       // the app: "Your table is confirmed" as a notification too (website/app bookings that we told about in the first place)
       if (st === "confirmed" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && (await once(key, "pok"))) {
-        await deps.push(String(b.guests?.[0]?.phone || ""), "Your table is confirmed", `${guests(+b.size || 0)}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
+        await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been confirmed", `${guests(+b.size || 0)}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
       }
     } else if (!x.active && st === "cancelled" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && !(await had(key, "pno")) && (await once(key, "pno"))) {
       await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been cancelled", `${guests(+b.size || 0)}, ${when}. Please call us if this is a mistake.`, { url: "/book" }).catch(() => 0);
