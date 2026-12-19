@@ -49,6 +49,20 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
   const skip = x => x.v || (!bar && x.kx);
   if (grouped) { for (const c of ["s", "m", "", "d"]) items.forEach((x, i) => { if (course(i) === c && !skip(x)) order.push(i); }); }
   else items.forEach((x, i) => { if (!skip(x)) order.push(i); });
+  // bar (owner, Dec 2026): a mixer or top-up picked on its drink ("Lemonade top for beer", "Lemonade (mixer)") is not
+  // printed as its own line: the drink already says "> with Lemonade (shandy)", and the mixer's price goes onto the drink's line
+  const addOn = {};
+  if (bar) {
+    const lids = {};
+    for (const i of order) { const l = str(items[i].lid); if (l.trim()) lids[l] = i; }
+    for (let k = order.length - 1; k >= 0; k--) {
+      const i = order[k], y = items[i], o = str(y.of), pi = lids[o];
+      if (o.trim() && pi !== undefined && pi !== i) {
+        addOn[pi] = (addOn[pi] || 0) + (y.q === undefined ? 1 : int(y.q)) * (Number(y.p) || 0);
+        order.splice(k, 1);
+      }
+    }
+  }
   let lastC = null;
   const paper = cols >= 48 ? 576 : 384;
   const tk = t.pickup ? 1.12 : 1;   // takeaways (owner, Dec 2026): dishes and options bigger again
@@ -64,7 +78,7 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
         lastC = c;
       }
     }
-    const q = x.q === undefined ? 1 : int(x.q); const amt = q * (Number(x.p) || 0); total += amt;
+    const q = x.q === undefined ? 1 : int(x.q); const amt = q * (Number(x.p) || 0) + (addOn[i] || 0); total += amt;
     const dish = bar ? str(x.n) : (str(x.en).trim() ? str(x.en) : str(x.n));
     const name = `${q} x ${dish}`, price = money(amt);
     const guest = str(x.g), note = (!bar && x.kn !== undefined) ? str(x.kn) : str(x.note);   // kitchen: the note without the deal name

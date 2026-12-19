@@ -141,6 +141,19 @@ object Format {
         val skip = { i: Int -> val y = items.getJSONObject(i); y.optBoolean("v") || (!bar && y.optBoolean("kx")) }
         if (grouped) { for (c in listOf("s", "m", "", "d")) for (i in 0 until items.length()) if (course(i) == c && !skip(i)) order += i }
         else for (i in 0 until items.length()) if (!skip(i)) order += i
+        // bar (owner, Dec 2026): a mixer or top-up picked on its drink ("Lemonade top for beer", "Lemonade (mixer)") is not
+        // printed as its own line: the drink already says "> with Lemonade (shandy)", and the mixer's price goes onto the drink's line
+        val addOn = HashMap<Int, Double>()
+        if (bar) {
+            val lids = HashMap<String, Int>()
+            for (i in order) { val l = items.getJSONObject(i).optString("lid"); if (l.isNotBlank()) lids[l] = i }
+            order.removeAll { i ->
+                val y = items.getJSONObject(i); val p = lids[y.optString("of")]
+                if (y.optString("of").isNotBlank() && p != null && p != i) {
+                    addOn[p] = (addOn[p] ?: 0.0) + y.optInt("q", 1) * y.optDouble("p", 0.0); true
+                } else false
+            }
+        }
         var lastC: String? = null
         for (i in order) {
             val x = items.getJSONObject(i)
@@ -154,7 +167,7 @@ object Format {
                     lastC = c
                 }
             }
-            val q = x.optInt("q", 1); val amt = q * x.optDouble("p", 0.0); total += amt
+            val q = x.optInt("q", 1); val amt = q * x.optDouble("p", 0.0) + (addOn[i] ?: 0.0); total += amt
             // kitchen prints the English name the website saves as "en" (older orders: the Italian "n"); bar stays Italian
             val dish = if (bar) x.optString("n") else x.optString("en").ifBlank { x.optString("n") }
             val name = "$q x $dish"; val price = money(amt)
