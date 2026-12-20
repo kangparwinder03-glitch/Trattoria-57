@@ -941,6 +941,8 @@ body.training{padding-top:30px}
 .bigtext .tk button{font-size:22px!important;padding:16px!important}
 .bigtext .pg{font-size:13px}.bigtext .pg i{height:8px}
 [data-big].on{background:var(--olive-dk)!important;color:#fff!important;border-color:var(--olive-dk)!important}
+.prnalarm{background:#b3261e!important;border-color:#7a1712!important;color:#fff!important;cursor:pointer;animation:prnpulse 1.2s ease-in-out infinite alternate}
+@keyframes prnpulse{from{opacity:1}to{opacity:.75}}
 .obx{order:6;width:100%;background:#fff3d6;border:1px solid #e0b850;color:#6a4a00;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;text-align:center}
 body[data-hub=online] .status::after{content:" · Till off";color:#a6452b;font-weight:700}
 .prnl{display:flex;gap:8px;align-items:center;border:1px solid var(--parch2);background:#fffaf0;border-radius:12px;padding:5px 10px;font-size:12px;font-weight:700;color:#5d5640}
@@ -3150,7 +3152,7 @@ function openKRoute(){
     <p style="margin:12px 4px 0;font-size:13px;opacity:.8">Kitchen orders from the last 90 minutes that never printed will print straight away on the printer you pick. Reprints, pre-orders and cancelled slips for the kitchen go there too. Tap <b>Kitchen printer</b> to switch back when it's fixed.</p>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button>`}
 // the kitchen ticket as the kitchen printer prints it (same order, starters / mains / desserts, big dish names, no prices)
-function krLines(t,to){const L=[PL.t("*** KITCHEN ***","c",1,2),PL.t("kitchen printer off: printed on "+prName(to),"c")];
+function krLines(t,to,st){st=st==="bar"?"bar":"kitchen";const L=[PL.t(st==="bar"?"*** BAR ***":"*** KITCHEN ***","c",1,2),PL.t(st+" printer off: printed on "+prName(to),"c")];
   if(t.pickup){L.push(PL.rule("="),PL.t(t.dlv?"AT THE DOOR":"COLLECTION TIME","c",1),PL.t(t.pat||"ASAP","c",1,3),PL.t("TAKEAWAY","c",1),PL.t("#"+(t.pno||0),"c",1,3));
     const who=[t.pname,t.pphone].filter(s=>s&&s.trim()).join(" · ");if(who)L.push(PL.t(who,"c"))}
   else L.push(PL.t(String(t.label||"").toUpperCase(),"c",1,3));
@@ -3182,6 +3184,33 @@ async function krTick(){
       toast(`🍝 ${label} kitchen ticket printed on the ${prName(to)} printer`,3000)}}
   catch(e){}finally{krBusy=false}}
 setInterval(krTick,4000);
+// ---- automatic (owner, 20 Dec: "printers recover automatically"): a kitchen or bar ticket still not printed after 90 seconds
+// while its printer is red (switched off, out of range, or not heard from) prints by itself on another printer that works, once
+// (the same claim as above, so two tablets never both print it, and the broken printer won't print it again when it's back).
+// A ticket that hasn't printed after 3 minutes, or one with no working printer to go to, shows a red alarm on every tablet. ----
+const AP_WAIT=90000,AP_ALARM=180000;const apSeen=new Set();let apBusy=false;
+async function autoPrnTick(){
+  if(apBusy||!db||!db.supa||readOnly||db.guest||!Array.isArray(tickets))return;apBusy=true;const alarm=[];
+  try{const now=Date.now();
+    for(const st of ["kitchen","bar"]){
+      const waiting=tickets.filter(t=>t.station===st&&!t.printed&&!t.hold&&!t.wait&&!t.rejected&&!t.closed&&t.items.some(x=>!x.v)&&now-(t.createdAt||0)<90*60000);
+      if(!waiting.length)continue;
+      const why=st==="kitchen"&&krOn()?"":prnDown(st);
+      const to=why?["till","bar","kitchen"].find(k=>k!==st&&printers[k]&&!prnDown(k)):"";
+      for(const t of waiting){const age=now-(t.createdAt||0),label=t.pickup?"Takeaway #"+t.pno:t.label;
+        if(why&&to&&age>=AP_WAIT&&!apSeen.has(t.id)){apSeen.add(t.id);
+          let ok=true;if(db.claim){try{ok=await Promise.race([db.claim("claims","kr-"+t.id,{kind:"auto",from:st,to,date:dateKey,at:Date.now(),by:waiter?waiter.name:""}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))])}catch(e){apSeen.delete(t.id);continue}}
+          if(!ok)continue;   // another tablet has it
+          await printJob(to,"order",(st==="bar"?"BAR ":"KITCHEN ")+label+" #"+(t.no||""),krLines(t,to,st),"small",[],"",true);
+          try{await patchTicket(t,{printed:Date.now(),printedBy:to+" ("+st+" printer off)"})}catch(e){}
+          toast(`🖨 ${prName(st)} printer not working: ${label} printed on the ${prName(to)} printer instead`,6000);continue}
+        if(age>=AP_ALARM||(why&&!to&&age>=AP_WAIT))alarm.push(`${label} (${prName(st)})`)}}
+  }catch(e){}finally{apBusy=false;prnAlarm(alarm)}}
+function prnAlarm(list){let w=$("prnAlarm");
+  if(!list.length){if(w)w.remove();return}
+  if(!w){const el=$("status");if(!el)return;w=document.createElement("button");w.id="prnAlarm";w.className="obx prnalarm";el.after(w);w.onclick=()=>openKRoute()}
+  w.textContent=`🚨 Not printed: ${list.slice(0,4).join(", ")}${list.length>4?" +"+(list.length-4)+" more":""}. Check the printer, or tap to print on another one`}
+setInterval(autoPrnTick,15000);
 
 // ---- offline safety: if the Wi-Fi drops, orders and changes wait on this tablet and send themselves when it's back ----
 let outbox=[];try{outbox=JSON.parse(localStorage.getItem(LK+"outbox")||"[]")||[]}catch(e){outbox=[]}
@@ -3196,10 +3225,11 @@ async function flushOutbox(){
   if(flushing||!db||!outbox.length)return;flushing=true;
   try{while(outbox.length){const q=outbox[0];
       try{const ref=db.collection(q.coll).doc(q.id);await Promise.race([q.op==="set"?ref.set(q.data):ref.update(q.data),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable"}),10000))])}
-      catch(e){if(hardErr(e)){outbox.shift();saveOutbox();continue}
-        // one change that keeps failing must never hold up the orders behind it
+      catch(e){if(hardErr(e)){outbox.shift();saveOutbox();obxFail(q);continue}
+        // one change that keeps failing must never hold up the orders behind it: it moves to the back and keeps trying.
+        // It is never thrown away (owner, 20 Dec: a long Wi-Fi or database cut used to drop a change after 20 tries, about
+        // 100 seconds, and with it a whole new order)
         q.tries=(q.tries||0)+1;
-        if(q.tries>=20){outbox.shift();saveOutbox();toast("⚠ One change to an order couldn't be saved — please check the bill",5000);continue}
         if(q.tries%3===0&&outbox.length>1){outbox.push(outbox.shift());saveOutbox();continue}
         break}
       outbox.shift();saveOutbox()}
@@ -3213,7 +3243,15 @@ function withOutbox(list){   // show waiting orders/changes on screen even thoug
     if(q.op==="set"&&!cur&&q.data.date===dateKey){const t=cleanTicket(q.id,q.data);if(t)by.set(q.id,t)}
     else if(cur)by.set(q.id,cleanTicket(q.id,Object.assign({},cur,q.data))||cur)});
   return [...by.values()]}
-function updOutbox(){const el=$("status");if(!el)return;let w=$("obx");
+// a change the database refused outright (this tablet is view only): kept on the tablet and shown in red, never lost quietly
+let obxFailed=[];try{obxFailed=JSON.parse(localStorage.getItem(LK+"obxfail")||"[]")||[]}catch(e){obxFailed=[]}
+function obxFail(q){obxFailed.push(q);try{localStorage.setItem(LK+"obxfail",JSON.stringify(obxFailed.slice(-50)))}catch(e){}updOutbox()}
+function obxRetry(){if(!obxFailed.length)return;outbox.push(...obxFailed.map(q=>Object.assign(q,{tries:0})));obxFailed=[];
+  try{localStorage.removeItem(LK+"obxfail")}catch(e){}saveOutbox();flushOutbox()}
+function updOutbox(){const el=$("status");if(!el)return;let w=$("obx"),f=$("obxf");
+  if(obxFailed.length){if(!f){f=document.createElement("button");f.id="obxf";f.className="obx prnalarm";el.after(f);f.onclick=()=>obxRetry()}
+    f.textContent=`🚨 ${obxFailed.length} order change${obxFailed.length===1?"":"s"} couldn't be saved (this tablet may be view only). Tap to try again`}
+  else if(f)f.remove();
   if(!outbox.length){if(w)w.remove();return}
   if(!w){w=document.createElement("div");w.id="obx";w.className="obx";el.after(w)}
   const n=outbox.filter(q=>q.op==="set").length,m=outbox.length-n;
@@ -7714,7 +7752,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261220000116";const APP_VER=139;   // both stamped by the publish script
+const APP_BUILD="20261220014500";const APP_VER=140;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
