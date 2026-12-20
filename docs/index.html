@@ -2575,7 +2575,7 @@ const BAR_CATS=new Set(["Soft Drinks","Beer & Cider","Wine","Prosecco & Spritz",
 const MENU=[
 ["Soft Drinks",[["Coke · Pint",4.80,""],["Coke · Regular",2.40,""],["Diet Coke · Pint",4.80,""],["Diet Coke · Regular",2.40,""],["Lemonade · Pint",4.80,""],["Lemonade · Regular",2.40,""],["Lime Cordial · Pint",3.00,""],["Lime Cordial · Regular",1.50,""],["Blackcurrant Cordial · Pint",3.00,""],["Blackcurrant Cordial · Regular",1.50,""],["Orange Cordial · Pint",3.00,""],["Orange Cordial · Regular",1.50,""],["Mineral Water",3.50,"Still or sparkling"],["Acqua del Rubinetto",0,"Free"],["Acqua Frizzante",3.50,""],["J2O Orange & Passion Fruit",3.00,""],["J2O Apple & Mango",3.00,""],["J2O Apple & Raspberry",3.00,""],["Fanta",3.00,""],["Appletiser",3.00,""],["Apple Juice",2.80,""],["Fresh Orange",2.80,""],["Ginger Ale",2.50,""],["Lemonade with cordial",0.80,"Cordial topped with lemonade"],["Soda with cordial",0.50,"Cordial topped with soda"]]],
 ["Beer & Cider",[["Peroni · Pint",6.00,""],["Peroni · Half",3.00,""],["Peroni · Bottle",4.20,""],["Gluten Free Peroni · Bottle",4.20,""],["Peroni 0.0% · Bottle",3.90,"Alcohol free"],
- ["Moretti · Bottle",4.20,""],["Magners Cider · Bottle",5.90,""],["Fruity Cider · Bottle",5.50,""],["Black Sheep Bitter · Bottle",4.90,""],["Lemonade top for beer",0.80,"Shandy"],["Soda top for beer",0.50,""]]],
+ ["Moretti · Bottle",4.20,""],["Magners Cider · Bottle",5.90,""],["Fruity Cider · Bottle",5.50,""],["Black Sheep Bitter · Bottle",4.90,""],["Lemonade top for beer",0,"Shandy · free"],["Soda top for beer",0,"Free"]]],
 ["Wine",[["House Red · 1 Ltr",24.90,"Montepulciano d'Abruzzo"],["House Red · 1/2 Ltr",12.50,"Montepulciano d'Abruzzo"],
  ["House White · 1 Ltr",24.90,"Pinot Grigio, medium dry"],["House White · 1/2 Ltr",12.50,"Pinot Grigio, medium dry"],
  ["House Rosé · 1 Ltr",24.90,"Blush, medium dry"],["House Rosé · 1/2 Ltr",12.50,"Blush, medium dry"],
@@ -7714,7 +7714,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261219203359";const APP_VER=138;   // both stamped by the publish script
+const APP_BUILD="20261220000116";const APP_VER=139;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
