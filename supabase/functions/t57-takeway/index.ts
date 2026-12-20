@@ -162,6 +162,12 @@ async function getDoc(coll: string, id: string): Promise<Doc | null> {
   const { data } = await sb.from("t57_docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
   return (data?.data as Doc) ?? null;
 }
+// the same, but a database that doesn't answer is an error, never "not there" (used where "not there" would make a second ticket)
+async function getDocStrict(coll: string, id: string): Promise<Doc | null> {
+  const { data, error } = await sb.from("t57_docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.data as Doc) ?? null;
+}
 async function putDoc(coll: string, id: string, data: Doc) {
   const { error } = await sb.from("t57_docs").upsert({ coll, id, data, updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
@@ -499,15 +505,17 @@ function sameStr(a: string, b: string) { if (a.length !== b.length) return false
 const PLACE_STALE = 90e3;
 const ticketIdFor = (id: string) => "tw" + id.replace(/[^A-Za-z0-9]/g, "").slice(0, 24) + "wk";
 async function place(id: string, how: Doc) {
-  const o = await getDoc("weborders", id);
+  const o = await getDocStrict("weborders", id);
   if (!o) return null;
   if (o.status === "placed") return o;
   const stuck = o.status === "placing";
   if (stuck && (Date.now() - (+o.placingAt || 0) < PLACE_STALE || Date.now() - (+o.at || 0) > 12 * 3600e3)) return o;
   if (!stuck && o.status !== "pay" && o.status !== "code") return o;
-  if (stuck && o.pending) how = o.pending;     // finish it with the payment it was started with
+  // an order stuck from before 20 Dec has no saved payment and no fixed ticket id: don't guess, the owner gets an email instead
+  if (stuck && !o.pending) return o;
+  if (stuck) how = o.pending;     // finish it with the payment it was started with
   // only one caller wins (Stripe can send the same event twice; the thank-you page may ask at the same moment)
-  let q = sb.from("t57_docs").update({ data: { ...o, status: "placing", placingAt: Date.now(), pending: how, placeTries: (+o.placeTries || 0) + 1 }, updated_at: new Date().toISOString() })
+  let q = sb.from("t57_docs").update({ data: { ...o, status: "placing", placingAt: Date.now(), placingSince: +o.placingSince || Date.now(), pending: how, placeTries: (+o.placeTries || 0) + 1 }, updated_at: new Date().toISOString() })
     .eq("coll", "weborders").eq("id", id).filter("data->>status", "eq", o.status);
   if (stuck) q = o.placingAt ? q.filter("data->>placingAt", "eq", String(o.placingAt)) : q.is("data->>placingAt", null);
   const { data: won } = await q.select("id");
@@ -520,14 +528,15 @@ async function place(id: string, how: Doc) {
     how = { ...how, pay: "cash", cardProblem: how.live === true ? "short" : "test" };
   }
   // a ticket from an earlier try that was cut short after the ticket was saved: use it, don't make a second one
-  const tid = ticketIdFor(id), had = await getDoc("tickets", tid);
+  const { data: rows, error: rowsErr } = await sb.from("t57_docs").select("data").eq("coll", "tickets").filter("data->>date", "eq", date);
+  if (rowsErr) throw new Error(rowsErr.message);
+  const today = (rows || []).map((r: any) => r.data || {});
+  const tid = ticketIdFor(id), had = (await getDocStrict("tickets", tid)) || today.find((t: Doc) => t.webId === id) || null;
   if (had) {
-    const done = { ...o, ...how, status: "placed", pno: had.pno, no: had.no, date, tickets: [tid], placedAt: +had.createdAt || now, pending: undefined };
+    const done = { ...o, ...how, status: "placed", pno: had.pno, no: had.no, date, tickets: [had.id || tid], placedAt: +had.createdAt || now, pending: undefined };
     await putDoc("weborders", id, done);
     return done;
   }
-  const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "tickets").filter("data->>date", "eq", date);
-  const today = (rows || []).map((r: any) => r.data || {});
   // takeaway number: a free one between 10 and 99, handed out once (same claims as the tablets use)
   const usedP = new Set(today.filter((t: Doc) => t.pickup).map((t: Doc) => +t.pno));
   const pool: number[] = [];
@@ -1183,11 +1192,13 @@ async function rescue() {
       else if (o.status === "pay" && age > 2 * 60e3 && age < 45 * 60e3) await status(r.id);
     } catch (e) { console.error("rescue", r.id, e); }
     const now = await getDoc("weborders", r.id);
-    if (now?.status === "placing" && Date.now() - (+now.placingAt || 0) > 3 * 60e3) await stuckAlert(r.id, now).catch((e) => console.error("stuck alert", e));
+    // timed from the FIRST try, so retries can't keep putting the email off
+    const since = +now?.placingSince || +now?.placingAt || +now?.at || 0;
+    if (now?.status === "placing" && Date.now() - since > 3 * 60e3) await stuckAlert(r.id, now).catch((e) => console.error("stuck alert", e));
   }
 }
 async function stuckAlert(id: string, o: Doc) {
-  if (!(await claim("claims", "stuck-" + id, { kind: "stuck", id, at: Date.now() }))) return;   // once per order
+  if (await getDoc("claims", "stuck-" + id)) return;   // already emailed about this order
   const main = await getDoc("settings", "main"), owner = String(main?.ownerEmail || "").trim();
   const paid = o.pending?.pay === "card" ? "PAID BY CARD" : "cash on collection";
   const esc = (x: unknown) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as Record<string, string>)[c]);
@@ -1197,6 +1208,8 @@ async function stuckAlert(id: string, o: Doc) {
 <p>Name: ${esc(o.name)}<br>Phone: ${esc(o.phone)}<br>Collect at: ${esc(o.pat)}<br>Total: £${(+o.total || 0).toFixed(2)} (${paid})</p>
 <p>${(o.labels || []).map(esc).join("<br>")}</p>`,
   });
+  // marked as done only once the email has really gone, so a failed email is tried again on the next check
+  if (ok) await claim("claims", "stuck-" + id, { kind: "stuck", id, at: Date.now() });
   console.error("STUCK website order", id, "owner emailed:", ok);
 }
 
@@ -1477,6 +1490,7 @@ Deno.serve(async (req) => {
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60);
     if (req.method === "GET") {
       const a = u.searchParams.get("a");
+      if (a === "rescue") { await rescue(); return json({ ok: true }); }   // the regular check, every 5 minutes (rescue.yml), still at most once a minute
       if (a === "menu") { await rescue().catch((e) => console.error("rescue", e)); return await menu(); }
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
       if (a === "pic") return await webPic();
