@@ -57,7 +57,7 @@
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, bookingText, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, enquiryMail, send, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -492,17 +492,40 @@ async function hmacHex(secret: string, msg: string) {
 function sameStr(a: string, b: string) { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
 // ---------- put a confirmed order on the till ----------
+// An order is "placing" while its kitchen ticket is being made. If that was cut short (the service stopped, or the database
+// didn't answer), the order would stay "placing" for ever and never reach the kitchen, even though it was paid. So a "placing"
+// older than PLACE_STALE is picked up again by the next caller (the customer's page, Stripe's message, or the regular check in
+// rescue()), with the payment it was started with. The kitchen ticket's id comes from the order, so it can never be made twice.
+const PLACE_STALE = 90e3;
+const ticketIdFor = (id: string) => "tw" + id.replace(/[^A-Za-z0-9]/g, "").slice(0, 24) + "wk";
 async function place(id: string, how: Doc) {
   const o = await getDoc("weborders", id);
   if (!o) return null;
-  if (o.status === "placed" || o.status === "placing") return o;
-  if (o.status !== "pay" && o.status !== "code") return o;
+  if (o.status === "placed") return o;
+  const stuck = o.status === "placing";
+  if (stuck && (Date.now() - (+o.placingAt || 0) < PLACE_STALE || Date.now() - (+o.at || 0) > 12 * 3600e3)) return o;
+  if (!stuck && o.status !== "pay" && o.status !== "code") return o;
+  if (stuck && o.pending) how = o.pending;     // finish it with the payment it was started with
   // only one caller wins (Stripe can send the same event twice; the thank-you page may ask at the same moment)
-  const { data: won } = await sb.from("t57_docs").update({ data: { ...o, status: "placing" }, updated_at: new Date().toISOString() })
-    .eq("coll", "weborders").eq("id", id).filter("data->>status", "eq", o.status).select("id");
+  let q = sb.from("t57_docs").update({ data: { ...o, status: "placing", placingAt: Date.now(), pending: how, placeTries: (+o.placeTries || 0) + 1 }, updated_at: new Date().toISOString() })
+    .eq("coll", "weborders").eq("id", id).filter("data->>status", "eq", o.status);
+  if (stuck) q = o.placingAt ? q.filter("data->>placingAt", "eq", String(o.placingAt)) : q.is("data->>placingAt", null);
+  const { data: won } = await q.select("id");
   if (!won || !won.length) return await getDoc("weborders", id);
 
   const now = Date.now(), date = o.date || ymd(ukParts(now));
+  // PAID only for a real (live) Stripe payment of the whole amount. A Stripe TEST payment (no money moves, even with a real card
+  // in Apple Pay or Google Pay) or a short amount still reaches the kitchen, but as NOT PAID, with a warning, so staff take the money.
+  if (how.pay === "card" && !(how.live === true && Math.round(+how.paidAmt || 0) >= Math.round(o.total * 100) - 1)) {
+    how = { ...how, pay: "cash", cardProblem: how.live === true ? "short" : "test" };
+  }
+  // a ticket from an earlier try that was cut short after the ticket was saved: use it, don't make a second one
+  const tid = ticketIdFor(id), had = await getDoc("tickets", tid);
+  if (had) {
+    const done = { ...o, ...how, status: "placed", pno: had.pno, no: had.no, date, tickets: [tid], placedAt: +had.createdAt || now, pending: undefined };
+    await putDoc("weborders", id, done);
+    return done;
+  }
   const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "tickets").filter("data->>date", "eq", date);
   const today = (rows || []).map((r: any) => r.data || {});
   // takeaway number: a free one between 10 and 99, handed out once (same claims as the tablets use)
@@ -519,11 +542,6 @@ async function place(id: string, how: Doc) {
   let no = no0;
   for (let i = 0; i < 40; i++) if (await claim("claims", `no-${date}-${no0 + i}`, { kind: "no", n: no0 + i, date, at: now, by: "Website" })) { no = no0 + i; break; }
 
-  // PAID only for a real (live) Stripe payment of the whole amount. A Stripe TEST payment (no money moves, even with a real card
-  // in Apple Pay or Google Pay) or a short amount still reaches the kitchen, but as NOT PAID, with a warning, so staff take the money.
-  if (how.pay === "card" && !(how.live === true && Math.round(+how.paidAmt || 0) >= Math.round(o.total * 100) - 1)) {
-    how = { ...how, pay: "cash", cardProblem: how.live === true ? "short" : "test" };
-  }
   const paid = how.pay === "card", dlv = o.kind === "delivery";
   const warn = how.cardProblem === "test" ? `⚠️ STRIPE TEST PAYMENT · NO MONEY TAKEN · TAKE £${o.total.toFixed(2)}`
     : how.cardProblem === "short" ? `⚠️ CARD PAYMENT DIDN'T COVER THE ORDER · TAKE £${o.total.toFixed(2)}` : "";
@@ -537,7 +555,6 @@ async function place(id: string, how: Doc) {
     // the kitchen gets it the moment it's placed (owner, 14 Dec: "shouldn't it have printed the very minute it was paid for?"),
     // even for a later time: the slip has COLLECTION TIME in big letters, and the kitchen starts it when it suits them.
     // (It used to be held until 20 minutes before collection, 35 for delivery.)
-    const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "wk";
     const t: Doc = {
       id: tid, date, tables: [], station: st, label: (dlv ? "Delivery #" : "Takeaway #") + pno,
       items: items.map((l) => {
@@ -557,7 +574,7 @@ async function place(id: string, how: Doc) {
     await putDoc("tickets", tid, t);
     made.push(tid);
   }
-  const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now };
+  const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now, pending: undefined };
   await putDoc("weborders", id, done);
   await saveGuest(done).catch(() => {});
   await takeawayMail(mailDeps, done, s(how.email || o.email, 80)).catch((e) => console.error("mail", e));
@@ -1143,8 +1160,44 @@ async function status(id: string) {
       else if (ses.status === "expired") { o = { ...o, status: "expired" }; await putDoc("weborders", id, o); }
     } catch (_) { /* try again on the next poll */ }
   }
+  if (o && o.status === "placing") o = (await place(id, o.pending || { pay: o.pay }).catch(() => null)) || o;
   if (o && o.status === "placed") o = { ...o, stage: (await stageOf(o).catch(() => "")) || o.stage || "" };
   return json({ ok: true, order: pub(o) });
+}
+
+// The regular check (at most once a minute, run when the website or app loads its menu, or a customer's page asks about an order):
+// - an order stuck in "placing" is finished (see place())
+// - a card order still waiting for payment is checked with Stripe, in case the customer paid and closed the page before coming
+//   back and Stripe's own message didn't arrive
+// - a paid order that is still not on the till after 3 minutes: the owner gets one email (⭐ Manager → Settings → Owner email)
+let lastRescue = 0;
+async function rescue() {
+  if (Date.now() - lastRescue < 60e3) return;
+  lastRescue = Date.now();
+  const { data } = await sb.from("t57_docs").select("id,data").eq("coll", "weborders").in("data->>status", ["placing", "pay"])
+    .gt("updated_at", new Date(Date.now() - 6 * 3600e3).toISOString()).limit(40);
+  for (const r of data || []) {
+    const o = r.data || {}, age = Date.now() - (+o.at || 0);
+    try {
+      if (o.status === "placing") await place(r.id, o.pending || { pay: o.pay });
+      else if (o.status === "pay" && age > 2 * 60e3 && age < 45 * 60e3) await status(r.id);
+    } catch (e) { console.error("rescue", r.id, e); }
+    const now = await getDoc("weborders", r.id);
+    if (now?.status === "placing" && Date.now() - (+now.placingAt || 0) > 3 * 60e3) await stuckAlert(r.id, now).catch((e) => console.error("stuck alert", e));
+  }
+}
+async function stuckAlert(id: string, o: Doc) {
+  if (!(await claim("claims", "stuck-" + id, { kind: "stuck", id, at: Date.now() }))) return;   // once per order
+  const main = await getDoc("settings", "main"), owner = String(main?.ownerEmail || "").trim();
+  const paid = o.pending?.pay === "card" ? "PAID BY CARD" : "cash on collection";
+  const esc = (x: unknown) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as Record<string, string>)[c]);
+  const ok = await send(mailDeps, {
+    to: owner, subject: `⚠️ Website order not on the till: ${o.name || "customer"}, £${(+o.total || 0).toFixed(2)}`,
+    html: `<p><b>A website order didn't reach the till.</b> Please make it by hand and call the customer.</p>
+<p>Name: ${esc(o.name)}<br>Phone: ${esc(o.phone)}<br>Collect at: ${esc(o.pat)}<br>Total: £${(+o.total || 0).toFixed(2)} (${paid})</p>
+<p>${(o.labels || []).map(esc).join("<br>")}</p>`,
+  });
+  console.error("STUCK website order", id, "owner emailed:", ok);
 }
 
 async function webhook(req: Request) {
@@ -1424,7 +1477,7 @@ Deno.serve(async (req) => {
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60);
     if (req.method === "GET") {
       const a = u.searchParams.get("a");
-      if (a === "menu") return await menu();
+      if (a === "menu") { await rescue().catch((e) => console.error("rescue", e)); return await menu(); }
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
       if (a === "pic") return await webPic();
       return fail("unknown", 404);
