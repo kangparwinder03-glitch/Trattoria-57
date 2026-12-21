@@ -1,0 +1,51 @@
+name: Reopen tables 3+4 closed by mistake (one-off)
+on:
+  push:
+    paths: ["tools/reopen34.txt"]
+jobs:
+  reopen:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Reopen the bill paid at 8:41pm on 3+4 (checks first, changes nothing if the tables have been used since)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request, sys
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          DAY = "2026-12-21"; PAID = 1797885707106; SPOTS = {10, 11, 12}
+          IDS = {"tmxxlz5sb7lf0b", "tmxxmanpw1rrzb", "tmxxmu5xe6gp7k", "tmxxncg93cqkeb", "tmxxned26xtdnb", "tmxxojrclctzqb"}
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def tickets(): return {r["id"]: r["data"] for r in call(f"/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.{DAY}&select=id,data", headers=A)}
+          def plan(): return call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{DAY}&select=data", headers=A)[0]["data"]
+          def merge(c, i, patch): call("/rest/v1/rpc/t57_merge", {"c": c, "i": i, "patch": dict(patch, updatedAt=int(time.time() * 1000))}, "POST", A)
+          def stop(m): print("STOP, nothing changed:", m); sys.exit(1)
+          T, p = tickets(), plan()
+          mine = {i for i, t in T.items() if t.get("closed") and t.get("paidAt") == PAID}
+          if mine != IDS: stop("the closed orders are not the six expected")
+          if any(not t.get("closed") and not t.get("pickup") and SPOTS & set(t.get("tables") or []) for t in T.values()): stop("a new order is open on 3 or 4")
+          if any(p.get(f"b:{s}") for s in SPOTS): stop("someone new is on 3 or 4")
+          dk = [k for k in p if k.startswith(f"d:{PAID}_") and p[k]]
+          if len(dk) != 1: stop("finished booking not found")
+          groups = p.get("groups") or []
+          if any(SPOTS & set(g) and not set(g) <= SPOTS for g in groups): stop("3 or 4 is joined to another table")
+          bk = {k: v for k, v in p[dk[0]].items() if k not in ("label", "paidAt")}
+          # booking and joined tables first, so no tablet sees open orders on an empty table
+          merge("plan23", DAY, {"groups": [g for g in groups if not SPOTS & set(g)] + [sorted(SPOTS)], "b:10": bk, dk[0]: None})
+          for i in sorted(IDS):
+              merge("tickets", i, {"closed": False, "paid": "", "paidAt": 0, "tips": [], "closedDev": None})
+          time.sleep(6)
+          T, p = tickets(), plan()
+          op = [T[i] for i in IDS if not T[i].get("closed") and not T[i].get("paid")]
+          print("open orders on 3+4:", len(op), "of", len(IDS), "| total", round(sum(x["q"] * x["p"] for t in op for x in t["items"] if not x.get("v")), 2))
+          print("groups:", p.get("groups"), "| booking back on:", bool(p.get("b:10")), "size", (p.get("b:10") or {}).get("size"), "| still in finished:", bool(p.get(dk[0])))
+          print("all open orders on those tables:", sum(1 for t in T.values() if not t.get("closed") and SPOTS & set(t.get("tables") or [])))
