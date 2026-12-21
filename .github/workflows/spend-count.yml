@@ -1,0 +1,89 @@
+name: Spend per head (read-only, encrypted totals)
+# Daily totals only: takings, covers and booked guests. No names, phones or emails, and nothing is written to the database.
+# The totals are encrypted with tools/spendcount-pub.pem because this repo and its logs are public.
+on:
+  push:
+    paths: ["tools/spendcount.txt"]
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Count (signed in as the restaurant, read only)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, re, collections, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def rows(coll):
+              out = []
+              while True:
+                  part = call(f"/rest/v1/t57_docs?coll=eq.{coll}&select=id,data&order=id.asc&offset={len(out)}&limit=1000", headers=A) or []
+                  out += part
+                  if len(part) < 1000: return out
+          def web(b): return isinstance(b, dict) and not b.get("walkin") and (b.get("web") or re.match(r"Website\b", b.get("notes") or ""))
+          def party(b): return max(int(b.get("size") or 0), len([g for g in (b.get("guests") or []) if (g or {}).get("name", "").strip()]))
+          def net(t): return sum(0 if x.get("v") else (x.get("q") or 1) * (x.get("p") or 0) for x in t.get("items") or []) - (t.get("discAmt") or 0)
+          tks = [r["data"] or {} for r in rows("tickets")]
+          ok = [t for t in tks if t.get("items") and not t.get("hold") and not t.get("rejected")]
+          bill_at = collections.defaultdict(float)
+          for t in ok:
+              if not t.get("pickup") and t.get("closed") and t.get("paidAt"): bill_at[t["paidAt"]] += net(t)
+          m = collections.defaultdict(collections.Counter)
+          days = collections.defaultdict(collections.Counter)
+          for t in ok:
+              c = days[t.get("date") or "?"]; v = round(net(t) * 100)
+              if t.get("pickup"): c["bar_walkup_p" if t.get("walk") else "takeaway_p"] += v; continue
+              c["dine_paid_p" if t.get("closed") and t.get("paidAt") else "dine_open_p"] += v
+              if t.get("closed") and t.get("paidAt"): c["covers"] += int(t.get("covers") or 0)
+          for r in rows("plan23"):
+              d = r["data"] or {}; day = r["id"]
+              live = dict(d.get("bookings") or {})
+              for k, v in d.items():
+                  if k.startswith("b:"):
+                      if isinstance(v, dict): live[k[2:]] = v
+                      else: live.pop(k[2:], None)
+              later = [v for k, v in d.items() if k.startswith("q:") and isinstance(v, dict)]
+              done = [v for v in (d.get("done") or []) if isinstance(v, dict)] + [v for k, v in d.items() if k.startswith("d:") and isinstance(v, dict)]
+              uniq = {}
+              for b in done:
+                  g = (b.get("guests") or [{}])[0] or {}
+                  uniq[(b.get("paidAt"), re.sub(r"[^A-Za-z0-9+]", "", str(b.get("label") or "")), re.sub(r"[^A-Za-z0-9]", "", g.get("name") or "")[:12])] = b
+              for b in [v for v in live.values() if isinstance(v, dict)] + later + list(uniq.values()):
+                  q = days[day]; st0 = b.get("status")
+                  if st0 != "cancelled":
+                      w = "walkin" if b.get("walkin") else "online" if web(b) else "phone"
+                      q[w + "_n"] += 1; q[w + "_guests"] += party(b)
+                      if st0 == "noshow": q[w + "_noshow_guests"] += party(b)
+                      elif b.get("paidAt") and b["paidAt"] in bill_at and st0 != "walkout":
+                          q[w + "_paid_n"] += 1; q[w + "_paid_guests"] += party(b); q[w + "_paid_p"] += round(bill_at[b["paidAt"]] * 100)
+                      elif not b.get("paidAt"): q[w + "_open_guests"] += party(b)
+                  else: q["cancelled_guests"] += party(b)
+                  if not web(b): continue
+                  c = m[day[:7]]; st = b.get("status")
+                  if st == "cancelled": c["cancelled"] += 1; continue
+                  c["bookings"] += 1; c["guests"] += party(b)
+                  if b.get("app"): c["app"] += 1
+                  if st == "noshow": c["noshow"] += 1
+                  elif b.get("paidAt") and b["paidAt"] in bill_at and st != "walkout":
+                      c["paid"] += 1; c["spend_p"] += round(bill_at[b["paidAt"]] * 100)
+                  elif not b.get("paidAt"): c["upcoming_or_open"] += 1
+                  else: c["unmatched"] += 1
+          json.dump({"days": days, "months": m}, open("totals.json", "w"))
+      - name: Encrypt the totals
+        run: |
+          openssl rand -hex 32 > k.txt
+          echo "KEYENC:$(openssl pkeyutl -encrypt -pubin -inkey tools/spendcount-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt | base64 -w0)"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in totals.json -pass file:k.txt | base64 -w 4000 | sed 's/^/DATAENC:/'
+          rm k.txt totals.json
