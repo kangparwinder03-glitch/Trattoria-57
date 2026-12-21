@@ -5310,6 +5310,7 @@ $("nbSave").onclick=async()=>{
   const st=k===dateKey?state:await loadDay(k);
   const g=unitsOf(st.groups).find(u=>u.includes(nb.table));const L=leadOf(g);
   const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
+  if(nb.enq&&enqStore.docs[nb.enq])nbk.web=true;   // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
   nb.okClash=false;
@@ -6021,8 +6022,18 @@ function renderWebOrders(){if(xKind!=="web")return;const c=webCfg();
 // new-booking form already filled in, so the party goes on the floor plan straight away. A confirmed enquiry that isn't on
 // the floor plan yet stays listed (here, at the top of Bookings, and on the orange button) until it is given a table.
 // The orange "Party enquiries" button shows at the bottom while any are waiting or still need a table.
-let enqSeen=null;
-const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq();renderBkEnq()},q=>q.where("enq","==",true));enqStore.start();
+let enqSeen=null;const enqWebDone=new Set();
+const enqStore=useColl("webbook",()=>{renderEnqBadge();if(xKind==="enq")renderEnq();renderBkEnq();fixEnqWeb()},q=>q.where("enq","==",true));enqStore.start();
+// 21 Dec 2026: before version 142, an enquiry given a table was saved without the online mark, so it had no ONLINE badge and the
+// reports counted it as a phone booking. Put the mark back on those bookings (once per enquiry on this device; the last 60 days and ahead).
+function fixEnqWeb(){if(readOnly||TRAIN)return;const from=new Date(Date.now()-60*864e5).toISOString().slice(0,10);
+  for(const [id,q] of Object.entries(enqStore.docs)){if(enqWebDone.has(id)||!q||!q.enq||q.status!=="confirmed")continue;
+    const m=/^(\d{4}-\d\d-\d\d) (\d\d:\d\d)$/.exec(String(q.booked||""));if(!m||m[1]<from)continue;enqWebDone.add(id);
+    const nm=String(q.name||"").trim().toLowerCase();
+    loadDay(m[1]).then(st=>{let ch=false;
+      Object.values(st.bookings||{}).concat(Object.values(st.later||{}),st.done||[]).forEach(b=>{
+        if(b&&!b.walkin&&!b.web&&b.time===m[2]&&String((b.guests&&b.guests[0]||{}).name||"").trim().toLowerCase()===nm){b.web=true;ch=true}});
+      return ch?saveDay(m[1],st):null}).catch(()=>enqWebDone.delete(id))}}
 function enqList(){return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="enquiry").map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 // confirmed on the till but not put on the floor plan yet (no table): these must not vanish
 function enqNeed(){const t=todayKey();return Object.entries(enqStore.docs).filter(([,q])=>q&&q.enq&&q.status==="confirmed"&&!q.table&&!q.booked&&String(q.date||"")>=t).map(([id,q])=>({id,...q})).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
@@ -7731,7 +7742,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261220193224";const APP_VER=141;   // both stamped by the publish script
+const APP_BUILD="20261221094500";const APP_VER=142;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
