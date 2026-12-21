@@ -3145,6 +3145,17 @@ function prnState(p){const age=Date.now()-(+p.at||0);
 function subscribePrinters(){const base=db&&db.base?db.base:db;if(!base)return;subscribeKRoute();
   base.collection("printers").onSnapshot(sn=>{printers={};sn.docs.forEach(d=>{printers[d.id]=d.data()||{}});updPrinters()},()=>{})}
 setInterval(updPrinters,15000);
+// ---- tablet check-in: once a minute each tablet says "I'm on" (devices/<id>), so the dashboard can show it green / red.
+// Tiny write, nothing else depends on it, and a failed one is just skipped. Not on customers' phones (QR) or the till computer's own window.
+// The id comes along (?dev=) when a tablet moves from the website to the till computer, so it stays one tablet on the dashboard.
+let devId="";try{const m=/[?&]dev=([a-z0-9]{8,24})(?:&|$)/.exec(location.search);devId=(m&&m[1])||localStorage.getItem("t57-devid")||(Date.now().toString(36)+Math.random().toString(36).slice(2,8));localStorage.setItem("t57-devid",devId)}catch(_){}
+let devModel="";try{navigator.userAgentData&&navigator.userAgentData.getHighEntropyValues(["model"]).then(v=>{devModel=String(v.model||"").slice(0,40)}).catch(()=>{})}catch(_){}
+function devName(){const ua=navigator.userAgent,m=/Android [\d.]+; ([^;)]+)/.exec(ua),mdl=devModel||(m&&m[1]!=="K"?m[1].trim():"");
+  return (mdl||(/iPad|Macintosh.*Mobile/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?"iPad":/Android/.test(ua)?"Android tablet":/iPhone/.test(ua)?"iPhone":/Windows/.test(ua)?"Windows PC":/Mac/.test(ua)?"Mac":"Tablet")).slice(0,40)}
+async function checkIn(){const base=db&&db.base?db.base:db;if(!base||!devId||view==="guest"||/Electron/i.test(navigator.userAgent))return;
+  try{await base.collection("devices").doc(devId).set({at:Date.now(),name:devName(),mode:devMode||"manager",ver:String(APP_VER||""),off:false})}catch(_){}}
+setTimeout(()=>{checkIn();setInterval(checkIn,60000)},5000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkIn()});
 // ---- 🍝→🧾 kitchen printer broken: kitchen tickets print on the till (or bar) printer instead, in the kitchen layout ----
 // One switch for every tablet (settings/kroute). Each tablet watches for kitchen orders the kitchen printer hasn't printed;
 // the first one to claim an order sends it as a print job (so it prints once) and marks it printed, so the kitchen printer
@@ -7742,7 +7753,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261221094500";const APP_VER=142;   // both stamped by the publish script
+const APP_BUILD="20261221231237";const APP_VER=143;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
@@ -7867,7 +7878,7 @@ async function findTill(){
     if(await publicIp()!==h.pub)return false;   // not in the restaurant (e.g. checking from home): stay online
     try{sessionStorage.setItem("t57-hubtry",String(Date.now()))}catch(_){}
     try{keepCarts()}catch(_){}
-    location.replace(h.url+location.hash);return true}catch(_){return false}}
+    location.replace(h.url+(devId?"?dev="+devId:"")+location.hash);return true}catch(_){return false}}
 // ---- opened from the till computer ----
 let hubMode="";
 function hubBadge(m){hubMode=m;document.body.dataset.hub=m}
