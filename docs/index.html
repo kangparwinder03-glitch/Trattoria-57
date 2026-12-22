@@ -3529,11 +3529,13 @@ function openPickup(pno,tab){
   if(!pno){delete carts["P"+p]}cartOwner["P"+p]="pickup";   // a brand-new pickup always starts with an empty basket
   ord={pickup:true,pno:p,lead:"P"+p,tab:tab||"menu",cat:firstFood(),review:false,pname:ex?ex.pname:"",pphone:ex?ex.pphone:"",walk:!!(ex&&ex.walk),pat:ex?ex.pat||"":"",patOk:!!ex};   // patOk: Now or a time was actually picked
   sheetGroup=null;$("ordOv").classList.add("show");renderOrder();
-  if(!pno){const o=ord;o.pnoClaim=claimNo("pno",pool).then(n=>{o.pnoClaim=null;if(n===p||o.pno!==p||pickupActive(p).length)return;
-    // another tablet got this number a moment earlier: move the basket over to the number this tablet was given
-    const c=carts["P"+p];delete carts["P"+p];delete cartOwner["P"+p];carts["P"+n]=c||[];cartOwner["P"+n]="pickup";o.pno=n;o.lead="P"+n;
-    if(ord===o){renderOrder();toast(`Takeaway number is #${n} (another tablet took #${p})`,4000)}})}
+  if(!pno){const o=ord;o.fresh=true;o.pnoClaim=claimNo("pno",pool).then(n=>{o.pnoClaim=null;renumber(o,n)})}
 }
+// another tablet or a website order got this takeaway number a moment earlier: move the basket over to the number this tablet was given.
+// (Before, if the other order had already shown up here, this one kept its number and the two customers' bills were mixed together.)
+function renumber(o,n){const p=o.pno;if(!n||n===p)return;
+  const c=carts["P"+p];delete carts["P"+p];delete cartOwner["P"+p];carts["P"+n]=c||[];cartOwner["P"+n]="pickup";o.pno=n;o.lead="P"+n;
+  if(ord===o){renderOrder();toast(`${o.walk?"Bar":"Takeaway"} number is #${n} (another order took #${p})`,4000)}}
 function cart(){if(ord.pre)return ord.pre.cart;return carts[ord.lead]||(carts[ord.lead]=[])}
 function startPre(ref){const b=bkRef(state,ref),p=b&&b.pre;ord.pre={ref,L:ord.lead,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p&&dateKey>todayKey()?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu"}
 function closeOrder(){$("ordOv").classList.remove("show");ord=null;sheetGroup=null;render();applySnapshotLater()}
@@ -4113,7 +4115,9 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     if(ord.pre){savePre();return}
     if(dateKey!==todayKey()){toast("You're looking at another day — tap “Back to today” to send orders",4000);return}
     if(ord.pickup&&!ord.walk&&!ord.patOk&&!ordTickets().length){toast("⏰ Tap “Now” (ASAP) or pick a collection time first",3500);const w=$("patW");if(w){w.classList.add("need");w.scrollIntoView({block:"center",behavior:"smooth"})}return}
-    if(ord.pickup&&ord.pnoClaim){bt.disabled=true;try{await ord.pnoClaim}finally{bt.disabled=false}if(!ord)return}
+    if(ord.pickup&&ord.pnoClaim){const o=ord;bt.disabled=true;try{await o.pnoClaim}finally{bt.disabled=false}if(ord!==o)return}
+    // a brand-new takeaway never joins an order that's already using its number (e.g. both taken while the internet was down)
+    if(ord.pickup&&ord.fresh&&tickets.some(t=>t.pickup&&t.pno===ord.pno)){const o=ord;bt.disabled=true;try{renumber(o,await claimNo("pno",pickupPool()))}finally{bt.disabled=false}if(ord!==o)return}
     if(!ord.pickup&&!state.bookings[leadOf(curGroup())]&&!ordTickets().length){toast("Nobody is seated at "+gname(curGroup())+" — it was cleared. Seat the party first.",4000);return}
     if(!waiter&&staffList().length){toast("Who's serving? Pick your name");pickWaiter(()=>{const b2=$("oFoot").querySelector('[data-f="send"]');if(b2)b2.click()});return}
     const g=curGroup(),ids=g.slice().sort((a,b)=>a-b);
@@ -4126,7 +4130,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     let parts=[["kitchen",c.filter(x=>ITEMS[x.n].station!=="bar"&&silentPre(x)),false,true],["kitchen",c.filter(x=>ITEMS[x.n].station!=="bar"&&!silentPre(x))],["bar",c.filter(x=>ITEMS[x.n].station==="bar")]].filter(p=>p[1].length);
     const pace=false;   // everything goes to the kitchen together (one ticket, grouped STARTERS / MAINS / DESSERTS)
     if(pace)parts=[["kitchen",pace.st],["kitchen",pace.mn,true]].concat(parts.filter(p=>p[0]==="bar"));
-    const made=parts.map(([st,list,hold,quiet])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
+    ord.fresh=false;const made=parts.map(([st,list,hold,quiet])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
       label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:(x.note||"").trim(),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},x.lid?{lid:x.lid}:{},x.of?{of:x.of}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
       note:[st==="kitchen"?bkAlg:"",(ord.note||"").trim()].filter(Boolean).join(" · ").slice(0,200),status:"new",createdAt:Date.now(),updatedAt:Date.now(),closed:false,no,covers:coversLeft,by:waiter?waiter.id:"",byName:waiter?waiter.name:"",
       pickup:!!ord.pickup,walk:!!(ord.pickup&&ord.walk),pno:ord.pickup?ord.pno:0,pname:ord.pickup?(ord.pname||"").trim():"",pphone:ord.pickup?(ord.pphone||"").trim():""};coversLeft=0;
@@ -6974,10 +6978,19 @@ async function finishBill(pay,tip,o){
     if(t===B.anchor){if(B.discAmt>0){extra.discAmt=B.discAmt;extra.discBy=B.discBy}if(B.disc){extra.disc={type:B.disc.type,value:B.disc.value,reason:B.disc.reason||"",note:B.disc.note||"",by:B.disc.by||""}}if(pays.length)extra.pays=pays;if(tips.length)extra.tips=tips}
     await patchTicket(t,Object.assign({closed:true,paid:mode,paidAt:now},extra))}
   for(const t of held)await patchTicket(t,{hold:false,closed:true,rejected:true});
+  const how=(mode==="split"?"split payment":pay)+(tip>0?` + ${money(tip)} tip`:""),named=tabNames(all).length;
+  // the table goes free straight away. Loyalty points (up to 5 seconds on slow internet) and the receipt come after: whatever happens
+  // there, or if staff leave this screen or close the app meanwhile, a paid table never stays seated
+  if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`)}
+  else{const L=leadOf(g),bk=state.bookings[L];
+    if(bk){dropPend(L);state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save();
+      try{recordVisit(bk,B,gname(g))}catch(e){}}
+    unjoinAfter(g);gIdx=null;toast(`Paid · ${how} · table is free again`)}
+  shut();ticketsChanged();
+  try{
   if(ptsCfg.on&&B.anchor&&B.total>0){const lc=await loyBillGet(B.anchor.id);if(lc)ptsEarn(B.anchor.id,lc,B.total,isP?"Takeaway #"+pno:gname(g))}   // ⭐ points for this bill
-  const how=(mode==="split"?"split payment":pay)+(tip>0?` + ${money(tip)} tip`:"");
   if(settings.autoRc!==false&&canThermal()&&B.live.length){
-    const named=tabNames(all).length;let L;
+    let L;
     // guests who paid on their own already got their receipt; this one covers everything else the table paid for
     const paidTabs=new Set(pays.filter(p=>p.tab).map(p=>p.tab)),tablePays=pays.filter(p=>!p.tab);
     const tableTip=Math.round(tips.filter(x=>!x.tab).reduce((a,x)=>a+x.a,0)*100)/100;
@@ -6987,12 +7000,7 @@ async function finishBill(pay,tip,o){
     if(L)
     printJob(rcpPrinter(),"receipt","Receipt "+(isP?"Takeaway "+pno:gname(g)),L,"full",...qrPair());
   }
-  if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`);shut();ticketsChanged();return}
-  const L=leadOf(g),bk=state.bookings[L];
-  if(bk)recordVisit(bk,B,gname(g));
-  if(bk){dropPend(L);state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save()}
-  unjoinAfter(g);
-  gIdx=null;toast(`Paid · ${how} · table is free again`);shut();ticketsChanged();
+  }catch(e){toast("⚠ Paid and closed, but the receipt didn't print. Print it from 🔒 Closed orders",6000)}
 }
 
 // ---- regulars (recognised by phone or email across all saved days) ----
@@ -7803,7 +7811,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261222013000";const APP_VER=144;   // both stamped by the publish script
+const APP_BUILD="20261222023000";const APP_VER=145;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

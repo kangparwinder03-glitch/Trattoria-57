@@ -48,6 +48,7 @@ class Store {
     this.dir = dir; fs.mkdirSync(dir, { recursive: true });
     this.colls = new Map();          // coll -> Map(id -> { data, t })
     this.dirty = new Map();          // "coll/id" -> t of the change still to go online ("" for a delete)
+    this.pend = new Map();           // "coll/id" -> Set of the fields changed here and not online yet (only when just some fields were changed)
     this.meta = { imported: false, cursor: "" };
     this.listeners = new Set();
     this.lastT = 0; this.writes = 0;
@@ -64,6 +65,7 @@ class Store {
       const snap = JSON.parse(zlib.gunzipSync(fs.readFileSync(this.file("data.json.gz"))).toString("utf8"));
       for (const [c, i, d, t] of snap.rows || []) this.coll(c).set(i, { data: d, t });
       for (const [k, t] of snap.dirty || []) this.dirty.set(k, t);
+      for (const [k, f] of snap.pend || []) this.pend.set(k, new Set(f));
       this.meta = Object.assign(this.meta, snap.meta || {});
     } catch (e) {}
     try {
@@ -75,9 +77,10 @@ class Store {
   }
   replay(j) {
     const k = j.c + "/" + j.i;
-    if (j.o === "w") { this.coll(j.c).set(j.i, { data: j.d, t: j.t }); if (j.l) this.dirty.set(k, j.t); else this.dirty.delete(k); }
-    else if (j.o === "x") { this.coll(j.c).delete(j.i); if (j.l) this.dirty.set(k, ""); else this.dirty.delete(k); }
-    else if (j.o === "k") { for (const [kk, t] of j.keys) if (this.dirty.get(kk) === t) this.dirty.delete(kk); }
+    if (j.o === "w") { this.coll(j.c).set(j.i, { data: j.d, t: j.t }); if (j.l) this.dirty.set(k, j.t); else this.dirty.delete(k);
+      if (j.l && j.p) this.pend.set(k, new Set(j.p)); else this.pend.delete(k); }
+    else if (j.o === "x") { this.pend.delete(k); this.coll(j.c).delete(j.i); if (j.l) this.dirty.set(k, ""); else this.dirty.delete(k); }
+    else if (j.o === "k") { for (const [kk, t] of j.keys) if (this.dirty.get(kk) === t) { this.dirty.delete(kk); this.pend.delete(kk); } }
     else if (j.o === "m") Object.assign(this.meta, j.m);
   }
   journal(j) {
@@ -89,7 +92,7 @@ class Store {
       const rows = [];
       for (const [c, m] of this.colls) for (const [i, r] of m) rows.push([c, i, r.data, r.t]);
       const tmp = this.file("data.json.gz.part");
-      fs.writeFileSync(tmp, zlib.gzipSync(JSON.stringify({ saved: new Date().toISOString(), meta: this.meta, rows, dirty: [...this.dirty] })));
+      fs.writeFileSync(tmp, zlib.gzipSync(JSON.stringify({ saved: new Date().toISOString(), meta: this.meta, rows, dirty: [...this.dirty], pend: [...this.pend].map(([k, f]) => [k, [...f]]) })));
       fs.renameSync(tmp, this.file("data.json.gz"));
       fs.writeFileSync(this.file("journal.jsonl"), "");
       this.writes = 0;
@@ -112,23 +115,27 @@ class Store {
   all() { const out = []; for (const [c, m] of this.colls) for (const [i, r] of m) out.push({ coll: c, id: i, data: r.data, updated_at: r.t }); return out; }
 
   // ---- writing (local = made on this computer or a tablet connected to it, so it still has to go online) ----
-  put(c, i, data, { local = true, t = null } = {}) {
-    t = t || this.stamp();
+  put(c, i, data, { local = true, t = null, fields = null } = {}) {
+    t = t || this.stamp(); const k = c + "/" + i;
     this.coll(c).set(i, { data, t });
-    if (local) this.dirty.set(c + "/" + i, t); else this.dirty.delete(c + "/" + i);
-    this.journal({ o: "w", c, i, d: data, t, l: local ? 1 : 0 });
+    if (local && fields && (!this.dirty.has(k) || this.pend.has(k))) this.pend.set(k, new Set([...(this.pend.get(k) || []), ...fields])); else this.pend.delete(k);
+    if (local) this.dirty.set(k, t); else this.dirty.delete(k);
+    this.journal({ o: "w", c, i, d: data, t, l: local ? 1 : 0, ...(this.pend.has(k) ? { p: [...this.pend.get(k)] } : {}) });
     this.emit({ coll: c, id: i, data, updated_at: t, local });
     return t;
   }
-  merge(c, i, patch, opts) { const r = this.colls.get(c)?.get(i); return this.put(c, i, Object.assign({}, r ? r.data : {}, patch || {}), opts); }
+  merge(c, i, patch, opts) { const r = this.colls.get(c)?.get(i); return this.put(c, i, Object.assign({}, r ? r.data : {}, patch || {}), Object.assign({ fields: Object.keys(patch || {}) }, opts)); }
+  /** just the fields changed here that still have to go online */
+  waitingFields(c, i) { const f = this.pend.get(c + "/" + i), r = this.colls.get(c)?.get(i); if (!f || !r) return null;
+    const o = {}; for (const x of f) if (x in r.data) o[x] = r.data[x]; return o; }
   remove(c, i, { local = true } = {}) {
-    const had = this.coll(c).delete(i);
+    const had = this.coll(c).delete(i); this.pend.delete(c + "/" + i);
     if (local) this.dirty.set(c + "/" + i, ""); else this.dirty.delete(c + "/" + i);
     this.journal({ o: "x", c, i, l: local ? 1 : 0 });
     if (had || local) this.emit({ coll: c, id: i, data: null, updated_at: this.stamp(), local });
   }
   claim(c, i, data) { if (this.coll(c).has(i)) return false; this.put(c, i, data || {}); return true; }
-  cleaned(keys) { const done = keys.filter(([k, t]) => this.dirty.get(k) === t); if (!done.length) return; for (const [k] of done) this.dirty.delete(k); this.journal({ o: "k", keys: done }); }
+  cleaned(keys) { const done = keys.filter(([k, t]) => this.dirty.get(k) === t); if (!done.length) return; for (const [k] of done) { this.dirty.delete(k); this.pend.delete(k); } this.journal({ o: "k", keys: done }); }
 }
 
 // =====================================================================================
@@ -222,7 +229,12 @@ class Online {
         const k = r.coll + "/" + r.id, mine = this.store.colls.get(r.coll)?.get(r.id);
         if (mine && same(mine.data, r.data)) continue;
         const waiting = this.store.dirty.get(k);
-        // changed here too and not sent yet: the newer change wins
+        // changed in both places (e.g. a table paid here while someone books on the website): keep both. Take the online copy and
+        // lay only the fields changed here over it. Before, the newer copy won whole and the other change was lost.
+        const part = waiting ? this.store.waitingFields(r.coll, r.id) : null;
+        if (part) { const both = Object.assign({}, r.data, part);
+          if (!same(both, mine.data)) { this.store.put(r.coll, r.id, both, { fields: [] }); got++; } continue; }
+        // a whole record saved here and not sent yet: the newer one wins
         if (waiting !== undefined && waiting !== "" && tms(waiting) >= tms(r.updated_at)) continue;
         if (waiting === "") continue;   // deleted here, the delete is on its way
         this.store.put(r.coll, r.id, r.data || {}, { local: false, t: r.updated_at }); got++;
@@ -242,7 +254,11 @@ class Online {
       for (const [k, t] of batch) {
         const i = k.indexOf("/"), c = k.slice(0, i), id = k.slice(i + 1);
         if (t === "") dels.push([k, t, c, id]);
-        else { const r = this.store.colls.get(c)?.get(id); if (r) ups.push({ coll: c, id, data: r.data, updated_at: r.t }); else dels.push([k, t, c, id]); }
+        else { const r = this.store.colls.get(c)?.get(id); 
+          // the floor plan is also written online by website bookings: send only what changed here, never the whole day
+          const part = r && /plan23$/.test(c) ? this.store.waitingFields(c, id) : null;
+          if (part) await this.call("/rest/v1/rpc/t57_merge", "POST", { c, i: id, patch: part });
+          else if (r) ups.push({ coll: c, id, data: r.data, updated_at: r.t }); else dels.push([k, t, c, id]); }
       }
       // numbers handed out here while offline (claims): never overwrite one the website/app took online meanwhile
       const cl = ups.filter(r => r.coll === "claims"), rest = ups.filter(r => r.coll !== "claims");

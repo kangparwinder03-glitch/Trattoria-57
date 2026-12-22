@@ -81,6 +81,24 @@ const sha = (pin, salt) => crypto.createHash("sha256").update("t57|" + salt + "|
   check("no internet: numbers are still handed out, once each", await ev(a, `db.claim("claims","off-1",{})`) === true && await ev(b, `db.claim("claims","off-1",{})`) === false);
   hub.online.creds = creds; hub.online.kick(0); await until(() => hub.online.ok);
 
+  // ---- takeaway numbers: a website order takes the number, and is already on the screen, while a bar walk-up is being opened ----
+  const webTicket = (n, i) => ({ date: day, tables: [], pickup: true, pno: n, web: true, webId: "w" + i, station: "kitchen", label: "Takeaway #" + n, items: [{ n: "Pizza Margherita", q: 1, p: 34.59, note: "" }], status: "new", createdAt: Date.now(), updatedAt: Date.now(), closed: false, no: 700 + i, printed: 1 });
+  const cfg = `if(!ord.cat)0;carts[ord.lead]=[{n:Object.keys(ITEMS).find(n=>ITEMS[n].station==="bar"&&!needsChoice({n,q:1,note:""})&&!isDeal(n)&&ITEMS[n].p>0),q:1,note:""}];ord.review=true;renderOrder();0`;
+  for (const how of ["while the number is being given out", "after it, before Send"]) {
+    let took = 0, i = how[0] === "w" ? 1 : 2;
+    const grab = async n => { took = n; if (i === 1) await online("claims", `pno-${day}-${n}`, { by: "Website" }); S.put("tickets", "web" + i, webTicket(n, i)); await until(() => ev(a, `tickets.some(t=>t.id==="web${i}")`)); };
+    const hold = async r => { const q = JSON.parse(r.request().postData() || "{}"); if (i === 1 && !took && q.op === "claim" && /^pno-/.test(q.id)) await grab(+q.id.split("-").pop()); return r.continue(); };
+    await a.route("**/hub/api", hold);
+    await ev(a, `openPickup(0,"menu");ord.walk=true;0`); await until(() => ev(a, "!ord.pnoClaim")); await ev(a, cfg);
+    if (i === 2) await grab(await ev(a, "ord.pno"));
+    await a.click('#oFoot [data-f="send"]');
+    const mine = () => [...S.colls.get("tickets").values()].map(r => r.data).filter(t => t.walk && t.createdAt > Date.now() - 20000 && !t.seen);
+    const ok = await until(() => mine().length > 0, 6000), t = mine()[0] || {};
+    check(`website order takes the takeaway number ${how}: the bar walk-up gets its own`, ok && took && t.pno !== took, `website #${took}, walk-up #${t.pno}`);
+    check("…and its bill has only its own drinks", ok && await a.evaluate(([n]) => { const B = window.__ev("billOf")(window.__ev("pickupActive")(n)); return B.live.length === 1 && B.live[0].walk }, [t.pno]));
+    t.seen = 1; await a.unroute("**/hub/api", hold); await ev(a, "if(ord)closeOrder();0");
+  }
+
   // ---- tables ----
   let k = 0;
   const seat = async (L, walkin, price, extra) => {
@@ -122,6 +140,17 @@ const sha = (pin, salt) => crypto.createHash("sha256").update("t57|" + salt + "|
   const t8 = await seat(8, true, 40); await open(a, 8); await half(a, 8); await wait(1200);
   slow = true; await half(a, 8); await ev(a, "closeX();closeOrder();0");
   check("order screen closed during the last payment: table still goes free", await until(async () => await free(a, 8) && T(t8).closed === true, 6000), JSON.stringify((T(t8).pays || []).map(p => p.a)));
+
+  // slow internet: looking up the loyalty card takes seconds, and the app is closed on that tablet meanwhile
+  await ev(a, "ptsCfg.on=true;0");
+  const t10 = await seat(14, true, 30); let asked = false;
+  const slowLoy = async r => { if (/loybill/.test(r.request().postData() || "")) { asked = true; await wait(4000); } return r.continue().catch(() => {}); };
+  await open(a, 14); await half(a, 14); await wait(1200); await a.route("**/hub/api", slowLoy); await half(a, 14);
+  await until(() => asked, 5000);
+  check("slow loyalty look-up after the last payment: the table is free straight away", asked && await until(() => free(b, 14), 2000), asked ? "" : "loyalty wasn't asked");
+const dn = () => ((S.get("plan23", day) || { data: {} }).data);
+  check("…and it's in the day's finished tables", await until(() => T(t10).paidAt && Object.keys(dn()).some(k => k.startsWith("d:" + T(t10).paidAt)), 3000), T(t10).paidAt + " " + Object.keys(dn()).filter(k => /^d/.test(k)).join(" ") + " " + await ev(b, "JSON.stringify(state.done.map(d=>[d.label,d.paidAt]))"));
+  await a.unroute("**/hub/api", slowLoy); await wait(4500); await ev(a, "ptsCfg.on=false;0");
 
   // both halves at once, one on each iPad
   const jobs = () => [...(S.colls.get("printjobs") || new Map()).values()].filter(r => r.data.kind === "receipt").length;
