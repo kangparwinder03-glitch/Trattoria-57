@@ -141,6 +141,17 @@ const sha = (pin, salt) => crypto.createHash("sha256").update("t57|" + salt + "|
   slow = true; await half(a, 8); await ev(a, "closeX();closeOrder();0");
   check("order screen closed during the last payment: table still goes free", await until(async () => await free(a, 8) && T(t8).closed === true, 6000), JSON.stringify((T(t8).pays || []).map(p => p.a)));
 
+  // slow internet: looking up the loyalty card takes seconds, and the app is closed on that tablet meanwhile
+  await ev(a, "ptsCfg.on=true;0");
+  const t10 = await seat(14, true, 30); let asked = false;
+  const slowLoy = async r => { if (/loybill/.test(r.request().postData() || "")) { asked = true; await wait(4000); } return r.continue().catch(() => {}); };
+  await open(a, 14); await half(a, 14); await wait(1200); await a.route("**/hub/api", slowLoy); await half(a, 14);
+  await until(() => asked, 5000);
+  check("slow loyalty look-up after the last payment: the table is free straight away", asked && await until(() => free(b, 14), 2000), asked ? "" : "loyalty wasn't asked");
+const dn = () => ((S.get("plan23", day) || { data: {} }).data);
+  check("…and it's in the day's finished tables", await until(() => T(t10).paidAt && Object.keys(dn()).some(k => k.startsWith("d:" + T(t10).paidAt)), 3000), T(t10).paidAt + " " + Object.keys(dn()).filter(k => /^d/.test(k)).join(" ") + " " + await ev(b, "JSON.stringify(state.done.map(d=>[d.label,d.paidAt]))"));
+  await a.unroute("**/hub/api", slowLoy); await wait(4500); await ev(a, "ptsCfg.on=false;0");
+
   // both halves at once, one on each iPad
   const jobs = () => [...(S.colls.get("printjobs") || new Map()).values()].filter(r => r.data.kind === "receipt").length;
   let stuck = 0, wrong = 0;

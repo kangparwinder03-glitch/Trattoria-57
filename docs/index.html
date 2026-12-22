@@ -6978,10 +6978,19 @@ async function finishBill(pay,tip,o){
     if(t===B.anchor){if(B.discAmt>0){extra.discAmt=B.discAmt;extra.discBy=B.discBy}if(B.disc){extra.disc={type:B.disc.type,value:B.disc.value,reason:B.disc.reason||"",note:B.disc.note||"",by:B.disc.by||""}}if(pays.length)extra.pays=pays;if(tips.length)extra.tips=tips}
     await patchTicket(t,Object.assign({closed:true,paid:mode,paidAt:now},extra))}
   for(const t of held)await patchTicket(t,{hold:false,closed:true,rejected:true});
+  const how=(mode==="split"?"split payment":pay)+(tip>0?` + ${money(tip)} tip`:""),named=tabNames(all).length;
+  // the table goes free straight away. Loyalty points (up to 5 seconds on slow internet) and the receipt come after: whatever happens
+  // there, or if staff leave this screen or close the app meanwhile, a paid table never stays seated
+  if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`)}
+  else{const L=leadOf(g),bk=state.bookings[L];
+    if(bk){dropPend(L);state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save();
+      try{recordVisit(bk,B,gname(g))}catch(e){}}
+    unjoinAfter(g);gIdx=null;toast(`Paid · ${how} · table is free again`)}
+  shut();ticketsChanged();
+  try{
   if(ptsCfg.on&&B.anchor&&B.total>0){const lc=await loyBillGet(B.anchor.id);if(lc)ptsEarn(B.anchor.id,lc,B.total,isP?"Takeaway #"+pno:gname(g))}   // ⭐ points for this bill
-  const how=(mode==="split"?"split payment":pay)+(tip>0?` + ${money(tip)} tip`:"");
   if(settings.autoRc!==false&&canThermal()&&B.live.length){
-    const named=tabNames(all).length;let L;
+    let L;
     // guests who paid on their own already got their receipt; this one covers everything else the table paid for
     const paidTabs=new Set(pays.filter(p=>p.tab).map(p=>p.tab)),tablePays=pays.filter(p=>!p.tab);
     const tableTip=Math.round(tips.filter(x=>!x.tab).reduce((a,x)=>a+x.a,0)*100)/100;
@@ -6991,12 +7000,7 @@ async function finishBill(pay,tip,o){
     if(L)
     printJob(rcpPrinter(),"receipt","Receipt "+(isP?"Takeaway "+pno:gname(g)),L,"full",...qrPair());
   }
-  if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`);shut();ticketsChanged();return}
-  const L=leadOf(g),bk=state.bookings[L];
-  if(bk)recordVisit(bk,B,gname(g));
-  if(bk){dropPend(L);state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save()}
-  unjoinAfter(g);
-  gIdx=null;toast(`Paid · ${how} · table is free again`);shut();ticketsChanged();
+  }catch(e){toast("⚠ Paid and closed, but the receipt didn't print. Print it from 🔒 Closed orders",6000)}
 }
 
 // ---- regulars (recognised by phone or email across all saved days) ----
@@ -7807,7 +7811,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261222014500";const APP_VER=145;   // both stamped by the publish script
+const APP_BUILD="20261222023000";const APP_VER=145;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
