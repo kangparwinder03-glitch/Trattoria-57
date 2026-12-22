@@ -244,7 +244,10 @@ class Online {
         if (t === "") dels.push([k, t, c, id]);
         else { const r = this.store.colls.get(c)?.get(id); if (r) ups.push({ coll: c, id, data: r.data, updated_at: r.t }); else dels.push([k, t, c, id]); }
       }
-      if (ups.length) await this.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", ups, "resolution=merge-duplicates,return=minimal");
+      // numbers handed out here while offline (claims): never overwrite one the website/app took online meanwhile
+      const cl = ups.filter(r => r.coll === "claims"), rest = ups.filter(r => r.coll !== "claims");
+      if (rest.length) await this.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", rest, "resolution=merge-duplicates,return=minimal");
+      if (cl.length) await this.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", cl, "resolution=ignore-duplicates,return=minimal");
       for (const [, , c, id] of dels) await this.call(`/rest/v1/t57_docs?coll=eq.${encodeURIComponent(c)}&id=eq.${encodeURIComponent(id)}`, "DELETE", null, "return=minimal");
       this.store.cleaned(batch);
       this.lastPush = Date.now();
@@ -335,12 +338,40 @@ class Hub {
       case "set": return { t: S.put(q.coll, q.id, q.data || {}) };
       case "merge": return { t: S.merge(q.coll, q.id, q.patch || {}) };
       case "del": S.remove(q.coll, q.id); return {};
-      case "claim": return { ok: S.claim(q.coll, q.id, q.data) };
+      case "claim": return this.claim(q.coll, q.id, q.data);
       case "since": return S.since(q.coll, q.since);
       case "newest": return { t: S.newest() };
       case "pullnow": return this.online.cycle().then(() => ({ ok: this.online.ok }));
       default: throw new Error("unknown op " + q.op);
     }
+  }
+  /** something only one device may have (takeaway #, order #, a printed slip, a promo code): the website and the app claim online,
+   *  so the online database decides first. Only when it can't be reached does this computer decide on its own, as before.
+   *  Two tablets asking for the same one at the same moment: the second waits for the first one's answer. */
+  async claim(c, i, data) {
+    const S = this.store, k = c + "/" + i, on = this.online;
+    this.claiming = this.claiming || new Map();
+    while (this.claiming.has(k)) await this.claiming.get(k);
+    if (S.coll(c).has(i)) return { ok: false };
+    // no internet, or it was given back here a moment ago (its delete is still on the way online): decide here
+    if (!on.creds || !on.ok || S.dirty.get(k) === "") return { ok: S.claim(c, i, data) };
+    const go = this.claimOnline(c, i, data); this.claiming.set(k, go.catch(() => {}));
+    try { return await go; } finally { this.claiming.delete(k); }
+  }
+  async claimOnline(c, i, data) {
+    const S = this.store, on = this.online, row = { coll: c, id: i, data: data || {}, updated_at: new Date().toISOString() };
+    // 3 seconds at most (signing in again included), so taking orders never waits on slow internet
+    const quick = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error("timed out")), 3000); })]).finally(() => clearTimeout(t)); };
+    try { await quick(on.call("/rest/v1/t57_docs", "POST", [row], "return=minimal")); }
+    catch (e) {
+      if (!/HTTP 409|23505/.test(e.message)) return { ok: S.claim(c, i, data) };
+      // taken online (a website or app order): keep a copy here so nobody is offered it again
+      try { const got = await quick(on.call(`/rest/v1/t57_docs?select=data,updated_at&coll=eq.${encodeURIComponent(c)}&id=eq.${encodeURIComponent(i)}`));
+        if (got && got[0] && !S.coll(c).has(i)) S.put(c, i, got[0].data || {}, { local: false, t: got[0].updated_at }); } catch (x) {}
+      return { ok: false };
+    }
+    if (!S.coll(c).has(i)) S.put(c, i, row.data, { local: false, t: row.updated_at });   // already online: nothing to send up
+    return { ok: true };
   }
   /** for the printers on this computer: same filters as the online query */
   printList(coll, filters, { unprinted = false, since = 0 } = {}) {
