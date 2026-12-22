@@ -29,6 +29,11 @@ jobs:
           day = "2026-12-23"
           keep = call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&coll=eq.plan23&id=eq.{day}", headers=A)
           keep += call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&coll=eq.webbook&data->>date=eq.{day}", headers=A)
+          keep += call("/rest/v1/t57_docs?select=coll,id,data,updated_at&coll=eq.bkref&id=in.(BWN6,GVCB,56QZ,S42E)", headers=A)
+          ph = {"".join(c for c in g.get("phone", "") if c.isdigit()) for r in keep if r["coll"] == "plan23" for k, b in r["data"].items() if k[:2] in ("b:", "q:") and b for g in b.get("guests", [])} - {""}
+          names = ("stef", "sue", "sophie")
+          keep += [r for r in call("/rest/v1/t57_docs?select=coll,id,data,updated_at&coll=eq.webbook&order=id.desc&limit=1000", headers=A)
+                   if r["data"].get("digits") in ph or str(r["data"].get("name", "")).lower().startswith(names)]
           with gzip.open("peek.json.gz", "wt", encoding="utf-8") as f: json.dump({"rows": keep}, f)
           print("rows kept per collection:", dict(collections.Counter(r["coll"] for r in keep)))
           PY
