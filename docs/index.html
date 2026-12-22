@@ -571,6 +571,9 @@ body.g .gbar{display:flex}
 .aseg button.on{background:var(--olive-dk);color:#fff}
 .mbtn{border:1px solid var(--parch2);background:rgba(250,245,232,.95);border-radius:14px;padding:9px 13px;font-weight:700;font-size:14px;color:var(--olive-dk);box-shadow:0 2px 8px rgba(70,50,20,.12)}
 .mbtn.on{background:var(--wine);color:#fff;border-color:var(--wine)}
+#layerBar{display:none;flex-basis:100%;gap:6px;align-items:center;overflow-x:auto;padding:2px}body.haslayers #layerBar{display:flex}
+#layerBar button{flex:none;border:1px solid var(--parch2);background:rgba(250,245,232,.95);border-radius:14px;padding:9px 12px;font-weight:700;font-size:14px;color:var(--olive-dk)}#layerBar button.on{background:var(--olive-dk);color:#fff}
+body.haslayers #tilesView{padding-top:114px}body.haslayers .datebanner{top:112px}.sh-body #shTbl{margin-bottom:12px}
 .hint{top:66px!important}
 @media(max-width:560px){.hint{top:auto!important}.aseg button{padding:8px 10px;font-size:13px}.mbtn{padding:8px 10px;font-size:13px}}
 .tbl.dim,.glabel.dim{opacity:.22;pointer-events:none}
@@ -1190,7 +1193,7 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
 
     <div class="alertbar" id="alertBar"></div><div class="stage-snd"><button class="sndbtn" data-snd>🔔 Sound on</button><button class="sndbtn vib" data-vib>📳 Buzz on</button> <button class="sndbtn ld" id="loudFloor"></button> <button class="sndbtn" id="listBtn" style="color:var(--ink)">📋 Open tables · <span id="listN">0</span></button> <button class="sndbtn" id="waiterBtn" style="color:var(--ink)">👤 Log in</button></div>
     <div class="datebanner" id="dateBanner"></div>
-    <div class="areabar" id="areaBar"><div class="aseg"><button data-area="auto" title="Bar shows itself when someone sits there">Auto</button><button data-area="all">All</button><button data-area="bar">Bar</button><button data-area="din">Restaurant</button></div><button class="mbtn" id="modeBtn">▦ Tiles</button></div>
+    <div class="areabar" id="areaBar"><div class="aseg"><button data-area="auto" title="Bar shows itself when someone sits there">Auto</button><button data-area="all">All</button><button data-area="bar">Bar</button><button data-area="din">Restaurant</button></div><button class="mbtn" id="modeBtn">▦ Tiles</button><div id="layerBar"></div></div>
     <div id="tilesView"></div>
     <div class="hint" id="hint"><button id="hideHint" aria-label="Hide tips">×</button>
       <b>Drag</b> a table onto another to join them.<br>
@@ -1258,7 +1261,7 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
       <button class="x" id="shClose" aria-label="Close">×</button>
     </div>
     <div class="sh-body">
-      <div id="shDay"></div><div id="shNote"></div><div id="shRef"></div><div id="shDepNote"></div><div id="shReg"></div>
+      <div id="shDay"></div><div id="shTbl"></div><div id="shNote"></div><div id="shRef"></div><div id="shDepNote"></div><div id="shReg"></div>
       <div class="row2">
         <div class="fld"><label for="fTime">Time</label><select id="fTime"></select></div>
         <div class="fld"><label for="fSize">Guests</label><select id="fSize"></select></div>
@@ -1680,7 +1683,10 @@ function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return 
   if(!items.length)return null;
   return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
-function cleanLater(b,id){const t=Math.floor(+b.table);if(!(t>=1&&t<=N))return null;return Object.assign(cleanBooking(b),{table:t,id:str(id,24)})}
+function cleanLater(b,id){const t=Math.floor(+b.table);if(!(t>=1&&t<=N))return null;
+  // tb = the tables this booking is for (22 Dec 2026): joined tables belong to one booking's time, not to the whole day
+  const tb=[...new Set((Array.isArray(b.tb)?b.tb:[]).map(Number))].filter(i=>i>=1&&i<=N);
+  return Object.assign(cleanBooking(b),{table:tb.length?Math.min(...tb):t,id:str(id,24)},tb.length?{tb}:{})}
 function sanitize(d){
   const s=defaultState();
   if(d&&typeof d==="object"){
@@ -1694,6 +1700,8 @@ function sanitize(d){
     }
     for(const k in d)if(k.startsWith("b:")){const id=+k.slice(2);if(!(id>=1&&id<=N))continue;const b=d[k];
       if(b&&typeof b==="object")s.bookings[id]=cleanBooking(b);else delete s.bookings[id]}
+    // this tablet's own saved copy keeps later bookings under "later": without this a restart with no internet hid them
+    if(d.later&&typeof d.later==="object")for(const id in d.later){const b=d.later[id],c=b&&typeof b==="object"?cleanLater(b,id):null;if(c)s.later[id]=c}
     for(const k in d)if(k.startsWith("q:")){const id=k.slice(2),b=d[k];const c=b&&typeof b==="object"?cleanLater(b,id):null;if(c)s.later[id]=c;else delete s.later[id]}
     const dn=(Array.isArray(d.done)?d.done:[]).concat(Object.keys(d).filter(k=>k.startsWith("d:")).map(k=>d[k]));
     s.done=dn.filter(b=>b&&typeof b==="object").map(b=>Object.assign(cleanBooking(b),{label:str(b.label,40),paidAt:+b.paidAt||0}))
@@ -1802,6 +1810,7 @@ function layoutFrom(groups){
 // ---------- geometry ----------
 function groupsOf(){return unitsOf(state.groups)}
 const leadOf=g=>Math.min.apply(null,g);
+const farApart=(a,b)=>!!a&&!!b&&tMin(a.time)!=null&&tMin(b.time)!=null&&Math.abs(tMin(a.time)-tMin(b.time))>=turnMins();
 // change groups and keep bookings on the right tables. movedSet = tables that left their group.
 function commit(newGroups,movedSet,silent){
   const L=layoutFrom(newGroups);if(!L.ok){if(!silent)toast("No room in that row — split another table first");return false}
@@ -1811,13 +1820,17 @@ function commit(newGroups,movedSet,silent){
   const busy=before.find(g=>g.length>1&&activeFor(g).length&&!g.every(i=>(after.find(x=>x.includes(g[0]))||[]).includes(i)));
   if(busy){if(!silent)toast(`${gname(busy)} has an unpaid bill — take payment before splitting these tables`,5000);return false}
   const lead={};after.forEach(g=>{const l=leadOf(g);g.forEach(i=>lead[i]=l)});
-  const nb={};
+  const nb={},from={},wait={};
   for(const g of before){const l=leadOf(g),b=state.bookings[l];if(!b)continue;
     const stay=g.filter(i=>!movedSet.has(i));const anchor=stay.length?Math.min.apply(null,stay):l;
     const NL=lead[anchor]||lead[l];   // only a spare table left: the booking stays with the table that moved
-    if(nb[NL]){if(!silent)toast("Both tables have bookings — to make them one party, open a table and use 🔗 Join → Merge",5000);return false}
-    nb[NL]=b;
+    if(nb[NL]){   // a sitting apart: the later booking keeps its own table and waits its turn
+      const o=nb[NL],og=from[NL],mine=tMin(b.time)>tMin(o.time),x=mine?b:o,w=mine?g:og;
+      if(!farApart(o,b)||seatedNow(state,w)){if(!silent)toast("Both tables have bookings close together — to make them one party, open a table and use 🔗 Join → Merge",5000);return false}
+      const id=newLaterId();wait[id]=Object.assign({},x,{table:leadOf(w),tb:w.slice(),id});if(mine)continue}
+    nb[NL]=b;from[NL]=g;
   }
+  Object.assign(state.later=state.later||{},wait);
   state.groups=newGroups;state.tables=L.tables;state.bookings=nb;render();save();return true;
 }
 // keep as much of each group as still fits; anything that doesn't goes back to its own spot
@@ -1860,7 +1873,7 @@ function fit(){
   const r=stage.getBoundingClientRect();
   const wideShort=false;   // tablets are used upright only
   const sideL=wideShort?((document.querySelector(".stage-snd")||{}).offsetWidth||150)+24:8,sideR=66;   // keep clear of the zoom/3D buttons on the right
-  const A=AREAS[lastEa=effArea()],top=wideShort?44:58,bot=wideShort?10:58,availW=Math.max(120,r.width-sideL-sideR),availH=Math.max(120,r.height-top-bot);
+  const A=AREAS[lastEa=effArea()],top=(wideShort?44:58)+(document.body.classList.contains("haslayers")?($("dateBanner").classList.contains("show")?96:48):0),bot=wideShort?10:58,availW=Math.max(120,r.width-sideL-sideR),availH=Math.max(120,r.height-top-bot);
   const kOf=ro=>{const dw=ro?A.h:A.w,dh=ro?A.w:A.h;return view3d?Math.min(availW/(dw*1.12),availH/(dh*0.8)):Math.min(availW/dw,availH/dh)};
   // turn the plan sideways only when that makes it clearly bigger (upright tablets / phones)
   autoRot=!wideShort&&kOf(true)>kOf(false)*1.08;
@@ -1932,6 +1945,7 @@ function tableHtml(id,p,cls,party,seatStart,g,nch){
 let swallowUntil=0;function swallowClicks(ms){swallowUntil=Date.now()+ms}
 document.addEventListener("click",e=>{if(Date.now()<swallowUntil){e.stopPropagation();e.preventDefault();swallowUntil=0}},true);
 function tableTap(id){
+  if(layerT){layerTap(id);return}
   const g=groupFor(id);const fk=flashFor(g);
   if(fk==="qr"){openOrder(id,"sent");return}
   if(fk){const lab=gname(g);ackGroup(g);render();toast(lab+" — seen ✓");return}
@@ -1969,13 +1983,19 @@ function applyArea(){
   fit();animCam();render();
 }
 function render(){
+  try{renderLayers()}catch(e){}
+  if(!layerT){renderFloor();if(typeof renderList==="function")try{renderList()}catch(e){}return}
+  const st=state,tk=tickets;state=layerState(st,layerT);tickets=[];try{renderFloor()}finally{state=st;tickets=tk}
+  if(typeof renderList==="function")try{renderList()}catch(e){}
+}
+function renderFloor(){
   if(lastEa!==null&&effArea()!==lastEa&&typeof dragging!=="undefined"&&!dragging&&!sheetGroup){lastEa=effArea();try{fit();applyCam()}catch(_){}}
   const groups=groupsOf();
   let tHtml="",lHtml="",nb=0,guests=0,usedSeats=0,freeTables=0,pend=0;
   for(const g of groups){
     const L=leadOf(g),b=state.bookings[L],cap=capOf(g),party=partyOf(b),xc=xcOf(g);
     const xs=g.slice().sort((a,c)=>a-c),xShare=id=>{const k=xs.indexOf(id),n=xs.length;return Math.floor(xc/n)+(k<xc%n?1:0)};
-    const nxt=laterFor(state,g);nb+=nxt.length;const nx=nxt[0];
+    const nxt=laterFor(state,g);const nx=nxt[0];
     if(b){nb++;guests+=party;usedSeats+=cap;if(b.status!=="confirmed")pend++}else freeTables+=g.length;
     let seat=0;const fl=flashFor(g),os=orderStatus(g);
     const ord=g.slice().sort((a,c)=>state.tables[a].x-state.tables[c].x);
@@ -2008,10 +2028,9 @@ function render(){
       ${top?`<div class="n">${esc(top)}</div>`:""}<div class="m${b||os?"":" big"}">${esc(main)}</div>${sub?`<div class="s">${sub}</div>`:""}${nx?`<div class="nx">Next ${esc(nx.time||"later")}${nxt.length>1?" +"+(nxt.length-1):""}</div>`:""}${(()=>{const tm=os&&tableTimer(activeFor(g));return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${os?`<div class="ord ${os.st}${fl?" flash":""}">${fl==="srv"?"🔔 Ready":fl==="qr"?"📱 QR order":fl==="call"?"🙋 Waiter":ST_LABEL[os.st]}</div>`:b?`${webBk(b)?`<div class="wbk">ONLINE BOOKING</div>`:""}<div class="st${b.status==="confirmed"?" c":""}">${b.status==="confirmed"?"✓ Confirmed":"Pending"}</div>`:""}</div>`;
   }
   if(tablesEl._h!==tHtml){tablesEl.innerHTML=tHtml;tablesEl._h=tHtml}if(labelsEl._h!==lHtml){labelsEl.innerHTML=lHtml;labelsEl._h=lHtml}
-  $("sPending").textContent=pend;$("sBooked").textContent=nb;$("sGuests").textContent=guests;
+  nb+=Object.keys(state.later||{}).length;$("sPending").textContent=pend;$("sBooked").textContent=nb;$("sGuests").textContent=guests;
   $("sFree").textContent=floorSeats(state.groups)-usedSeats;$("sTables").textContent=freeTables;
   if(mode==="tiles")try{renderTiles()}catch(e){}
-  if(typeof renderList==="function")try{renderList()}catch(e){}
 }
 
 // ---------- static decor ----------
@@ -2080,7 +2099,7 @@ function startDrag(e,id,el){
 // dragging: the finger can fire several moves per screen frame — only do the work once per frame
 let dragEv=null,dragRaf=0;
 function moveDrag(e){
-  const d=dragging;
+  const d=dragging;if(layerT)return;   // another time of day: tables are joined on the booking, not by dragging
   if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<7)return;
   dragEv={clientX:e.clientX,clientY:e.clientY};if(!dragRaf)dragRaf=requestAnimationFrame(()=>{dragRaf=0;if(dragging&&dragEv)dragFrame(dragEv)})}
 function dragFrame(e){
@@ -2140,30 +2159,40 @@ function groupFor(id){return groupsOf(state.tables).find(g=>g.includes(id))}
 const tMin=t=>{const m=/^(\d\d):(\d\d)$/.exec(t||"");return m?+m[1]*60+ +m[2]:null};
 const turnMins=()=>settings.turn||90;   // 1h30 per booking unless changed in Settings (owner, 9 Dec)
 const turnTxt=m=>Math.floor(m/60)+"h"+(m%60?String(m%60).padStart(2,"0"):"");
-function laterFor(st,g){return Object.values(st.later||{}).filter(b=>g.includes(b.table)).sort((a,c)=>(a.time||"").localeCompare(c.time||""))}
+// ---- 22 Dec 2026: joined by the time, not for the whole day. Each later booking knows its own tables (tb), so 11+12 can be one party at
+// 17:00 and two separate bookings at 19:00. state.groups is how the room stands for the bookings on the tables now (or due first).
+// Later bookings saved before this have no tb: they take the one table they're on, or the whole join when the party needs it.
+const sameSet=(a,b)=>a.length===b.length&&a.every(i=>b.includes(i));
+function tablesOf(st,b){if(b.tb&&b.tb.length)return b.tb;const g=unitsOf(st.groups).find(u=>u.includes(b.table))||[b.table];if(g.length<2)return g;
+  const p=PAIRS.find(p=>p.ids.includes(b.table)&&p.ids.every(i=>g.includes(i))),own=p?p.ids.slice():[b.table];return partyOf(b)>seatsOf(own)?g:own}
+// tables joined for a party (Table 4, 10 and 11 on their own are just one table each)
+const joinedUp=g=>g.length>1&&!pairName(g);
+// a joined group as separate tables again: whole pairs (e.g. 10) stay together
+const piecesOf=g=>{const keep=PAIRS.filter(p=>p.ids.every(i=>g.includes(i))).map(p=>p.ids.slice());return keep.concat(g.filter(i=>!keep.some(k=>k.includes(i))).map(i=>[i]))};
+function laterFor(st,g){return Object.values(st.later||{}).filter(b=>tablesOf(st,b).some(i=>g.includes(i))).sort((a,c)=>(a.time||"").localeCompare(c.time||""))}
 const newLaterId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const bareBk=b=>{const x=Object.assign({},b);delete x.table;delete x.id;return cleanBooking(x)};
+const bareBk=b=>{const x=Object.assign({},b);delete x.table;delete x.id;delete x.tb;return cleanBooking(x)};
 function tableDay(st,g){const L=leadOf(g),b=st.bookings[L],out=[];if(b)out.push({ref:"b:"+L,b,now:true});laterFor(st,g).forEach(x=>out.push({ref:"q:"+x.id,b:x}));return out}
 function bkRef(st,ref){ref=String(ref||"");const id=ref.slice(2);return ref.startsWith("b:")?st.bookings[id]||null:ref.startsWith("q:")?(st.later||{})[id]||null:null}
 function allBk(st){const units=unitsOf(st.groups),out=[];
   for(const L in st.bookings){const g=units.find(u=>u.includes(+L))||[+L];out.push({ref:"b:"+L,L:+L,b:st.bookings[L],g})}
-  for(const id in st.later||{}){const b=st.later[id],g=units.find(u=>u.includes(b.table))||[b.table];out.push({ref:"q:"+id,L:leadOf(g),b,g,later:true})}
+  for(const id in st.later||{}){const b=st.later[id],g=tablesOf(st,b);out.push({ref:"q:"+id,L:leadOf(g),b,g,later:true})}
   return out.sort((a,c)=>(a.b.time||"").localeCompare(c.b.time||"")||(a.later?1:0)-(c.later?1:0))}
 // other bookings on the same table less than one sitting (Settings: 2 hours unless changed) away from `time`
 function clashesAt(st,g,time,skipRef){const t=tMin(time);if(t==null)return [];
-  return tableDay(st,g).filter(x=>x.ref!==skipRef&&x.b.status!=="noshow"&&x.b.status!=="cancelled").filter(x=>{const u=tMin(x.b.time);return u!=null&&Math.abs(u-t)<turnMins()})}
+  return allBk(st).filter(x=>x.g.some(i=>g.includes(i))&&x.ref!==skipRef&&x.b.status!=="noshow"&&x.b.status!=="cancelled").filter(x=>{const u=tMin(x.b.time);return u!=null&&Math.abs(u-t)<turnMins()})}
 const clashTxt=list=>list.map(x=>`${x.b.time} ${(x.b.guests[0]&&x.b.guests[0].name)||"booking"} (${partyOf(x.b)})`).join(", ");
 const seatedNow=(st,g)=>{const b=st.bookings[leadOf(g)];return !!(b&&b.walkin)||(st===state&&activeFor(g).length>0)};
 // put a booking on a table: straight on if it's empty; ahead of the party there if they haven't sat down and the new one is earlier; otherwise next in line
-function placeBooking(st,L,b){st.later=st.later||{};const g=unitsOf(st.groups).find(u=>u.includes(L))||[L],lead=leadOf(g),cur=st.bookings[lead];
-  if(!cur){st.bookings[lead]=b;return "b:"+lead}
-  const id=newLaterId();
-  if(!seatedNow(st,g)&&tMin(b.time)!=null&&tMin(cur.time)!=null&&tMin(b.time)<tMin(cur.time)){st.later[id]=Object.assign({},cur,{table:lead,id});st.bookings[lead]=b;return "b:"+lead}
-  st.later[id]=Object.assign({},b,{table:lead,id});return "q:"+id}
+// w = the tables it's for (not given: the whole table or join that L is part of)
+function placeBooking(st,L,b,w){st.later=st.later||{};const g=unitsOf(st.groups).find(u=>u.includes(L))||[L];w=w&&w.length?w.slice():g.slice();const lead=leadOf(w);
+  if(sameSet(w,g)&&!st.bookings[lead])st.bookings[lead]=b;
+  else{const id=newLaterId();st.later[id]=Object.assign({},b,{table:lead,tb:w,id})}
+  turnTables(st);return refOf(st,b)||"b:"+lead}
 // bookings and walk-ins this tablet just put on a table, checked against every cloud copy for 15 seconds: if another tablet wrote
 // the same table in the same second and ours was overwritten, it goes back on (walk-in in front of a booking not yet seated, else next in line)
 const bkPend=[];
-const pendBk=(L,b)=>bkPend.push({L:+L,b:JSON.parse(JSON.stringify(b)),at:Date.now(),k:dateKey});
+const pendBk=(L,b,w)=>bkPend.push({L:+L,w:w?w.slice():null,b:JSON.parse(JSON.stringify(b)),at:Date.now(),k:dateKey});
 const dropPend=L=>{for(let i=bkPend.length-1;i>=0;i--)if(bkPend[i].L===+L)bkPend.splice(i,1)};
 const sameBk=(x,y)=>!!(x&&y)&&x.time===y.time&&!!x.walkin===!!y.walkin&&(+x.size||0)===(+y.size||0)&&((x.guests[0]||{}).name||"")===((y.guests[0]||{}).name||"");
 function checkBkPend(){const now=Date.now();let fixed=0;
@@ -2171,39 +2200,105 @@ function checkBkPend(){const now=Date.now();let fixed=0;
     const g=groupFor(p.L);if(!g)continue;const L=leadOf(g);
     if(allBk(state).some(x=>sameBk(x.b,p.b))||(state.done||[]).some(d=>sameBk(d,p.b)&&(+d.paidAt||0)>=p.at&&d.label===gname(g)))continue;   // still there (or moved / finished since, on this table)
     const cur=state.bookings[L],b=JSON.parse(JSON.stringify(p.b));
-    if(p.b.walkin&&cur&&!seatedNow(state,g)){const id=newLaterId();state.later=state.later||{};state.later[id]=Object.assign({},cur,{table:L,id});state.bookings[L]=b}
-    else placeBooking(state,L,b);
+    if(p.b.walkin&&cur&&!seatedNow(state,g)){const id=newLaterId();state.later=state.later||{};state.later[id]=Object.assign({},cur,{table:L,tb:g.slice(),id});state.bookings[L]=b}
+    else placeBooking(state,L,b,p.w);
     fixed++;toast(`⚠ ${gname(g)} was changed on another device at the same moment — both are kept, check the table`,6000)}
   return fixed}
 // when a table frees (paid, no-show, cancelled, moved) its next booking moves up; an earlier booking goes ahead of one not yet seated.
 // Same answer on every tablet (it reuses the later booking's id), so two tablets doing it at once don't make copies.
-function turnTables(st){if(!st.later)st.later={};let ch=false;
-  for(const g of unitsOf(st.groups)){const L=leadOf(g),q=laterFor(st,g);if(!q.length)continue;const cur=st.bookings[L],n=q[0];
-    if(!cur){if(st===state&&activeFor(g).length)continue;delete st.later[n.id];st.bookings[L]=bareBk(n);ch=true;continue}
-    if(!seatedNow(st,g)&&tMin(n.time)!=null&&tMin(cur.time)!=null&&tMin(n.time)<tMin(cur.time)){st.later[n.id]=Object.assign(clone(cur),{table:L,id:n.id});st.bookings[L]=bareBk(n);ch=true}}
+// The earliest booking goes on first and the room is joined or split to suit it. One that needs two tables waits until both are free,
+// and nothing booked after it can take those tables in front of it.
+function turnTables(st){if(!st.later)st.later={};if(!Object.keys(st.later).length)return false;
+  const taken=new Set(),P=[],up=[];let ch=false;
+  for(const g of unitsOf(st.groups)){const L=leadOf(g),b=st.bookings[L];
+    if(seatedNow(st,g)||(st===state&&activeFor(g).length)){g.forEach(i=>taken.add(i));continue}
+    if(b)P.push({cur:true,L,b,w:g,t:tMin(b.time)==null?-1:tMin(b.time),id:""})}
+  for(const id in st.later){const b=st.later[id];P.push({id,b,w:tablesOf(st,b),t:tMin(b.time)==null?9999:tMin(b.time)})}
+  P.sort((a,c)=>a.t-c.t||(a.cur?0:1)-(c.cur?0:1)||(a.id<c.id?-1:a.id>c.id?1:0));
+  for(const p of P){if(!p.w.some(i=>taken.has(i))&&!p.cur)up.push(p);p.w.forEach(i=>taken.add(i))}
+  for(const p of up){const w=p.w;let gs=st.groups;
+    if(!(w.length>1?gs.some(x=>sameSet(x,w)):!gs.some(x=>x.includes(w[0])))){
+      const hit=gs.filter(x=>x.some(i=>w.includes(i))),left=hit.flat().filter(i=>!w.includes(i));
+      gs=gs.filter(x=>!hit.includes(x)).concat(PAIRS.filter(q=>q.ids.every(i=>left.includes(i))).map(q=>q.ids.slice()));if(w.length>1)gs.push(w.slice())}
+    const L=layoutFrom(gs);if(!L.ok)continue;
+    delete st.later[p.id];let n=0;
+    for(const c of P)if(c.cur&&c.w.some(i=>w.includes(i))&&st.bookings[c.L]===c.b){const id=n?p.id.slice(0,20)+"b"+n:p.id;n++;
+      st.later[id]=Object.assign(clone(c.b),{table:c.L,tb:c.w.slice(),id});delete st.bookings[c.L]}
+    st.groups=gs;st.tables=L.tables;st.bookings[leadOf(w)]=bareBk(p.b);ch=true}
   return ch}
+// the tables you can book at a time of day: the ones booked around then as they'll stand, the rest apart again.
+// A join nobody is booked on yet was made by hand, so it stays.
+function unitsAt(st,t){const near=allBk(st).filter(x=>tMin(x.b.time)!=null&&Math.abs(tMin(x.b.time)-t)<turnMins()).sort((a,c)=>Math.abs(tMin(a.b.time)-t)-Math.abs(tMin(c.b.time)-t)||(a.ref<c.ref?-1:1));
+  const used=new Set(),out=[];
+  for(const x of near)if(!x.g.some(i=>used.has(i))){x.g.forEach(i=>used.add(i));out.push({g:x.g.slice(),x})}
+  for(const u of unitsOf(st.groups)){const rest=u.filter(i=>!used.has(i)&&!isSpare(i));if(!rest.length)continue;
+    if(rest.length===u.length&&(!joinedUp(u)||!st.bookings[leadOf(u)]))out.push({g:u});else (pairName(rest)&&pairName(u)?[rest]:piecesOf(rest)).forEach(g=>out.push({g}))}
+  return out}
+const GAP2=()=>Math.max(120,turnMins());   // the next sitting offered on a table is 2 hours later (owner, 22 Dec 2026): 17:30 → 19:30
+const hm2=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+// ---- the floor plan by time: tap 17:00 or 19:00 above the plan to see how the room stands then ----
+let layerT="";
+function layerTimes(st){const s=new Set();let any=Object.keys(st.later||{}).length>0;
+  for(const x of allBk(st)){const t=tMin(x.b.time);if(t==null)continue;if(!x.b.walkin)s.add(t);if(joinedUp(x.g)){any=true;const n=Math.ceil((t+GAP2())/30)*30;if(n<=22*60)s.add(n)}}
+  if(!any)return [];
+  const d=new Date(),now=dateKey===todayKey()?(d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes():-1;
+  return [...s].filter(t=>t>now).sort((a,b)=>a-b).map(hm2)}
+function layerState(st,tm){const t=tMin(tm),v={groups:[],tables:{},bookings:{},later:{},done:[],refs:{}};
+  for(const {g,x} of unitsAt(st,t)){if(g.length>1)v.groups.push(g);if(x){v.bookings[leadOf(g)]=x.b;v.refs[leadOf(g)]=x.ref}}
+  const on=new Set(Object.values(v.refs));
+  for(const x of allBk(st))if(!on.has(x.ref)&&tMin(x.b.time)!=null&&tMin(x.b.time)>t)v.later[x.ref]=Object.assign(bareBk(x.b),{table:leadOf(x.g),tb:x.g.slice(),id:x.ref});
+  v.tables=layoutFrom(v.groups).tables;return v}
+function renderLayers(){const el=$("layerBar");if(!el)return;const ts=layerTimes(state);if(layerT&&!ts.includes(layerT))layerT="";
+  const h=ts.length?`<span>🕐</span><button data-lt="" class="${layerT?"":"on"}">${dateKey===todayKey()?"Now":"First bookings"}</button>`+ts.map(t=>`<button data-lt="${t}" class="${t===layerT?"on":""}">${t}</button>`).join(""):"";
+  if(el._h!==h){el.innerHTML=h;el._h=h;const was=document.body.classList.contains("haslayers");document.body.classList.toggle("haslayers",!!h);
+    if(was!==!!h)setTimeout(()=>{if(!dragging){fit();animCam()}},0)}}   // make room for the row of times above the plan
+function layerTap(id){const v=layerState(state,layerT),g=unitsOf(v.groups).find(u=>u.includes(id))||[id],ref=v.refs[leadOf(g)];
+  if(!ref)openSheet(g[0],"add",{w:g,t:layerT});
+  else if(ref.startsWith("q:"))openSheet(state.later[ref.slice(2)].table,ref);else openSheet(+ref.slice(2))}
 // sheetSlot: null = the booking on the table now · "q:<id>" = one of its later bookings · "add" = a new later booking · "first" = seat a walk-in ahead of the booking due
 let sheetSlot=null;
-function openSheet(id,slot){
+// the tables picked for a later booking (or a walk-in going on in front); null = the whole table or join
+let sheetPick=null,sheetMore=false;
+const sheetTb=()=>sheetPick&&sheetPick.length?sheetPick:sheetGroup;
+function sheetTables(){const el=$("shTbl");if(!el||!sheetGroup)return;if(!sheetPick){el.innerHTML="";return}
+  const g=sheetGroup,own=sheetSlot==="first"?g:g.concat(sheetPick.filter(i=>!g.includes(i))),ps=piecesOf(own),ref=String(sheetSlot).startsWith("q:")?sheetSlot:"",tm=$("fTime").value;
+  const more=sheetSlot==="first"?[]:unitsOf(state.groups).flatMap(u=>piecesOf(u.filter(i=>!isSpare(i)))).filter(p=>!p.some(i=>own.includes(i))&&canJoin(sheetPick,p)&&!clashesAt(state,p,tm,ref).length);
+  if(ps.length<2&&!more.length){el.innerHTML="";return}
+  const hp=homePos(leadOf(g));more.sort((a,b)=>{const d=p=>{const q=homePos(leadOf(p));return Math.hypot(q.x-hp.x,q.y-hp.y)};return d(a)-d(b)});
+  const bt=p=>{const on=p.every(i=>sheetPick.includes(i)),c=!on&&tm&&sheetSlot!=="first"?clashesAt(state,p,tm,ref):[];
+    return `<button type="button" data-tp="${p.join(",")}" class="${on?"on":""}${c.length?" busy":""}">${esc(gname(p))}<small>${c.length?"⚠ booked "+esc(c.map(x=>x.b.time).join(", ")):seatsOf(p)+" seats"}</small></button>`};
+  el.innerHTML=`<div class="gl-title"><span>${sheetSlot==="first"?"Tables for the walk-in":"Tables for this booking"}</span><em>${esc(gname(sheetPick))} · ${seatsOf(sheetPick)} seats</em></div><div class="tpick">${ps.map(bt).join("")}${sheetMore?more.map(bt).join(""):more.length?`<button type="button" data-tpmore="1">🔗<small>join another</small></button>`:""}</div>`}
+$("shTbl").addEventListener("click",e=>{if(!sheetGroup||!sheetPick)return;if(e.target.closest("[data-tpmore]")){sheetMore=true;sheetTables();return}
+  const bt=e.target.closest("[data-tp]");if(!bt)return;const p=bt.dataset.tp.split(",").map(Number),on=p.every(i=>sheetPick.includes(i));
+  const nx=on?sheetPick.filter(i=>!p.includes(i)):sheetPick.concat(p);if(!nx.length){toast("Pick at least one table");return}
+  if(!on&&!mixOk(nx)){toast("Round and square tables can't be joined");return}
+  sheetPick=nx;setXc(0);needChairs();sheetTables();sheetHead();updateCount();sizeNote()});
+const sheetHead=()=>{$("shTitle").innerHTML=esc(gnameLong(sheetTb()))+`<span class="chip">${seatsOf(sheetTb())+xcN()} people</span>`};
+function openSheet(id,slot,opt){
   const g=groupFor(id);sheetGroup=g;render();
-  const L=leadOf(g),cur=state.bookings[L],base=seatsOf(g);
+  const L=leadOf(g),cur=state.bookings[L];
   sheetSlot=slot||null;if(String(sheetSlot).startsWith("q:")&&!bkRef(state,sheetSlot))sheetSlot=null;if(sheetSlot==="first"&&!cur)sheetSlot=null;
   const later=String(sheetSlot).startsWith("q:"),b=later?bkRef(state,sheetSlot):sheetSlot?null:cur;
-  const ids=g.slice().sort((a,b)=>a-b);setXc(b&&b.xc||0);const cap=base+xcN();
-  $("shTitle").innerHTML=esc(gnameLong(g))+`<span class="chip">${cap} people</span>`;
-  $("shSub").textContent=later?"Later booking on this table":sheetSlot==="add"?"Another booking on this table, later on":sheetSlot==="first"?`Walk-in before the ${cur.time||"next"} booking`:b?(webBk(b)?"Booked online (website)":"Booked"):(g.length>1?`${g.length} tables joined`:"Free");
+  sheetMore=false;sheetPick=later?tablesOf(state,b).slice():sheetSlot==="first"?g.slice():sheetSlot==="add"?(opt&&opt.w||g).slice():null;
+  setXc(b&&b.xc||0);
+  const day0=tableDay(state,g);
+  $("shSub").textContent=later?"Later booking on this table":sheetSlot==="add"?(day0.length?"Another booking, at a different time":"New booking"):sheetSlot==="first"?`Walk-in before the ${cur.time||"next"} booking`:b?(webBk(b)?"Booked online (website)":"Booked"):(g.length>1?`${g.length} tables joined`:"Free");
   const nowT=(()=>{const d=new Date();let h=d.getHours(),m=d.getMinutes()<30?"30":"00";if(m==="00")h++;return String(Math.min(22,Math.max(12,h))).padStart(2,"0")+":"+m})();
-  const day=tableDay(state,g);
-  const afterT=(()=>{const ts=day.map(x=>tMin(x.b.time)).filter(x=>x!=null);if(!ts.length)return "19:30";let m=Math.ceil((Math.max(...ts)+turnMins())/30)*30;m=Math.min(m,22*60);return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")})();
+  const day=day0;
+  // the next sitting is 2 hours after the last one on those tables; on a joined table the first of its tables that's free then is picked
+  const nextT=w=>{const ts=allBk(state).filter(x=>x.g.some(i=>w.includes(i))).map(x=>tMin(x.b.time)).filter(x=>x!=null);if(!ts.length)return "19:30";return hm2(Math.min(Math.ceil((Math.max(...ts)+GAP2())/30)*30,22*60))};
+  let afterT=opt&&opt.t||nextT(g);
+  if(sheetSlot==="add"&&!(opt&&opt.w)&&joinedUp(g)){const c=piecesOf(g.filter(i=>!isSpare(i))).map(p=>({p,t:nextT(p)})).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0)[0];sheetPick=c.p;afterT=c.t}
+  sheetHead();const cap=seatsOf(sheetTb())+xcN();
   $("fTime").value=b?b.time:sheetSlot==="add"?afterT:(dateKey===todayKey()?nowT:"19:30");$("fNotes").value=b?b.notes:"";
   // every booking on this table today, so staff can see the turns and add the next one
   const myRef=later?sheetSlot:sheetSlot?"":"b:"+L;
   $("shDay").innerHTML=day.length?`<div class="tday"><div class="tdh"><b>This table today</b><small>kept ${turnTxt(turnMins())} per booking</small></div><div class="tdl">`+
     day.map(x=>{const n=(x.b.guests[0]&&x.b.guests[0].name)||"Guest";const tag=x.now?(seatedNow(state,g)?"seated now":"due first"):"later";
-      return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span><i>${tag}</i></button>`}).join("")+
-    (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>Add a later booking</span></button>`)+`</div></div>`:"";
+      return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span>${joinedUp(g)||x.b.tb&&!sameSet(x.b.tb,g)?`<span>${esc(gname(x.now?g:tablesOf(state,x.b)))}</span>`:""}<i>${tag}</i></button>`}).join("")+
+    (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>${joinedUp(g)?"Book one of these tables later":"Add a later booking"}</span></button>`)+`</div></div>`:"";
   $("fSize").innerHTML=sizeOpts(partyOf(b));
-  $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(base,2));
+  $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(seatsOf(sheetTb()),2));
   $("shWalk").style.display=!b&&sheetSlot!=="add"?"":"none";$("shOrder").style.display=b&&(!later||dateKey>=todayKey())?"":"none";$("shOrder").textContent=later||dateKey>todayKey()?(b&&b.pre?`📋 Pre-order (${preCount(b.pre)} dishes)`:"📋 Pre-order food"):"🍽 Order";$("shSave").style.display=sheetSlot==="first"?"none":"";
   $("fEmail").value=b?b.email:"";setSeg(b?b.status:"pending");$("shMail").style.display=b?"":"none";
   const guests=b?b.guests:[];const rows=Math.max(cap,guests.length);
@@ -2212,8 +2307,8 @@ function openSheet(id,slot){
       <input class="gn" placeholder="${i===0?"Lead guest name":"Guest name"}" maxlength="60" value="${esc(gu.name)}">
       <input class="gp" type="tel" inputmode="tel" placeholder="Phone" maxlength="30" value="${esc(gu.phone)}"></div>`}
   $("guestList").innerHTML=h;
-  sizeNote();
-  $("shMove").style.display=b&&(later||!activeFor(g).length)?"":"none";$("shSplit").style.display=g.length>1&&(!sheetSlot||later)?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
+  sheetTables();sizeNote();
+  $("shMove").style.display=b&&(later||!activeFor(g).length)?"":"none";$("shSplit").style.display=g.length>1&&!sheetSlot?"":"none";$("shJoin").style.display=T[g[0]].join&&!sheetSlot?"":"none";
   showReg("shReg",(guests[0]||{}).phone,b&&b.email);showRef(b);showDep(b);
   $("shClear").style.display=later||(b&&!b.walkin&&!activeFor(g).length)?"":"none";$("shNoShow").style.display=!later&&b&&!b.walkin&&!activeFor(g).length?"":"none";$("shWalkOut").style.display=!later&&b&&b.walkin&&!activeFor(g).length?"":"none";
   updateCount();
@@ -2270,10 +2365,10 @@ $("confTip").addEventListener("click",e=>{
   const m=e.target.closest("[data-depm]");if(m){depSel.m=m.dataset.depm;$("confTip").querySelectorAll("[data-depm]").forEach(x=>x.classList.toggle("on",x===m));return}
   if(e.target.closest("[data-depdel]")){$("depAmt").value="";askAt=0;$("confYes").click()}});
 function setXc(n){n=Math.max(0,Math.min(60,n|0));$("fXc").dataset.v=n;$("fXc").textContent=n}
-function needChairs(){if(!sheetGroup)return;const base=seatsOf(sheetGroup),size=+$("fSize").value||0,
+function needChairs(){if(!sheetGroup)return;const base=seatsOf(sheetTb()),size=+$("fSize").value||0,
   named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length,need=Math.max(size,named)-base;if(need>xcN())setXc(need)}
 function sizeNote(){
-  if(!sheetGroup)return;const base=seatsOf(sheetGroup),xc=xcN(),cap=base+xc,size=+$("fSize").value||0;
+  if(!sheetGroup)return;const base=seatsOf(sheetTb()),xc=xcN(),cap=base+xc,size=+$("fSize").value||0;
   const named=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
   $("shTitle").querySelector(".chip")&&($("shTitle").querySelector(".chip").textContent=cap+" people");
   $("shNote").innerHTML=size>cap||named>cap?`<div class="note">${Math.max(size,named)} guests but ${esc(gname(sheetGroup))} seats ${cap}. Tap ＋ on Extra chairs, or 🔗 Join / extra table below.</div>`:
@@ -2287,11 +2382,11 @@ function setSeg(v){$("fStatus").querySelectorAll("button").forEach(x=>x.classLis
 $("fStatus").addEventListener("click",e=>{const bt=e.target.closest("button");if(bt)setSeg(bt.dataset.v)});
 function updateCount(){
   if(!sheetGroup)return;const n=[...document.querySelectorAll("#guestList .gn")].filter(i=>i.value.trim()).length;
-  $("shCount").textContent=`${n} / ${seatsOf(sheetGroup)+xcN()}`;
+  $("shCount").textContent=`${n} / ${seatsOf(sheetTb())+xcN()}`;
 }
 $("guestList").addEventListener("input",e=>{needChairs();updateCount();sizeNote();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
-function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;sheetSlot=null;render();applySnapshotLater()}
-$("fTime").addEventListener("change",()=>{const c=document.querySelector("#shDay .tdc.add.on b");if(c)c.textContent=$("fTime").value});
+function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;sheetSlot=null;sheetPick=null;render();applySnapshotLater()}
+$("fTime").addEventListener("change",()=>{const c=document.querySelector("#shDay .tdc.add.on b");if(c)c.textContent=$("fTime").value;sheetTables()});
 $("shDay").addEventListener("click",e=>{const c=e.target.closest(".tdc[data-slot]");if(!c||!sheetGroup)return;const id=sheetGroup[0];openSheet(id,c.dataset.slot||null)});
 // find a booking again after a save (turnTables may have moved it on or off the table)
 function refOf(st,b){const n=(b.guests[0]&&b.guests[0].name)||"";const x=allBk(st).find(y=>y.b.time===b.time&&((y.b.guests[0]&&y.b.guests[0].name)||"")===n&&y.b.size===b.size);return x?x.ref:null}
@@ -2304,7 +2399,7 @@ $("shSave").onclick=()=>{
   if(!rows.some(r=>r.name)){toast("Add the lead guest's name (or tap Walk-in)");$("guestList").querySelector(".gn").focus();return}
   const em=$("fEmail").value.trim();
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
-  const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,later=String(slot).startsWith("q:");
+  const g=groupFor(sheetGroup[0]),L=leadOf(g),slot=sheetSlot,later=String(slot).startsWith("q:"),w=slot?sheetTb().slice():g;
   const old=later?bkRef(state,slot):slot?null:state.bookings[L];
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
@@ -2312,23 +2407,26 @@ $("shSave").onclick=()=>{
   if(old){if(old.pre)nb.pre=old.pre;if(old.dep)nb.dep=old.dep;if(webBk(old))nb.web=true;   // online stays online (owner, 14 Dec): older website bookings were only known by "Website" in the notes, so editing the notes lost it
   if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
-    if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:old.table,id:slot.slice(2)})}
-    else if(slot==="add")placeBooking(state,L,nb);
+    if(later){if(!state.later[slot.slice(2)]){toast("That booking was changed on another tablet");closeSheet();return}state.later[slot.slice(2)]=Object.assign(nb,{table:leadOf(w),tb:w,id:slot.slice(2)})}
+    else if(slot==="add")placeBooking(state,L,nb,w);
     else state.bookings[L]=nb;
-    if(isNew)pendBk(L,nb);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(g)}`:"Booking saved");closeSheet();
+    if(isNew)pendBk(L,nb,slot==="add"?w:null);save();toast(slot==="add"?`Booked ${rows[0].name} · ${nb.time} · ${gname(w)}`:"Booking saved");closeSheet();
     if(!okRef(nb.ref))giveRef(dateKey,nb).then(()=>{if(okRef(nb.ref)&&isNew)toast(`📲 Booking reference ${nb.ref} — read it out: they can pre-order food in the Trattoria 57 app`,7000)});
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
     /* booking emails are automatic now (Dec 2026): the old write-it-yourself panel no longer opens */};
-  const cl=clashesAt(state,g,nb.time,later?slot:slot?"":"b:"+L);
-  if(cl.length)ask(`Too close to another booking`,`${gname(g)} also has ${clashTxt(cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Save anyway?`,go);else go();
+  const cl=clashesAt(state,w,nb.time,later?slot:slot?"":"b:"+L);
+  if(cl.length)ask(`Too close to another booking`,`${gname(w)} also has ${clashTxt(cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Save anyway?`,go);else go();
 };
 $("shWalk").onclick=()=>{
   if(readOnly){toast("View only");return}
-  const g=groupFor(sheetGroup[0]),L=leadOf(g);
+  let g=groupFor(sheetGroup[0]),L=leadOf(g);
   const rows=[...document.querySelectorAll("#guestList .guest")].map(r=>({name:r.querySelector(".gn").value.trim(),phone:r.querySelector(".gp").value.trim()})).filter(x=>x.name||x.phone);
   if(!rows.length||!rows[0].name)rows.unshift({name:"Walk-in",phone:rows[0]?rows[0].phone:""});
   const d=new Date();
-  if(sheetSlot==="first"&&state.bookings[L]){const cur=state.bookings[L],id=newLaterId();state.later[id]=Object.assign({},cur,{table:L,id})}
+  if(sheetSlot==="first"&&state.bookings[L]){const cur=state.bookings[L],id=newLaterId();state.later[id]=Object.assign({},cur,{table:L,tb:g.slice(),id});
+    // the walk-in only needs some of the joined tables: the rest stay free until the party booked on them arrives
+    const w=sheetTb().slice();if(w.length&&!sameSet(w,g)){delete state.bookings[L];const left=g.filter(i=>!w.includes(i));
+      state.groups=state.groups.filter(x=>!sameSet(x,g)).concat(w.length>1?[w]:[],PAIRS.filter(p=>p.ids.every(i=>left.includes(i))).map(p=>p.ids.slice()));state.tables=layoutFrom(state.groups).tables;g=w;L=leadOf(w)}}
   state.bookings[L]={time:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"),notes:$("fNotes").value.trim(),guests:rows.slice(0,1).concat(rows.slice(1).filter(x=>x.name)),
     email:"",status:"confirmed",size:+$("fSize").value||2,xc:xcN(),walkin:true,sentOwner:0,sentCustomer:0};
   pendBk(L,state.bookings[L]);save();closeSheet();
@@ -2337,8 +2435,9 @@ $("shWalk").onclick=()=>{
 };
 // a party has gone: joined tables go back to how they normally stand (Table 4, 10 and 11 stay as their pairs)
 function unjoinAfter(g){if(!g||g.length<2||activeFor(g).length)return;
-  const keep=DEFAULT_GROUPS().filter(d=>d.every(i=>g.includes(i)));
-  const ng=state.groups.filter(x=>!x.some(i=>g.includes(i))).concat(keep);
+  // …unless the next party has already gone on: they keep their own tables
+  const on=state.groups.filter(x=>x.some(i=>g.includes(i))&&state.bookings[leadOf(x)]),keep=DEFAULT_GROUPS().filter(d=>d.every(i=>g.includes(i)&&!on.some(x=>x.includes(i))));
+  const ng=state.groups.filter(x=>on.includes(x)||!x.some(i=>g.includes(i))).concat(keep);
   if(JSON.stringify(ng)!==JSON.stringify(state.groups))commit(ng,new Set(g),true)}
 function endBooking(L,kind){
   const bk=state.bookings[L];if(!bk)return;const g=groupFor(L);
@@ -2361,7 +2460,7 @@ $("shWalkOut").onclick=()=>{askEnd(leadOf(groupFor(sheetGroup[0])),"walkout")};
 $("shClear").onclick=()=>{const slot=sheetSlot;
   if(String(slot).startsWith("q:")){if(readOnly){toast("View only");return}const id=slot.slice(2),b=state.later[id];if(!b)return;const who=(b.guests[0]&&b.guests[0].name)||"this booking";
     ask(`Cancel ${who}'s ${b.time} booking?`,"Takes it off this table. It's kept in the records as cancelled.",()=>{const bk=state.later[id];if(!bk)return;
-      state.done=(state.done||[]).concat([Object.assign(bareBk(bk),{status:"cancelled",label:gname(groupFor(bk.table)),paidAt:Date.now()})]).slice(-300);delete state.later[id];save();
+      state.done=(state.done||[]).concat([Object.assign(bareBk(bk),{status:"cancelled",label:gname(tablesOf(state,bk)),paidAt:Date.now()})]).slice(-300);delete state.later[id];save();
       if($("sheetOv").classList.contains("show"))closeSheet();toast(`${who}'s ${bk.time} booking cancelled`)});return}
   askEnd(leadOf(groupFor(sheetGroup[0])),"cancelled")};
 // Dec 2026: two tables booked separately become one bigger party. Everything from both bookings is kept: every guest name and
@@ -2390,7 +2489,7 @@ $("shJoin").onclick=()=>{
   if(readOnly){toast("View only");return}
   const g=groupFor(sheetGroup[0]),L=leadOf(g),z=T[L].zone,hp=homePos(L);
   const fits=o=>layoutFrom(state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)])).ok;   // only offer tables that can really go next to this one
-  const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&canJoin(g,o)&&!state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
+  const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&canJoin(g,o)&&(!state.bookings[leadOf(o)]||!state.bookings[leadOf(o)].walkin&&farApart(state.bookings[L],state.bookings[leadOf(o)])&&tMin(state.bookings[L].time)<tMin(state.bookings[leadOf(o)].time))&&!activeFor(o).length&&fits(o))
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,12);
   // spare tables still in storage that can stand next to this table go at the top
   const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(o=>canJoin(g,o)&&fits(o))).filter(Boolean);
@@ -2423,14 +2522,12 @@ $("shJoin").onclick=()=>{
   const mergeHtml=merge.length?`<div class="gl-title"><span>🔀 Merge a booked table into this booking</span></div><div class="hubg">${merge.map(({o})=>{const ob=state.bookings[leadOf(o)],nm=(ob.guests.find(x=>x.name.trim())||{}).name||"Guest";
       return `<button data-jm="${o.join(",")}"><span class="ic">🔀</span><b>${esc(gname(o))} · ${esc(nm)}</b><small>${esc(ob.time||"—")} · ${partyOf(ob)} guests${ob.pre&&!ob.pre.sent?" · 📋":""}</small></button>`}).join("")}</div>`:"";
   $("xBody").innerHTML=mergeHtml+noRoom+(spares.length?`<div class="gl-title"><span>➕ Bring out an extra table</span></div><div class="hubg">${spares.map(o=>`<button data-jn="${o.join(",")}" class="spare"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>Extra ${T[o[0]].ch==="round"?"round":"square"} table</b><small>${seatsOf(o)} seats · ${esc(tname(o[0]))}</small></button>`).join("")}</div>`:"")+
-    (free.length&&(spares.length||merge.length)?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats</small></button>`).join("")}</div>`;
+    (free.length&&(spares.length||merge.length)?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats${state.bookings[leadOf(o)]?" · then booked "+esc(state.bookings[leadOf(o)].time):""}</small></button>`).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`;
 };
-// tables joined for a party (Table 4, 10 and 11 on their own are just one table each, not a party's join)
-const joinedUp=g=>g.length>1&&!pairName(g);
-// the tables this group turns back into: whole pairs (e.g. 10) stay together
-const splitUnits=g=>{const keep=pairName(g)?[]:PAIRS.filter(p=>p.ids.every(i=>g.includes(i))).map(p=>p.ids.slice());return keep.concat(g.filter(i=>!keep.some(k=>k.includes(i))).map(i=>[i]))};
+const splitUnits=g=>pairName(g)?g.map(i=>[i]):piecesOf(g);
 function splitGroup(g){
+  Object.values(state.later||{}).forEach(b=>{if(!b.tb&&g.includes(b.table))b.tb=tablesOf(state,b).slice()});
   // a joined group that contains a whole pair (e.g. 1+2) splits back to "Table 1" + "Table 2"; a lone pair splits into its halves
   const keep=pairName(g)?[]:PAIRS.filter(p=>p.ids.every(i=>g.includes(i))).map(p=>p.ids.slice());
   const stay=new Set(keep.flat().concat([leadOf(g)]));const moved=new Set(g.filter(i=>!stay.has(i)||(keep.length&&!keep.some(k=>k.includes(i))&&i!==leadOf(g))));
@@ -2443,7 +2540,7 @@ function splitGroup(g){
 // It's on the first screen now, and asks first: it says which table keeps the booking and whether the party still fits.
 function askSplit(g0){
   if(readOnly){toast("View only");return}
-  const g=groupFor(g0[0]),day=tableDay(state,g);if(g.length<2)return;
+  const g=groupFor(g0[0]),day=tableDay(state,g).filter(x=>x.now);if(g.length<2)return;
   if(activeFor(g).length){toast(`${gname(g)} has an unpaid bill — take payment before splitting these tables`,5000);return}
   const go=()=>{
     if(groupFor(g[0]).join()!==g.join()){toast("Those tables just changed — try again");return}
@@ -2453,13 +2550,14 @@ function askSplit(g0){
     if(ord&&$("ordOv").classList.contains("show")){const b=ord.pre&&bkRef(state,ord.pre.ref),n=l=>l.reduce((a,x)=>a+x.q,0);
       if(ord.pre&&n(ord.pre.cart)!==n(b&&b.pre?b.pre.items:[]))renderOrder();else closeOrder()}};
   if(!day.length){go();return}
-  const units=splitUnits(g),keeps=units.map(u=>({u,bs:day.filter(x=>u.includes(x.now?leadOf(g):x.b.table))})).filter(x=>x.bs.length);
+  const units=splitUnits(g),keeps=units.map(u=>({u,bs:u.includes(leadOf(g))?day:[]})).filter(x=>x.bs.length);
   const free=units.filter(u=>!isSpare(u[0])&&!keeps.some(k=>k.u===u)).map(gname);
   ask(`Split ${gnameLong(g)}?`,keeps.map(({u,bs})=>bs.map(x=>{const n=partyOf(x.b),c=seatsOf(u);
       return `${(x.b.guests[0]&&x.b.guests[0].name)||"Guest"} (${x.b.time||"no time"}, ${n} guests) stays on ${gname(u)}${n>c?`, which only seats ${c}`:""}.`}).join(" ")).join(" ")+
-    (free.length?` ${free.join(", ")} will be free to book.`:"")+` This is for the whole ${dateKey===todayKey()?"evening":"day"}.`,go)}
+    (free.length?` ${free.join(", ")} will be free then.`:"")+(joinedUp(g)?" Only want them apart after this party? Press Cancel: you can already book each table on its own for later.":""),go)}
 $("shSplit").onclick=()=>askSplit(sheetGroup);
-$("oStrip").addEventListener("click",e=>{if(e.target.closest("[data-split]")&&ord&&!ord.pickup)askSplit(curGroup())});
+$("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;if(e.target.closest("[data-split]"))askSplit(curGroup());
+  else if(e.target.closest("[data-blater]")){const L=leadOf(curGroup());closeOrder();openSheet(L,"add")}});
 
 // ↔ Move a booking to another table before the party has ordered (owner, 13 Dec 2026). Only the table on the floor plan changes:
 // the customer's online booking and reference stay the same and no email or text goes out (booking emails are matched on the
@@ -2527,7 +2625,7 @@ function longDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{
 function shortDate(k){return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}
 let mailLead=null;
 function composeFor(ref){
-  if(typeof ref==="number"||/^\d+$/.test(ref))ref="b:"+ref;const b=bkRef(state,ref);if(!b)return null;const g=groupFor(ref.startsWith("q:")?b.table:+ref.slice(2));if(!g)return null;
+  if(typeof ref==="number"||/^\d+$/.test(ref))ref="b:"+ref;const b=bkRef(state,ref);if(!b)return null;const g=ref.startsWith("q:")?tablesOf(state,b):groupFor(+ref.slice(2));if(!g)return null;
   const tables=gnameLong(g);
   const named=b.guests.filter(x=>x.name.trim()),party=partyOf(b),cap=capOf(g);
   const lead=named[0]||{name:"",phone:""},first=(lead.name.split(" ")[0]||"there");
@@ -3585,7 +3683,7 @@ function renderOrder(){
   const g=curGroup(),ids=g.slice().sort((a,b)=>a-b),b=ord.pickup?null:(ord.pre&&bkRef(state,ord.pre.ref))||state.bookings[leadOf(g)];
   if(ord.pickup){$("oTitle").innerHTML=ord.walk?`🍸 Bar walk-up <span style="color:var(--wine)">#${ord.pno}</span>`:`🍕 Takeaway <span style="color:var(--wine)">#${ord.pno}</span><span class="chip" style="background:#3f5f86">No table</span>`;
     $("oSub").textContent=ord.walk?(ord.pname?ord.pname+" · ":"")+"Served and paid at the bar":(ord.pname?ord.pname+(ord.pphone?" · "+ord.pphone:""):"Collection order")+(ord.pat?" · ⏰ ready for "+ord.pat:ord.patOk?" · ASAP":" · ⏰ pick Now or a time")+" · tell the customer their number";}
-  else{$("oTitle").innerHTML=esc(gnameLong(g))+`<span class="chip">${capOf(g)} seats</span>`;
+  else{const lb=ord.pre&&String(ord.pre.ref).startsWith("q:")?bkRef(state,ord.pre.ref):null,tg=lb?tablesOf(state,lb):g;$("oTitle").innerHTML=esc(gnameLong(tg))+`<span class="chip">${lb?seatsOf(tg)+(lb.xc||0):capOf(g)} seats</span>`;
   const lead=b&&b.guests[0]&&b.guests[0].name;
   $("oSub").textContent=(ord.pre?"📋 PRE-ORDER · "+shortDate(ord.pre.key)+" · ":"")+(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
   if(ord.pre)$("oStrip").innerHTML=preStrip(b);else
@@ -3598,7 +3696,7 @@ function renderOrder(){
        return `<div class="ostrip pat"><b>⏰ Collection ${esc(live[0].pat)}${held.length?" · goes to the kitchen at "+timeOf(Math.min(...held.map(t=>t.fireAt))):" · in the kitchen"}</b><button data-pat="change">Change time</button>${held.length?`<button class="cx" data-pat="now">🔥 Send now</button>`:""}</div>`})()+
      (!ord.pickup&&b&&b.pre&&dateKey===todayKey()?preTodayStrip(b):"")+
      (!ord.pickup&&b&&b.walkin&&!ordTickets().length&&!cart().length?`<div class="ostrip"><b>🪑 Walk-in · nothing ordered yet</b><button class="cx" data-end="walkout">🚶 Walked out</button></div>`:"");}
-  if(!ord.pickup&&joinedUp(g)&&!ordTickets().length)$("oStrip").innerHTML+=`<div class="ostrip"><b>🔗 ${esc(gnameLong(g))} are joined</b><button class="cx" data-split="1">✂ Split tables</button></div>`;
+  if(!ord.pickup&&joinedUp(g)&&!ordTickets().length&&!String(ord.pre&&ord.pre.ref).startsWith("q:"))$("oStrip").innerHTML+=`<div class="ostrip"><b>🔗 ${esc(gnameLong(g))} are joined</b><button class="wf" data-blater="1">＋ Book one later</button><button class="cx" data-split="1">✂ Split tables</button></div>`;
   document.querySelector('#ordOv .otabs [data-t="booking"]').style.display=ord.pickup?"none":"";
   document.querySelector('#ordOv .otabs [data-t="sent"]').style.display=ord.pre?"none":"";
   document.querySelectorAll("#ordOv .otabs button").forEach(x=>x.classList.toggle("on",x.dataset.t===ord.tab));
@@ -5333,39 +5431,50 @@ $("bkBody").addEventListener("click",e=>{
    if(e.target.closest("a,.enqrow"))return}
   const r2=e.target.closest(".bkrow");if(!r2)return;const k=r2.dataset.d,L=+r2.dataset.l;
   $("bkOv").classList.remove("show");
-  const r=r2.dataset.r;const go=()=>{if(r){const b=bkRef(state,r);if(b)openSheet(b.table,r);else if(state.bookings[L])openSheet(L)}else if(state.bookings[L])openSheet(L)};
+  const r=r2.dataset.r;const go=()=>{if(r){const b=bkRef(state,r);if(b)openSheet(tablesOf(state,b)[0],r);else if(state.bookings[L])openSheet(L)}else if(state.bookings[L])openSheet(L)};
   if(k!==dateKey){setDate(k);toast("Showing "+dayLabel(k));setTimeout(go,700)}else go()});
 // new booking form
-let nb={table:null,day:null,enq:null};
+let nb={w:null,join:false,day:null,enq:null};
 async function nbRefresh(){
   const k=$("nbDate").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
   const size=+$("nbSize").value||2,tm=$("nbTime").value;const st=await loadDay(k);if(k!==$("nbDate").value||tm!==$("nbTime").value)return;nb.day=st;
-  // a table already booked that day still counts if the other bookings are a full sitting away (e.g. 17:00 and 19:00)
-  const all=unitsOf(st.groups).map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"")}));
+  // the tables as they stand at that time: joined for a party at 17:00 can be booked one by one at 19:00
+  let us=unitsAt(st,tMin(tm)).map(x=>x.g);
+  // a join made for another time can be used again for a big party at this one
+  unitsOf(st.groups).forEach(u=>{if(joinedUp(u)&&!us.some(g=>sameSet(g,u))&&!clashesAt(st,u,tm,"").length)us.push(u)});
+  const all=us.map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"")}));
+  if(nb.join){   // picking several tables to push together, just for this booking
+    const fr=all.filter(x=>!x.cl.length&&(!joinedUp(x.g)||!all.some(y=>y!==x&&y.g.some(i=>x.g.includes(i))))).sort((a,c)=>gname(a.g).localeCompare(gname(c.g),undefined,{numeric:true}));
+    nb.w=nb.w&&nb.w.every(i=>fr.some(x=>x.g.includes(i)))?nb.w:null;const w=nb.w||[];
+    $("nbFreeN").textContent=w.length?`${gname(w)} · ${seatsOf(w)} seats for ${size}`:`tap the tables to join`;
+    $("nbTables").innerHTML=fr.map(x=>`<button data-w="${x.g.join(",")}" class="${x.g.every(i=>w.includes(i))?"on":""}">${esc(gname(x.g))}<small>${x.cap} seats</small></button>`).join("")+`<button data-nbjoin="0">✕<small>one table</small></button>`;
+    $("nbHint").textContent="They're joined for this booking only. Before and after it, each table can be booked on its own.";return}
   const zr=g=>T[g[0]].zone==="din"?0:1;const ok=all.filter(x=>x.cap>=size&&!x.cl.length).sort((a,c)=>(a.cap-c.cap)||(a.day.length-c.day.length)||(zr(a.g)-zr(c.g))||(leadOf(a.g)-leadOf(c.g)));
   const busy=all.filter(x=>x.cap>=size&&x.cl.length).sort((a,c)=>(a.cap-c.cap)||(leadOf(a.g)-leadOf(c.g)));
   const best=ok.length?ok[0].cap:null;
-  if(nb.table&&!ok.concat(busy).some(x=>x.g.includes(nb.table)))nb.table=null;
+  const isOn=g=>!!nb.w&&sameSet(nb.w,g);if(nb.w&&!ok.concat(busy).some(x=>isOn(x.g)))nb.w=null;
   const around=x=>{const t=tMin(tm),bs=x.day.map(y=>y.b.time).filter(Boolean).sort();if(!bs.length)return "";const before=bs.filter(y=>tMin(y)<t),after=bs.filter(y=>tMin(y)>t);
     return after.length?` · free till ${after[0]}`:before.length?` · after ${before[before.length-1]}`:""};
   $("nbFreeN").textContent=`${ok.length} free at ${tm} for ${size}`;
-  $("nbTables").innerHTML=ok.map(x=>`<button data-t="${leadOf(x.g)}" class="${x.g.includes(nb.table)?"on":""}${x.cap===best?" best":""}">${esc(gname(x.g))}<small>${x.cap} seats${isBar(x.g[0])?" · bar":""}${around(x)}</small></button>`).join("")+
-    busy.map(x=>`<button data-t="${leadOf(x.g)}" class="busy${x.g.includes(nb.table)?" on":""}">${esc(gname(x.g))}<small>⚠ booked ${esc(x.cl.map(y=>y.b.time).join(", "))}</small></button>`).join("")||
-    `<div class="note" style="grid-column:1/-1">No single table fits ${size} that day. Pick the day on the floor plan and join tables first, then book.</div>`;
-  $("nbHint").textContent=ok.length||busy.length?`Green = best fit. Tables are free if their other bookings are ${turnTxt(turnMins())} or more away (change it in Settings). Need tables joined? Join them on that day's floor plan first.`:"";
+  $("nbTables").innerHTML=ok.map(x=>`<button data-w="${x.g.join(",")}" class="${isOn(x.g)?"on":""}${x.cap===best?" best":""}">${esc(gname(x.g))}<small>${x.cap} seats${isBar(x.g[0])?" · bar":""}${around(x)}</small></button>`).join("")+
+    busy.map(x=>`<button data-w="${x.g.join(",")}" class="busy${isOn(x.g)?" on":""}">${esc(gname(x.g))}<small>⚠ booked ${esc(x.cl.map(y=>y.b.time).join(", "))}</small></button>`).join("")+(ok.length||busy.length?"":`<div class="note" style="grid-column:1/-1">No single table fits ${size} at that time. Join some for this booking:</div>`)+`<button data-nbjoin="1">🔗<small>join tables</small></button>`;
+  $("nbHint").textContent=ok.length||busy.length?`Green = best fit. Tables are free if their other bookings are ${turnTxt(turnMins())} or more away (change it in Settings). Need tables joined? Press 🔗.`:"";
 }
 function openNewBooking(){
   const t=todayKey();$("nbDate").value=dateKey>=t?dateKey:t;$("nbDate").min=t;
   $("nbTime").innerHTML=TIMES.map(x=>`<option>${x}</option>`).join("");$("nbTime").value="19:00";
   $("nbSize").innerHTML=sizeOpts();$("nbSize").value="2";
-  ["nbName","nbPhone","nbEmail","nbNotes"].forEach(id=>$(id).value="");nb.table=null;nb.enq=null;$("nbReg").innerHTML="";guestIndex();
+  ["nbName","nbPhone","nbEmail","nbNotes"].forEach(id=>$(id).value="");nb.w=null;nb.join=false;nb.enq=null;$("nbReg").innerHTML="";guestIndex();
   $("bkOv").classList.remove("show");$("nbOv").classList.add("show");nbRefresh();
 }
 $("bkNew").onclick=openNewBooking;
 $("nbClose").onclick=()=>$("nbOv").classList.remove("show");
 $("nbBack").onclick=()=>{$("nbOv").classList.remove("show");openBookings()};
 ["nbDate","nbSize","nbTime"].forEach(id=>$(id).addEventListener("change",nbRefresh));
-$("nbTables").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(!b)return;nb.table=+b.dataset.t;
+$("nbTables").addEventListener("click",e=>{const j=e.target.closest("[data-nbjoin]");if(j){nb.join=j.dataset.nbjoin==="1";nb.w=null;nbRefresh();return}
+  const b=e.target.closest("button[data-w]");if(!b)return;const w=b.dataset.w.split(",").map(Number);
+  if(nb.join){const c=nb.w||[],on=w.every(i=>c.includes(i)),nx=on?c.filter(i=>!w.includes(i)):c.concat(w);if(!on&&!mixOk(nx)){toast("Round and square tables can't be joined");return}nb.w=nx.length?nx:null;nbRefresh();return}
+  nb.w=w;
   $("nbTables").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b))});
 $("nbSave").onclick=async()=>{
   if(readOnly){toast("View only");return}
@@ -5374,15 +5483,15 @@ $("nbSave").onclick=async()=>{
   if(k<todayKey()){toast("That date has passed");return}
   if(!name){toast("Add the guest's name");$("nbName").focus();return}
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
-  if(!nb.table){toast("Pick a table");return}
+  if(!nb.w){toast("Pick a table");return}
   const st=k===dateKey?state:await loadDay(k);
-  const g=unitsOf(st.groups).find(u=>u.includes(nb.table));const L=leadOf(g);
+  const g=nb.w.slice();const L=leadOf(g);
   const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
   if(nb.enq&&enqStore.docs[nb.enq])nbk.web=true;   // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
   nb.okClash=false;
-  placeBooking(st,L,nbk);if(k!==dateKey)turnTables(st);else pendBk(L,nbk);
+  placeBooking(st,L,nbk,g);if(k===dateKey)pendBk(L,nbk,g);
   try{await saveDay(k,st)}catch(e){toast("Couldn't save — try again");return}
   {const ph=$("nbPhone").value.trim(),nt=$("nbNotes").value.trim(),bd=parseBday($("nbBday").value);
    if(normPh(ph))upsertGuest(ph,Object.assign({name},em?{email:em}:{},bd?{bday:bd}:{},isAlg(nt)?{allergy:nt}:{}))}
@@ -7223,7 +7332,7 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   L.push(PL.t("Prep ticket. Nothing to cook until","c"));L.push(PL.t("the waiter sends it when the party arrives.","c"));
   L.push(PL.t("Printed "+new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),"c"));
   return L}
-function preList(st){const out=[];for(const g of unitsOf(st.groups))tableDay(st,g).forEach(x=>{if(x.b.pre)out.push({ref:x.ref,b:x.b,g})});return out}
+function preList(st){return allBk(st).filter(x=>x.b.pre).map(x=>({ref:x.ref,b:x.b,g:x.g}))}
 // every minute each tablet checks today's and tomorrow's pre-orders; the first one past its print time sends it to the kitchen printer.
 // The database lets only one tablet claim each version, so it prints once. Changed after printing → prints again, marked UPDATED.
 let preBusy=false,preTmrAt=0;
@@ -7521,6 +7630,7 @@ $("fitBtn").onclick=()=>{fit();animCam()};
 $("turnBtn").onclick=()=>{const want=!rot;try{localStorage.setItem("t57-rot",want===autoRot?"auto":(want?"1":"0"))}catch(e){}
   fit();animCam();toast(want?"Plan turned sideways — tap ⟲ again to turn back":"Plan the normal way round — tap ⟲ to turn it")};
 $("areaBar").addEventListener("click",e=>{
+  const lt=e.target.closest("[data-lt]");if(lt){layerT=lt.dataset.lt;render();return}
   const a=e.target.closest("[data-area]");if(a){area=a.dataset.area;try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}
   if(e.target.closest("#modeBtn")){mode=mode==="tiles"?"map":"tiles";try{localStorage.setItem("t57-mode",mode)}catch(_){}applyArea()}});
 $("tilesView").addEventListener("click",e=>{if(e.target.closest(".barfold")){area="all";try{localStorage.setItem("t57-area",area)}catch(_){}applyArea();return}const t=e.target.closest(".tile");if(!t)return;
@@ -7558,7 +7668,7 @@ addEventListener("resize",()=>{fit();applyCam()});
 
 // ---------- dates ----------
 function setDate(k){
-  dateKey=k;$("dateInput").value=k;
+  layerT="";dateKey=k;$("dateInput").value=k;
   const d=new Date(k+"T12:00:00");const today=todayKey();
   $("dateLabel").textContent=k===today?"Today":d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
   setDayBanner();
@@ -7837,7 +7947,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261222132500";const APP_VER=146;   // both stamped by the publish script
+const APP_BUILD="20261222141000";const APP_VER=147;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

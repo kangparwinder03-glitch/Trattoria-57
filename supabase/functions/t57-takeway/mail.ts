@@ -101,12 +101,12 @@ const TABLES = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "4A", "4B"
 const PAIRS: [number, number, string][] = [[10, 11, "4"], [20, 21, "10"], [22, 23, "11"]];   // two halves of one table
 const oneName = (id: number) => { const n = TABLES[id - 1]; return !n ? "" : n.startsWith("Extra") ? "Extra table " + n.slice(6) : n.startsWith("B") ? "Bar " + n.slice(1) : n; };
 // the name of the table (or joined tables) a booking sits on, as the till shows it: "Table 2", "Table 10", "Tables 3 + 4"
-export function tableName(plan: Doc | null, key: string): string {
+export function tableName(plan: Doc | null, key: string, own?: unknown): string {   // own: the tables a later booking is for
   if (!/^\d{1,2}$/.test(key)) return key;                        // already a name (finished bookings keep the till's label)
   const id = +key;
   if (!TABLES[id - 1]) return "";
   const groups: number[][] = Array.isArray(plan?.groups) ? plan!.groups : PAIRS.map(([a, b]) => [a, b]);
-  const g = (groups.find((x) => Array.isArray(x) && x.map(Number).includes(id)) || [id]).map(Number).filter((i) => TABLES[i - 1]).sort((a, b) => a - b);
+  const g = (Array.isArray(own) && own.length ? own : groups.find((x) => Array.isArray(x) && x.map(Number).includes(id)) || [id]).map(Number).filter((i) => TABLES[i - 1]).sort((a, b) => a - b);
   const out: string[] = [], used = new Set<number>();
   for (const i of g) {
     if (used.has(i)) continue;
@@ -139,7 +139,7 @@ export function webBookings(plan: Doc | null): Bk[] {
     out.push({ key: who + "-" + b.time.replace(":", ""), b, active, table });
   };
   for (const k in on) add(on[k], true, tableName(plan, k));
-  for (const k in later) add(later[k], true, tableName(plan, String(later[k]?.table || "")));
+  for (const k in later) add(later[k], true, tableName(plan, String(later[k]?.table || ""), later[k]?.tb));
   for (const b of done) add(b, false, String(b?.label || ""));
   return out;
 }

@@ -262,7 +262,9 @@ begin
       select 1 from (
         select b from jsonb_each(bk) as e(kk, b) where kk ~ '^\d{1,2}$' and kk::int = any(ids) and jsonb_typeof(b) = 'object'
         union all
-        select b from jsonb_each(lt) as e(kk, b) where jsonb_typeof(b) = 'object' and (b ->> 'table') ~ '^\d{1,2}$' and (b ->> 'table')::int = any(ids)
+        select b from jsonb_each(lt) as e(kk, b) where jsonb_typeof(b) = 'object' and ((b ->> 'table') ~ '^\d{1,2}$' and (b ->> 'table')::int = any(ids)
+          -- its own tables, joined just for that booking (till version 147 on)
+          or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(b -> 'tb') = 'array' then b -> 'tb' else '[]'::jsonb end) as x where x ~ '^\d{1,2}$' and x::int = any(ids)))
       ) z
       where coalesce(b ->> 'status', '') not in ('cancelled', 'noshow')
         and (coalesce(b ->> 'walkin', 'false') = 'true'                 -- a walk-in sat there today (no reliable time): treat as one sitting from now
