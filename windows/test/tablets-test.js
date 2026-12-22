@@ -100,7 +100,8 @@ function crash(h) { for (const c of h.online.timer ? [h.online.timer] : []) clea
   hub = newHub(); await hub.start(); hub.online.setCreds({ email: "test@t57.local", pass: "pw" });
   check("till picks up the orders made while it was off", await until(() => !!hub.store.get("tickets", "x2"), 20000));
   check("iPads move back to the till", await until(async () => (await a.evaluate(() => document.body.dataset.hub)) === "till" && (await b.evaluate(() => document.body.dataset.hub)) === "till", 25000));
-  check("iPad 2 sees the order made while the till was off", (await ids(b)).includes("x2"));
+  const tb = Date.now(), first = (await ids(b)).includes("x2");   // it has only just moved back: its list is fetched from the till a moment later
+  check("iPad 2 sees the order made while the till was off", await until(async () => (await ids(b)).includes("x2"), 5000), first ? "at once" : (Date.now() - tb) + " ms");
   await b.evaluate(() => window.__ev(`db.collection("tickets").doc("x2").update({label:"Table 9B"})`));
   check("changes after moving back reach the other iPad", await until(() => a.evaluate(() => window.__ev(`(tickets.find(t=>t.id==="x2")||{}).label==="Table 9B"`)), 5000));
   check("…and go online", await until(async () => ((await mockAll())["tickets/x2"] || { data: {} }).data.label === "Table 9B", 10000));
