@@ -3269,6 +3269,9 @@ function merge3(server,base,mine){const k=payKey,b=new Set((base||[]).map(k)),m=
 async function freshRaw(id){if(!db||outbox.length)return null;
   try{const sn=await Promise.race([db.collection("tickets").doc(id).get(),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),4000))]);return sn&&sn.exists?sn.data():null}catch(e){return null}}
 const LISTS=["pays","tips"];
+// every live update swaps the tickets on this tablet for new copies, so the one a payment started with can be an old one by the time
+// it's saved: put the change on the newest copy too. (Before, a bill paid at that very moment still showed money to pay and stayed open.)
+function setTk(t,fields){const at={updatedAt:Date.now()};Object.assign(t,fields,at);const nw=tickets.find(x=>x.id===t.id);if(nw&&nw!==t)Object.assign(nw,fields,at)}
 async function patchTicket(t,fields){
   if(fields&&fields.items)fields=Object.assign({},fields,{items:withEn(t.station,fields.items)});
   const lists=fields?LISTS.filter(k=>k in fields):[];
@@ -3282,7 +3285,7 @@ async function patchTicket(t,fields){
       else lists.forEach(k=>{fields[k]=merge3(cs[k],base[k],fields[k])})}
     const want={};lists.forEach(k=>want[k]={add:fields[k].filter(x=>!base[k].some(y=>payKey(y)===payKey(x))).map(payKey),del:base[k].filter(x=>!fields[k].some(y=>payKey(y)===payKey(x))).map(payKey)});
     setTimeout(()=>listRepair(t,base,want,fields.closedDev?1:0,0),1500+Math.random()*700)}
-  Object.assign(t,fields,{updatedAt:Date.now()});
+  setTk(t,fields);
   if(!db){storeLocal();ticketsChanged();return}
   const f={...fields,updatedAt:t.updatedAt};
   if(outbox.length){queueWrite("update",t.id,f);flushOutbox();return}
@@ -3300,7 +3303,7 @@ async function listRepair(t,base,want,closing,tries){
     if(want[k].add.some(x=>!have.has(x))||want[k].del.some(x=>have.has(x))){const mine=(t[k]||[]).filter(x=>want[k].add.includes(payKey(x)));
       fix[k]=cs[k].filter(x=>!want[k].del.includes(payKey(x))).concat(mine.filter(x=>!have.has(payKey(x)))).sort((a,c)=>(a.at||0)-(c.at||0))}});
   if(!Object.keys(fix).length||tries>=3)return;
-  Object.assign(t,fix,{updatedAt:Date.now()});const f={...fix,updatedAt:t.updatedAt};
+  setTk(t,fix);const f={...fix,updatedAt:t.updatedAt};
   try{await db.collection("tickets").doc(t.id).update(f)}catch(e){queueWrite("update",t.id,f)}
   ticketsChanged();if(ord&&$("ordOv").classList.contains("show"))whenFree(renderOrder);if(typeof xKind!=="undefined"&&xKind==="split")renderSplit();
   setTimeout(()=>listRepair(t,base,want,closing,tries+1),1500+Math.random()*700)}
@@ -4259,11 +4262,35 @@ function useColl(name,onChange,query){
   return st;
 }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+// PINs are kept as SHA-256. Tablets working from the till computer (http://<till>:5757) aren't a "secure" page, so the
+// browser hides crypto.subtle there: sha256() below gives exactly the same answer without it, so a PIN set on any device
+// works on every device.
+function sha256(str){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const b=new TextEncoder().encode(str),l=b.length,n=((l+9+63)>>6)<<6,m=new Uint8Array(n);m.set(b);m[l]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(n-8,Math.floor(l/0x20000000));dv.setUint32(n-4,(l<<3)>>>0);
+  const H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19],W=new Array(64),r=(x,k)=>(x>>>k)|(x<<(32-k));
+  for(let o=0;o<n;o+=64){
+    for(let i=0;i<16;i++)W[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<64;i++){const a=W[i-15],c=W[i-2];W[i]=(W[i-16]+(r(a,7)^r(a,18)^(a>>>3))+W[i-7]+(r(c,17)^r(c,19)^(c>>>10)))|0}
+    let [a,bb,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+W[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&bb)^(a&c)^(bb&c)))|0;
+      h=g;g=f;f=e;e=(d+t1)|0;d=c;c=bb;bb=a;a=(t1+t2)|0}
+    H[0]=(H[0]+a)|0;H[1]=(H[1]+bb)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0}
+  return H.map(x=>(x>>>0).toString(16).padStart(8,"0")).join("")}
 async function hashPin(pin,salt){
   const txt="t57|"+salt+"|"+pin;
-  try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-  catch(e){let h=5381;for(const c of txt)h=((h<<5)+h+c.charCodeAt(0))|0;return "x"+(h>>>0).toString(16)}
+  try{if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}}catch(e){}
+  return sha256(txt)
 }
+// does this PIN match the saved one? (also the older "x…" kind a tablet without crypto.subtle used to save)
+async function pinOk(v,salt,saved){
+  if(!saved)return false;if(await hashPin(v,salt)===saved)return true;
+  if(String(saved)[0]==="x"){const txt="t57|"+salt+"|"+v;let h=5381;for(const c of txt)h=((h<<5)+h+c.charCodeAt(0))|0;return "x"+(h>>>0).toString(16)===saved}
+  return false}
 const staffStore=useColl("staff",renderStaff);
 const SHIFT_WINDOW=60*864e5; // keep ~2 months of shifts live
 const shiftStore=useColl("shifts",()=>{dedupeShifts();renderStaff()},q=>q.where("in",">=",Date.now()-SHIFT_WINDOW));
@@ -4329,7 +4356,7 @@ $("staff").addEventListener("click",e=>{
   const t=e.target.closest(".stile");if(!t)return;
   const p=staffList().find(x=>x.id===t.dataset.id);if(!p)return;
   askPin(p.name,"Enter your PIN",async v=>{
-    if(await hashPin(v,p.id)!==p.pin)return false;
+    if(!await pinOk(v,p.id,p.pin))return false;
     showClockActions(p);return true});
 });
 function showClockActions(p){
@@ -4386,7 +4413,7 @@ async function managerGate(then,why){
     return;
   }
   askPin("Manager PIN",why||"Needed to manage staff and hours",async v=>{
-    if(await hashPin(v,"manager")!==cfg.pin)return false;closePad();then();return true});
+    if(!await pinOk(v,"manager",cfg.pin))return false;closePad();then();return true});
 }
 $("sManage").onclick=()=>managerGate(openManage);
 $("sHours").onclick=()=>managerGate(openHours);
@@ -5390,7 +5417,7 @@ function pickWaiter(then,title){
   openX("waiter",title||(location.hash==="#bar"?"Who's on the bar?":"Who's serving?"),waiter?"Logged in: "+waiter.name:"Tap your name, then your PIN",e=>{
     const b=e.target.closest("[data-w]");
     if(b){const p=list.find(x=>x.id===b.dataset.w);if(!p)return;closeX();
-      askPin(p.name,"Enter your PIN",async v=>{if(await hashPin(v,p.id)!==p.pin)return false;closePad();setWaiter({id:p.id,name:p.name});toast("👤 "+p.name+(location.hash==="#bar"?" is on the bar":" is serving"));if(then)then();return true});return}
+      askPin(p.name,"Enter your PIN",async v=>{if(!await pinOk(v,p.id,p.pin))return false;closePad();setWaiter({id:p.id,name:p.name});toast("👤 "+p.name+(location.hash==="#bar"?" is on the bar":" is serving"));if(then)then();return true});return}
     if(e.target.closest("[data-wout]")){setWaiter(null);closeX();toast("Logged out")}});
   $("xBody").innerHTML=`<div class="wgrid">${list.map((p,i)=>`<button data-w="${p.id}" class="${waiter&&waiter.id===p.id?"on":""}"><span class="av" style="background:${COLORS[i%COLORS.length]}">${esc(p.name[0].toUpperCase())}</span><b>${esc(p.name)}</b><small>${esc(p.role||"Staff")}</small></button>`).join("")}</div>
     <p class="trial">Orders, voids and discounts are saved under your name and show on the day report. This device remembers you until someone else logs in.</p>`;
@@ -5891,20 +5918,28 @@ setInterval(()=>{if(view==="floor"&&!dragging)whenFree(render)},60000);
 
 // ---- delete a whole order (or one ticket) — manager only; kept on the day report under Voids ----
 const DEL_REASONS=["Wrong table","Customer left","Duplicate order","Test order","Mistake"];
+// after the whole order is deleted: a walk-in's table goes free. A booking stays (its guests may still be sitting there), unless they left.
+async function freeAfterDelete(o,why){if(o.pickup)return false;
+  const g=grpOf(o),L=leadOf(g),bk=state.bookings[L],left=why==="Customer left";if(!bk||!bk.walkin&&!left)return false;
+  const open=tksOf(o);if(open.some(t=>!t.hold))return false;   // another tablet has just sent something: keep the table
+  for(const t of open)await patchTicket(t,{hold:false,closed:true,rejected:true});
+  if(left){endBooking(L,"walkout");return true}
+  delete state.bookings[L];delete carts[L];delete cartOwner[L];dropPend(L);save();unjoinAfter(g);render();return true}
 function deleteOrders(ids){
   if(readOnly){toast("View only");return}
   const all=ordTickets().filter(t=>!t.hold&&!t.rejected),list=ids?all.filter(t=>ids.includes(t.id)):all;
   if(!list.length)return;
   const B=billOf(ordTickets());if(B.pays.some(p=>p.m!=="deposit")&&!ids){toast("Part of this bill is already paid — void items instead");return}
-  const val=list.reduce((a,t)=>a+t.items.reduce((s,x)=>s+lv(x),0),0),n=list.length;
+  const val=list.reduce((a,t)=>a+t.items.reduce((s,x)=>s+lv(x),0),0),n=list.length,o=ord,bk=o.pickup?null:state.bookings[leadOf(curGroup())];
   mgrCheck(()=>{
     openX("del",ids?`Delete order ${list[0].no||""}`:`Delete the whole order`,`${ids?list[0].label:gname(curGroup())} · ${n} order${n===1?"":"s"} · ${money(val)}`,async e=>{
       const b=e.target.closest("[data-dr]");if(!b)return;closeX();const why=b.dataset.dr,by=waiter?waiter.name:"Manager";
-      await delCore(list,why,!ids);
-      if(!ids){const g=curGroup();toast(`Order deleted · ${why}`);closeOrder&&closeOrder()}else toast(`Order ${list[0].no||""} deleted · ${why}`);
+      const now=ids?list.map(t=>tickets.find(x=>x.id===t.id)||t):tksOf(o).filter(t=>!t.hold&&!t.rejected);   // as they are now (reason and PIN take a moment)
+      await delCore(now,why,!ids);
+      if(!ids){const freed=await freeAfterDelete(o,why);toast(`Order deleted · ${why}`+(freed?" · table free":""));if(ord===o)closeOrder()}else toast(`Order ${list[0].no||""} deleted · ${why}`);
       ticketsChanged()});
     $("xBody").innerHTML=`<div class="gl-title"><span>Why?</span></div><div class="dchips">${DEL_REASONS.map(r=>`<button data-dr="${r}">${r}</button>`).join("")}</div>
-      <p class="trial">Everything comes off the bill${ids?"":" and the table is freed"}. If the ${n===1&&stOf(list[0])==="bar"?"bar":"kitchen"} hasn't finished it, they get a CANCELLED slip. It's listed under Voids on the day report.</p>`;
+      <p class="trial">Everything comes off the bill${ids||!bk?"":bk.walkin?" and the table is freed":". The booking stays on the table, unless you pick “Customer left”: then the table is freed"}. If the ${n===1&&stOf(list[0])==="bar"?"bar":"kitchen"} hasn't finished it, they get a CANCELLED slip. It's listed under Voids on the day report.</p>`;
     $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Cancel</button>`},"Deleting orders needs a manager");
 }
 
@@ -6713,7 +6748,7 @@ function qf(q,onPaper){if(Math.abs(q-Math.round(q))<1e-6)return String(Math.roun
   const F=[[1/2,"½","1/2"],[1/3,"⅓","1/3"],[2/3,"⅔","2/3"],[1/4,"¼","1/4"],[3/4,"¾","3/4"]];const w=Math.floor(q+1e-6),r=q-w;
   const f=F.find(([v])=>Math.abs(v-r)<1e-6);if(f)return (w?w+(onPaper?" ":""):"")+(onPaper?f[2]:f[1]);return (Math.round(q*100)/100).toFixed(2)}
 function tabNames(all){const set=[];if(ord&&ord.guests&&!ord.pickup)ord.guests.forEach(n=>{if(!set.includes(n))set.push(n)});(all||[]).forEach(t=>t.items.forEach(x=>{[x.g].concat(shOf(x)||[]).forEach(n=>{if(n&&!set.includes(n))set.push(n)})}));
-  if(ord&&ord.guests)ord.guests.forEach(n=>{if(!set.includes(n))set.push(n)});cart().forEach(x=>{if(x.g&&!set.includes(x.g))set.push(x.g)});return set}
+  if(ord&&ord.guests)ord.guests.forEach(n=>{if(!set.includes(n))set.push(n)});if(ord)cart().forEach(x=>{if(x.g&&!set.includes(x.g))set.push(x.g)});return set}
 function tabFor(n){const d=BAR_CATS.has(ITEMS[n].cat);return (d?ord.gDrink:ord.gFood)||""}
 function tabChips(drinks){
   if(ord.pickup)return "";const names=tabNames(ordTickets()),cur=(drinks?ord.gDrink:ord.gFood)||"";
@@ -6908,15 +6943,30 @@ function moveUnits(t,ms){
     if(items[i].q>1){items[i].q--;items.splice(i+1,0,one)}else items[i]=one});return any?regroup(items):null},done)}
 async function recordPay(amt,m,it,tab,tip){
   if(readOnly){toast("View only");return}
-  const B=billOf(ordTickets());if(!B.anchor)return;amt=Math.round(Math.min(amt,B.left)*100)/100;if(amt<=0)return;
-  const at=Date.now();await patchTicket(B.anchor,Object.assign({pays:B.pays.concat([Object.assign({a:amt,m,at,it:it||{},who:waiter?waiter.name:""},tab?{tab}:{})])},tip>0?{tips:B.tips.concat([tipRec(tip,m,tab,at)])}:{}));
-  const B2=billOf(ordTickets());
-  if(B2.left<=0.004){closeX();toast("Bill fully paid"+(tip>0?` · ${money(tip)} tip`:""));await finishBill(m);return}
-  toast(`${tab?tab+": ":""}${money(amt)} paid by ${m}${tip>0?` + ${money(tip)} tip`:""} · ${money(B2.left)} left`);ticketsChanged();renderSplit();if(tab)renderOrder();
+  const o=ord,B=billOf(ordTickets());if(!B.anchor)return;amt=Math.round(Math.min(amt,B.left)*100)/100;if(amt<=0)return;
+  const at=Date.now(),pay=Object.assign({a:amt,m,at,it:it||{},who:waiter?waiter.name:""},tab?{tab}:{});
+  await patchTicket(B.anchor,Object.assign({pays:B.pays.concat([pay])},tip>0?{tips:B.tips.concat([tipRec(tip,m,tab,at)])}:{}));
+  const B2=billOf(tksOf(o));
+  if(B2.left<=0.004){if(ord===o)closeX();toast("Bill fully paid"+(tip>0?` · ${money(tip)} tip`:""));await finishBill(m,0,o);return}
+  toast(`${tab?tab+": ":""}${money(amt)} paid by ${m}${tip>0?` + ${money(tip)} tip`:""} · ${money(B2.left)} left`);ticketsChanged();if(ord===o){renderSplit();if(tab)renderOrder()}
+  setTimeout(()=>paidCheck(o,B.anchor.id,payKey(pay),m,0),3000);
 }
-async function finishBill(pay,tip){
-  if(!ord)return;await depSync();const g=curGroup(),all=ordTickets(),act=all.filter(t=>!t.hold),held=all.filter(t=>t.hold);
-  const B=billOf(all),isP=ord.pickup,pno=ord.pno,now=Date.now();
+// the orders on the bill this order screen was opened for (the screen may have been closed since)
+const grpOf=o=>o.pickup?[]:groupsOf(state.tables).find(g=>g.includes(o.lead))||[o.lead];
+const tksOf=o=>o.pickup?pickupActive(o.pno):activeFor(grpOf(o));
+// two halves paid on two tablets in the same second: each one still saw the other half as unpaid. Once both payments have arrived,
+// the tablet that took the last one finishes the bill (only that one, so there's one receipt).
+async function paidCheck(o,id,key,m,tries){
+  const again=()=>{if(tries<6)setTimeout(()=>paidCheck(o,id,key,m,tries+1),3000)};
+  const B=billOf(tksOf(o));if(!B.anchor||B.anchor.id!==id)return;
+  if(B.left>0.004||tkBusy.has(id)){again();return}
+  const last=B.pays.filter(p=>p.m!=="deposit").sort((a,b)=>(a.at||0)-(b.at||0)||(payKey(a)<payKey(b)?-1:1)).pop();if(!last||payKey(last)!==key)return;
+  if(ord&&String(ord.lead)===String(o.lead)){closeX();o=ord}
+  toast("Bill fully paid");await finishBill(m,0,o)}
+async function finishBill(pay,tip,o){
+  o=o||ord;if(!o)return;if(ord===o)await depSync();const g=grpOf(o),all=tksOf(o),act=all.filter(t=>!t.hold),held=all.filter(t=>t.hold);
+  if(!act.length)return;   // already finished
+  const B=billOf(all),isP=!!o.pickup,pno=o.pno,now=Date.now(),cx={pickup:isP,pno,head:isP?"":gnameLong(g)},shut=()=>{if(ord===o)closeOrder();else render()};
   let pays=B.pays.slice();if(pays.length&&B.left>0)pays.push({a:B.left,m:pay,at:now,it:{},who:waiter?waiter.name:""});
   const tips=tip>0?B.tips.concat([tipRec(tip,pay)]):B.tips;
   const mode=pays.length?"split":pay;
@@ -6932,17 +6982,17 @@ async function finishBill(pay,tip){
     const paidTabs=new Set(pays.filter(p=>p.tab).map(p=>p.tab)),tablePays=pays.filter(p=>!p.tab);
     const tableTip=Math.round(tips.filter(x=>!x.tab).reduce((a,x)=>a+x.a,0)*100)/100;
     const paidLines=tot=>(tablePays.length?tablePays.map(p=>PL.lr("PAID "+p.m,money(p.a),1)):[PL.lr("PAID ("+pay+")",money(tot),1)]).concat(tableTip?[PL.rule(),...tipLines(tableTip,tablePays.length?tablePays.reduce((a,p)=>a+p.a,0):tot)].slice(0,-1):[]);
-    if(named&&!isP){const TB=tabBillBy(all,x=>{const s=shOf(x);return s?s.filter(n=>!paidTabs.has(n)).length/s.length:!x.g||!paidTabs.has(x.g)});L=TB.live.some(t=>t.items.some(x=>!x.v))?billLines(TB,paidTabs.size?"":"Table"):null;if(L)L.splice(L.length-3,0,...paidLines(TB.total),PL.rule())}
-    else{L=billLines(B,"",{noPays:true});L.splice(L.length-3,0,...paidLines(B.total),PL.rule())}
+    if(named&&!isP){const TB=tabBillBy(all,x=>{const s=shOf(x);return s?s.filter(n=>!paidTabs.has(n)).length/s.length:!x.g||!paidTabs.has(x.g)});L=TB.live.some(t=>t.items.some(x=>!x.v))?billLines(TB,paidTabs.size?"":"Table",cx):null;if(L)L.splice(L.length-3,0,...paidLines(TB.total),PL.rule())}
+    else{L=billLines(B,"",Object.assign({noPays:true},cx));L.splice(L.length-3,0,...paidLines(B.total),PL.rule())}
     if(L)
     printJob(rcpPrinter(),"receipt","Receipt "+(isP?"Takeaway "+pno:gname(g)),L,"full",...qrPair());
   }
-  if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`);closeOrder();ticketsChanged();return}
+  if(isP){for(const id in flashes)if(flashes[id].pno===pno)delete flashes[id];renderAlerts();toast(`Takeaway #${pno} paid · ${how}`);shut();ticketsChanged();return}
   const L=leadOf(g),bk=state.bookings[L];
   if(bk)recordVisit(bk,B,gname(g));
   if(bk){dropPend(L);state.done=(state.done||[]).concat([Object.assign({},bk,{label:gname(g),paidAt:now})]).slice(-300);delete state.bookings[L];delete carts[L];delete cartOwner[L];save()}
   unjoinAfter(g);
-  gIdx=null;toast(`Paid · ${how} · table is free again`);closeOrder();ticketsChanged();
+  gIdx=null;toast(`Paid · ${how} · table is free again`);shut();ticketsChanged();
 }
 
 // ---- regulars (recognised by phone or email across all saved days) ----
@@ -7753,7 +7803,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261221231237";const APP_VER=143;   // both stamped by the publish script
+const APP_BUILD="20261222013000";const APP_VER=144;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
