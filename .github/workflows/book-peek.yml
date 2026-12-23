@@ -31,9 +31,9 @@ jobs:
               part = call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&order=coll.asc,id.asc&offset={len(rows)}&limit={step}", headers=A)
               rows += part
               if len(part) < step: break
-          days = ("2026-12-23", "2026-12-24", "2026-12-25")
+          days = ("2026-12-25",)
           keep = [r for r in rows if (r["coll"] in ("plan23", "train_plan23") and r["id"] in days)
-                  or r["coll"] in ("webbook", "settings")
+                  or r["coll"] in ("devices", "tabseen", "presence")
                   or (r["coll"] not in ("plan23", "train_plan23") and any(d in json.dumps(r["data"]) for d in days))]
           with gzip.open("peek.json.gz", "wt", encoding="utf-8") as f: json.dump({"rows": keep}, f)
           print("rows kept per collection:", dict(collections.Counter(r["coll"] for r in keep)))
