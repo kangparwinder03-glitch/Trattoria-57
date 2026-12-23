@@ -1971,7 +1971,7 @@ function renderTiles(){
     if(fk==="qr"){cls="qr";tag="📱 QR order"}
     if(fk==="call"){cls="call";const f=Object.values(flashes).find(x=>x.kind==="call"&&x.tables.some(i=>g.includes(i)));tag=f&&f.what==="bill"?"💷 Bill":f&&f.what==="ready"?"🔔 Food ready":"🙋 Waiter"}
     const bill=act.length?money(billOf(act).total):"";
-    const pre=b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
+    const pre=b&&preDrafts.length&&preDraft(dateKey,b)?`<div class="nxt pre">📝 Food not saved</div>`:b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
     const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭${nq.some(x=>x.pre&&!x.pre.sent)?"📋":""} Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
     sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}${webBk(b)?" webta":""}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b>${webBkBadge(b," in")||`<span>${cap} seats</span>`}</div>
       <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
@@ -3702,12 +3702,49 @@ function renumber(o,n){const p=o.pno;if(!n||n===p)return;
   const c=carts["P"+p];delete carts["P"+p];delete cartOwner["P"+p];carts["P"+n]=c||[];cartOwner["P"+n]="pickup";o.pno=n;o.lead="P"+n;
   if(ord===o){renderOrder();toast(`${o.walk?"Bar":"Takeaway"} number is #${n} (another order took #${p})`,4000)}}
 function cart(){if(ord.pre)return ord.pre.cart;return carts[ord.lead]||(carts[ord.lead]=[])}
-function startPre(ref){const b=bkRef(state,ref),p=b&&b.pre;ord.pre={ref,L:ord.lead,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p&&dateKey>todayKey()?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu"}
-function closeOrder(){$("ordOv").classList.remove("show");ord=null;sheetGroup=null;render();applySnapshotLater()}
+function startPre(ref){const b=bkRef(state,ref),p=b&&b.pre;ord.pre={ref,L:ord.lead,key:dateKey,cart:p?JSON.parse(JSON.stringify(p.items)):[],when:p&&dateKey>todayKey()?p.when:"day"};ord.note=p?p.note:"";ord.review=!!p;ord.tab="menu";
+  if(!b)return;const P=ord.pre;P.who=preWhoIs(b);P.base=preSig(P.cart,ord.note,P.when);
+  const d=preDraft(dateKey,b);if(!d)return;
+  P.cart=d.cart;ord.note=d.note;if(dateKey>todayKey())P.when=d.when;ord.review=true;
+  toast(`📋 This pre-order was typed in here but not saved: ${preCount({items:d.cart})} dishes are back. Tap Save pre-order`,6000)}
+// ---- unsaved pre-orders (23 Dec 2026): Bar 9's Christmas Day food was typed in twice and lost, because closing the order screen before Save
+// dropped it without a word. What's typed is now kept on this tablet until it's saved, and leaving the screen asks to save it.
+const preWhoIs=b=>({rc:okRef(b.ref)?b.ref:"",tn:(b.time||"")+"|"+((b.guests[0]||{}).name||"")});   // the party, whatever table or place in line it's moved to
+const preIs=(w,b)=>!!(w&&b)&&(w.rc&&okRef(b.ref)?w.rc===b.ref:w.tn===preWhoIs(b).tn);
+const preSig=(cart,note,when)=>JSON.stringify([cart.map(x=>[x.n,x.q,(x.note||"").trim(),x.g||"",x.xa||0,!!x.wm,!!x.ws]),(note||"").trim(),when]);
+const preUnsaved=()=>{const P=ord&&ord.pre;return !!(P&&P.who&&!P.done&&P.cart.length&&preSig(P.cart,ord.note,P.when)!==P.base)};
+let preDrafts=(()=>{try{const v=JSON.parse(localStorage.getItem(LK+"predrafts")||"[]");return (Array.isArray(v)?v:[]).filter(d=>d&&d.key>=todayKey()&&d.who&&Array.isArray(d.cart))}catch(e){return []}})();
+const putDrafts=()=>{try{localStorage.setItem(LK+"predrafts",JSON.stringify(preDrafts))}catch(e){}};
+const dropDraft=(key,w)=>{const n=preDrafts.length;preDrafts=preDrafts.filter(d=>!(d.key===key&&(w.rc&&d.who.rc?w.rc===d.who.rc:w.tn===d.who.tn)));if(preDrafts.length!==n)putDrafts()};
+// the unsaved food typed on this tablet for a booking. A pre-order saved after it was typed (here or on another tablet) wins.
+function preDraft(key,b){const d=preDrafts.find(x=>x.key===key&&preIs(x.who,b));if(!d||b.pre&&(b.pre.sent||b.pre.ver>d.at))return null;
+  const cart=JSON.parse(JSON.stringify(d.cart)).filter(x=>x&&ITEMS[x.n]);return cart.length?{cart,note:str(d.note,200),when:d.when==="before"?"before":"day"}:null}
+function keepPre(){const P=ord&&ord.pre;if(!P||!P.who||P.done)return;
+  if(!preUnsaved()){dropDraft(P.key,P.who);P.kept="";return}
+  const sig=preSig(P.cart,ord.note,P.when);if(P.kept===sig)return;P.kept=sig;dropDraft(P.key,P.who);
+  preDrafts.push({key:P.key,who:P.who,cart:JSON.parse(JSON.stringify(P.cart)),note:ord.note||"",when:P.when,at:Date.now()});putDrafts()}
+setInterval(keepPre,1500);addEventListener("pagehide",keepPre);document.addEventListener("visibilitychange",keepPre);
+// the booking being pre-ordered for. It can move while the food is typed in (another tablet books the same table earlier that day): follow
+// the party, so the food never lands on whoever has the table now
+function preBk(){const P=ord&&ord.pre;if(!P)return null;const b=bkRef(state,P.ref);if(!P.who||P.key!==dateKey)return b;
+  if(preIs(P.who,b)){P.who=preWhoIs(b);return b}
+  const x=allBk(state).find(y=>preIs(P.who,y.b));if(!x)return null;
+  P.ref=x.ref;P.who=preWhoIs(x.b);ord.lead=P.L=leadOf(groupFor(x.L));sheetGroup=groupFor(x.L);return x.b}
+const preSaveNow=()=>{ord.review=true;renderOrder();const f=$("oFoot").querySelector('[data-f="send"]');if(f){footLockUntil=0;f.click()}};
+function askPreLeft(P,n){const nm=P.who.tn.slice(P.who.tn.indexOf("|")+1)||"this booking";
+  ask("This pre-order isn't saved yet",`${n} dish${n===1?"":"es"} for ${nm}, ${shortDate(P.key)}${P.who.tn[0]!=="|"?" at "+P.who.tn.split("|")[0]:""}. Save it now? If you cancel, it stays on this tablet and comes back when you open the booking.`,()=>{
+    if(dateKey!==P.key)setDate(P.key);const x=allBk(state).find(y=>preIs(P.who,y.b));if(!x){toast("That booking isn't there any more",4000);return}
+    if($("sheetOv").classList.contains("show"))closeSheet();openOrder(x.L,null,x.ref);preSaveNow()});
+  $("confYes").textContent="📋 Save pre-order"}
+function closeOrder(){const left=preUnsaved()?[ord.pre,preCount({items:ord.pre.cart})]:null;keepPre();if(left)setTimeout(()=>askPreLeft(...left),0);
+  $("ordOv").classList.remove("show");ord=null;sheetGroup=null;render();applySnapshotLater()}
 $("oClose").onclick=closeOrder;
 $("ordOv").addEventListener("pointerdown",e=>{if(e.target===$("ordOv"))closeOrder()});
 document.querySelector("#ordOv .otabs").addEventListener("click",e=>{
   const bt=e.target.closest("button");if(!bt||!ord)return;
+  if(bt.dataset.t==="booking"&&preUnsaved()){keepPre();
+    ask("Save the pre-order first?","Booking details opens as soon as it's saved.",()=>{if(!ord||!ord.pre)return;const P=ord.pre;preSaveNow();if(!ord&&P.done&&bkRef(state,P.ref))openSheet(P.L,P.ref.startsWith("q:")?P.ref:null)});
+    $("confYes").textContent="📋 Save pre-order";return}
   if(bt.dataset.t==="booking"){const L=ord.lead,q=ord.pre&&String(ord.pre.ref).startsWith("q:")?ord.pre.ref:null;$("ordOv").classList.remove("show");ord=null;openSheet(L,q);return}
   ord.tab=bt.dataset.t;ord.review=false;renderOrder();
 });
@@ -3737,6 +3774,7 @@ function renderOrder(){
      (()=>{if(!ord.pickup||ord.walk)return "";const live=ordTickets().filter(t=>!t.closed&&t.pat);if(!live.length)return "";const held=live.filter(t=>t.wait&&t.fireAt);
        return `<div class="ostrip pat"><b>⏰ Collection ${esc(live[0].pat)}${held.length?" · goes to the kitchen at "+timeOf(Math.min(...held.map(t=>t.fireAt))):" · in the kitchen"}</b><button data-pat="change">Change time</button>${held.length?`<button class="cx" data-pat="now">🔥 Send now</button>`:""}</div>`})()+
      (!ord.pickup&&b&&b.pre&&dateKey===todayKey()?preTodayStrip(b):"")+
+     (()=>{const d=!ord.pickup&&b&&!b.walkin&&preDrafts.length&&preDraft(dateKey,b);return d?`<div class="ostrip pre"><b>📝 ${preCount({items:d.cart})} dishes were typed in for this party but never saved</b><button class="go" data-preedit>Open them</button></div>`:""})()+
      (!ord.pickup&&b&&b.walkin&&!ordTickets().length&&!cart().length?`<div class="ostrip"><b>🪑 Walk-in · nothing ordered yet</b><button class="cx" data-end="walkout">🚶 Walked out</button></div>`:"");}
   if(!ord.pickup&&joinedUp(g)&&!ordTickets().length&&!String(ord.pre&&ord.pre.ref).startsWith("q:"))$("oStrip").innerHTML+=`<div class="ostrip"><b>🔗 ${esc(gnameLong(g))} are joined</b><button class="wf" data-blater="1">＋ Book one later</button><button class="cx" data-split="1">✂ Split tables</button></div>`;
   document.querySelector('#ordOv .otabs [data-t="booking"]').style.display=ord.pickup?"none":"";
@@ -7319,16 +7357,16 @@ function preTodayStrip(b){const p=b.pre;
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
   return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv?`<button data-prerp>🖨 Reprint pre-order</button>`:""}
     ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
-async function savePre(){const P=ord.pre,b=bkRef(state,P.ref);
+async function savePre(){const P=ord.pre,b=preBk();
   if(readOnly){toast("View only — you can't save bookings");return}
-  if(!b||P.key!==dateKey){toast("That booking has moved — close and open the table again");return}
+  if(!b||P.key!==dateKey){keepPre();toast("That booking was removed or changed on another tablet. The food is kept on this tablet",5000);return}
   const items=JSON.parse(JSON.stringify(P.cart)),old=b.pre;
   if(!items.length){toast("Add some food first, or tap Remove pre-order");return}
   b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||""});
-  save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenSay(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
+  P.done=true;dropDraft(P.key,P.who);save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenSay(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
 $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
   const w=e.target.closest("[data-prew]");if(w&&ord.pre){ord.pre.when=w.dataset.prew;renderOrder();return}
-  if(e.target.closest("[data-predel]")&&ord.pre){const ref=ord.pre.ref;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=bkRef(state,ref);if(b){delete b.pre;save()}closeOrder();toast("Pre-order removed")});return}
+  if(e.target.closest("[data-predel]")&&ord.pre){const ref=ord.pre.ref;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=bkRef(state,ref);if(b){delete b.pre;save()}if(ord&&ord.pre){ord.pre.done=true;if(ord.pre.who)dropDraft(ord.pre.key,ord.pre.who)}closeOrder();toast("Pre-order removed")});return}
   if(e.target.closest("[data-prerp]")){const g=curGroup(),b=state.bookings[leadOf(g)];if(!b||!b.pre)return;
     const L=preLines(dateKey,{b,g,ref:"b:"+leadOf(g)},false);L.splice(1,0,PL.t("REPRINT","c",1,2));
     for(let i=0;i<kitCopies();i++)printJob("kitchen","preorder","REPRINT PRE-ORDER "+shortDate(dateKey)+" "+(b.time||""),L,"small",null,null,i>0);return}
@@ -7715,7 +7753,7 @@ addEventListener("resize",()=>{fit();applyCam()});
 
 // ---------- dates ----------
 function setDate(k){
-  layerT="";dateKey=k;$("dateInput").value=k;
+  layerT="";pendingSnap=null;dateKey=k;$("dateInput").value=k;
   const d=new Date(k+"T12:00:00");const today=todayKey();
   $("dateLabel").textContent=k===today?"Today":d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
   setDayBanner();
@@ -7750,6 +7788,7 @@ async function save(){
   try{if(turnTables(state))setTimeout(()=>whenFree(render),0)}catch(e){}
   saveLocal();
   if(!db||readOnly){if(!db)setStatus("local","This device");return}
+  if(pendingSnap&&!dragging){const s=pendingSnap;pendingSnap=null;rebase(s,dateKey);whenFree(render)}   // changes held back while the booking form was open go in first (this saves again if there's anything to send)
   if(writing){again=true;return}
   writing=true;setStatus("saving","Saving…");
   const key=dateKey;markDirty(key,true);
@@ -7772,6 +7811,9 @@ async function save(){
 function rebase(server,key){let mine;
   if(synced&&synced._k===key)mine=planPatch(synced,state);
   else{mine={};const A=server.bookings||{};for(const id in state.bookings||{})if(!A[id])mine["b:"+id]=clone(state.bookings[id]);const Q=server.later||{};for(const id in state.later||{})if(!Q[id])mine["q:"+id]=clone(state.later[id])}   // don't know what the cloud had: keep only tables this tablet added
+  // a booking changed here whose pre-order or deposit was changed on another tablet meanwhile: keep theirs, or this tablet's older copy wipes it
+  for(const k in mine){const m=mine[k];if(!/^[bq]:/.test(k)||!m)continue;const f=st=>st&&(allBk(st).find(x=>preIs(preWhoIs(m),x.b))||{}).b,sv=f(server),bs=f(synced&&synced._k===key?synced:null);if(!sv||!bs)continue;
+    for(const q of ["pre","dep"])if(JSON.stringify(m[q])===JSON.stringify(bs[q])&&JSON.stringify(sv[q])!==JSON.stringify(bs[q])){if(sv[q])m[q]=clone(sv[q]);else delete m[q]}}
   setSynced(server,key);
   let n=Object.keys(mine).length;state=n?applyPlanPatch(server,mine):clone(server);try{n+=checkBkPend()}catch(e){}saveLocal();if(n&&!writing)save();else if(n)again=true}
 function applySnapshotLater(){if(pendingSnap&&!dragging&&!$("sheetOv").classList.contains("show")){const s=pendingSnap;pendingSnap=null;rebase(s,dateKey);afterRemote()}}
@@ -7783,6 +7825,8 @@ function followMoves(){for(const L in carts){if(!carts[L]||!carts[L].length||Str
   const to=Object.keys(state.bookings).find(id=>partyKey(+id)===k);if(to&&to!==L&&!(carts[to]&&carts[to].length)){carts[to]=carts[L];cartOwner[to]=k;delete carts[L];delete cartOwner[L];keepCarts();
     if(ord&&!ord.pickup&&String(ord.lead)===String(L)){ord.lead=+to;sheetGroup=groupFor(+to);toast("Table moved to "+gname(groupFor(+to))+" — your items came too")}}}}
 function afterRemote(){try{if(turnTables(state))setTimeout(save,0)}catch(e){}try{followMoves()}catch(e){}whenFree(render);
+  if(ord&&ord.pre&&$("ordOv").classList.contains("show")){const was=ord.pre.ref,nm=ord.pre.who&&ord.pre.who.tn.split("|")[1];
+    if(!preBk()){keepPre();ord.pre.done=true;closeOrder();toast(`🔔 ${nm||"That"} booking was removed on another tablet`,5000)}else if(ord.pre.ref!==was)renderOrder();return}
   if(ord&&!ord.pickup&&$("ordOv").classList.contains("show")){const g=groupFor(ord.lead);
     if(!state.bookings[leadOf(g)]&&!activeFor(g).length){const n=gname(g);delete carts[ord.lead];closeOrder();toast("🔔 "+n+" was paid & cleared on another tablet",4000)}}}
 function subscribe(){
@@ -7994,7 +8038,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261223154329";const APP_VER=149;   // both stamped by the publish script
+const APP_BUILD="20261223175050";const APP_VER=150;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
