@@ -32,9 +32,16 @@ jobs:
               rows += part
               if len(part) < step: break
           days = ("2026-12-25",)
-          keep = [r for r in rows if (r["coll"] in ("plan23", "train_plan23") and r["id"] in days)
-                  or r["coll"] in ("devices", "tabseen", "presence")
-                  or (r["coll"] not in ("plan23", "train_plan23") and any(d in json.dumps(r["data"]) for d in days))]
+          # a pre-order typed today that landed on another day, table or today's orders by mistake
+          T0 = 1798000000000   # 23 Dec 2026, 04:26
+          keep = []
+          for r in rows:
+              d = r["data"] if isinstance(r["data"], dict) else {}
+              if r["coll"] in ("plan23", "train_plan23"):
+                  hit = {k: v for k, v in d.items() if isinstance(v, dict) and isinstance(v.get("pre"), dict) and (v["pre"].get("ver") or 0) > T0}
+                  if hit and r["id"] not in days: keep.append({**r, "data": hit})
+                  elif r["id"] in days: keep.append(r)
+              elif r["coll"] in ("tickets", "train_tickets") and (d.get("createdAt") or 0) > T0 and "Christmas Menu" in json.dumps(d, ensure_ascii=False): keep.append(r)
           with gzip.open("peek.json.gz", "wt", encoding="utf-8") as f: json.dump({"rows": keep}, f)
           print("rows kept per collection:", dict(collections.Counter(r["coll"] for r in keep)))
           PY
