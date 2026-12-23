@@ -2098,16 +2098,18 @@ stage.addEventListener("wheel",e=>{if(e.target.closest("#tilesView"))return;e.pr
 function startDrag(e,id,el){
   e.preventDefault();
   el.setPointerCapture(e.pointerId);
-  const f=unproject(e.clientX,e.clientY),t=state.tables[id];
-  dragging={pid:e.pointerId,id,el,ox:f.x-t.x,oy:f.y-t.y,sx:e.clientX,sy:e.clientY,moved:false,x:t.x,y:t.y,bx:t.x,by:t.y,target:null,label:null,tgtAt:0};
+  const v=layerT?layerState(state,layerT):null,f=unproject(e.clientX,e.clientY),t=(v||state).tables[id];
+  dragging={v,pid:e.pointerId,id,el,ox:f.x-t.x,oy:f.y-t.y,sx:e.clientX,sy:e.clientY,moved:false,x:t.x,y:t.y,bx:t.x,by:t.y,target:null,label:null,tgtAt:0};
 }
 // dragging: the finger can fire several moves per screen frame — only do the work once per frame
 let dragEv=null,dragRaf=0;
 function moveDrag(e){
-  const d=dragging;if(layerT)return;   // another time of day: tables are joined on the booking, not by dragging
+  const d=dragging;
   if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<7)return;
   dragEv={clientX:e.clientX,clientY:e.clientY};if(!dragRaf)dragRaf=requestAnimationFrame(()=>{dragRaf=0;if(dragging&&dragEv)dragFrame(dragEv)})}
-function dragFrame(e){
+// with a time picked above the plan, the drag works on the room as it stands then
+function dragFrame(e){const v=dragging&&dragging.v;if(!v){dragFrame1(e);return}const st=state;state=v;try{dragFrame1(e)}finally{state=st}}
+function dragFrame1(e){
   const d=dragging;
   if(!d.moved){d.moved=true;d.el.classList.add("lift");d.el.style.pointerEvents="none";
     labelsEl.querySelectorAll(".glabel").forEach(l=>{if(l.dataset.g.split(",").includes(String(d.id)))l.style.display="none"});
@@ -2142,6 +2144,7 @@ function endDrag(e){
   const d=dragging;dragging=null;ghost.style.display="none";tablesEl._h=labelsEl._h=null;   // a drag moves elements directly — always redraw after
   if(!d.moved){swallowClicks(450);tableTap(d.id);return}
   if(readOnly){render();toast("View only — you can't move tables");return}
+  if(d.v){if(layerT)dropAtTime(d);else render();applySnapshotLater();return}
   const wasGrouped=groupFor(d.id).length>1;
   if(d.nojoin&&!d.target)toast(T[d.id].join&&T[d.nojoin].join?"Round and square tables can't be joined":"That table can't be joined");
   if(d.target){
@@ -2262,6 +2265,28 @@ function renderLayers(){const el=$("layerBar");if(!el)return;const ts=layerTimes
 function layerTap(id){const v=layerState(state,layerT),g=unitsOf(v.groups).find(u=>u.includes(id))||[id],ref=v.refs[leadOf(g)];
   if(!ref)openSheet(g[0],"add",{w:g,t:layerT});
   else if(ref.startsWith("q:"))openSheet(state.later[ref.slice(2)].table,ref);else openSheet(+ref.slice(2))}
+// 23 Dec 2026: give a saved booking other tables for its own time only (3pm on 12+13 while someone else has 13 at 12).
+// The one on the table now goes back in line with its new tables; it's put straight on again if they're all free before it.
+function setBkTables(ref,w){const b=bkRef(state,ref);if(!b||!w.length)return "";w=w.slice();
+  if(ref.startsWith("q:")){b.table=leadOf(w);b.tb=w;turnTables(state)}
+  else{const L=+ref.slice(2);delete state.bookings[L];dropPend(L);const id=newLaterId();state.later[id]=Object.assign({},b,{table:leadOf(w),tb:w,id});turnTables(state)}
+  save();return gname(w)}
+// a table dragged with a time picked above the plan (d.v = the room at that time): it's joined, or taken away, for that time only
+function dropAtTime(d){const v=d.v,at=layerT,us=unitsOf(v.groups),own=us.find(u=>u.includes(d.id))||[d.id],no=(m,ms)=>{render();toast(m,ms||5000)};
+  if(d.nojoin&&!d.target)return no(T[d.id].join&&T[d.nojoin].join?"Round and square tables can't be joined":"That table can't be joined");
+  const who=ref=>{const b=bkRef(state,ref);return b&&b.guests[0]&&b.guests[0].name||"a booking"},stuck=ref=>{const b=bkRef(state,ref);return !b||b.walkin||ref.startsWith("b:")&&seatedNow(state,tablesOf(state,Object.assign({table:+ref.slice(2)},b)))};
+  let w,ref;
+  if(d.target){const tg=us.find(u=>u.includes(d.target))||[d.target];if(tg.includes(d.id))return render();
+    w=tg.concat(own);ref=[...new Set([v.refs[leadOf(tg)],v.refs[leadOf(own)]].filter(Boolean))];
+    if(joinedUp(own)&&v.refs[leadOf(own)])return no(`${tname(d.id)} is part of ${gname(own)} for ${who(v.refs[leadOf(own)])}. To add ${gname(tg)}, drag it onto ${gname(own)}`);
+    if(ref.length>1)return no(`${gname(tg)} and ${gname(own)} are both booked around ${at} (${ref.map(who).join(", ")}). Move or cancel one of them first`);
+    if(!layoutFrom(v.groups.filter(g=>!g.some(i=>w.includes(i))).concat([w])).ok)return no("Those tables don't fit together there. Try joining from another table");
+    ref=ref[0];if(!ref){render();openSheet(leadOf(w),"add",{w,t:at});toast(`${gname(w)} joined for ${at}: add the booking and Save`,5000);return}}
+  else{if(!joinedUp(own))return render();ref=v.refs[leadOf(own)];const off=piecesOf(own).find(p=>p.includes(d.id));w=own.filter(i=>!off.includes(i));
+    if(!ref)return no(`Tap ${dateKey===todayKey()?"Now":"First bookings"} to split these tables`)}
+  if(stuck(ref))return no(`${who(ref)} is already at the table. Tap Now to change it`);
+  const cl=clashesAt(state,w,bkRef(state,ref).time,ref);if(cl.length)return no(`${gname(w)} also has ${clashTxt(cl)}`);
+  const n=who(ref),tm=bkRef(state,ref).time,g=setBkTables(ref,w);render();toast(`${n}, ${tm}: now on ${g} · ${seatsOf(w)} seats`,5000)}
 // sheetSlot: null = the booking on the table now · "q:<id>" = one of its later bookings · "add" = a new later booking · "first" = seat a walk-in ahead of the booking due
 let sheetSlot=null;
 // the tables picked for a later booking (or a walk-in going on in front); null = the whole table or join
@@ -2499,13 +2524,17 @@ $("shJoin").onclick=()=>{
   const fits=o=>layoutFrom(state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)])).ok;   // only offer tables that can really go next to this one
   const free=unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&canJoin(g,o)&&(!state.bookings[leadOf(o)]||!state.bookings[leadOf(o)].walkin&&farApart(state.bookings[L],state.bookings[leadOf(o)])&&tMin(state.bookings[L].time)<tMin(state.bookings[leadOf(o)].time))&&!activeFor(o).length&&fits(o))
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,12);
+  // tables taken at another time that day but free for this booking: joined for its own time only (12:00 on 13, then 12+13 at 15:00)
+  const bk0=state.bookings[L],apart=bk0&&!sheetSlot&&!bk0.walkin&&!activeFor(g).length&&tMin(bk0.time)!=null?unitsOf(state.groups).filter(u=>!u.some(i=>g.includes(i))&&allBk(state).some(x=>x.g.some(i=>u.includes(i)))).flatMap(u=>joinedUp(u)?piecesOf(u.filter(i=>!isSpare(i))):[u])
+    .filter(o=>!free.some(x=>x.o.some(i=>o.includes(i)))&&canJoin(g,o)&&!clashesAt(state,o,bk0.time,"b:"+L).length&&layoutFrom([g.concat(o)]).ok)
+    .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,8):[];
   // spare tables still in storage that can stand next to this table go at the top
   const inUse=new Set(state.groups.flat()),spares=["tb","round"].map(ch=>SPARES.filter(i=>T[i].ch===ch&&!inUse.has(i)).map(i=>[i]).find(o=>canJoin(g,o)&&fits(o))).filter(Boolean);
   // booked tables nearby that can be merged into this table's booking (not ones already eating)
   const here=state.bookings[L],merge=here&&!sheetSlot?unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&canJoin(g,o)&&state.bookings[leadOf(o)]&&!activeFor(o).length&&fits(o))
     .map(o=>{const p=homePos(leadOf(o));return {o,d:Math.hypot(p.x-hp.x,p.y-hp.y)}}).sort((a,b)=>a.d-b.d).slice(0,8):[];
   const noRoom=!spares.length&&SPARES.some(i=>!inUse.has(i))?`<div class="note">No room on the plan for an extra table next to ${esc(gname(g))}. Add it to a table nearby, or move this party to a table with more space.</div>`:"";
-  if(!free.length&&!spares.length&&!merge.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
+  if(!free.length&&!spares.length&&!merge.length&&!apart.length){toast("No more tables fit next to "+gname(g)+" — try starting the group from another table");return}
   closeSheet();
   openX("join","🔗 Join "+gname(g)+" with…","Nearest free tables first",ev=>{
     const m=ev.target.closest("[data-jm]");
@@ -2523,14 +2552,19 @@ $("shJoin").onclick=()=>{
         if(commit(ng,new Set(o2)))toast(`${gname(g2.concat(o2))} joined · one booking of ${r.b.size}`,5000);
         else{state.bookings[La]=keepA;state.bookings[Lo]=keepO;render()}});
       return}
+    const ja=ev.target.closest("[data-ja]");
+    if(ja){const o=ja.dataset.ja.split(",").map(Number),bn=state.bookings[L];closeX();
+      if(!bn||bn.walkin||bn.time!==bk0.time||activeFor(groupFor(L)).length||groupFor(L).join()!==g.join()||clashesAt(state,o,bn.time,"b:"+L).length){toast("Those tables just changed — try again");return}
+      const n=setBkTables("b:"+L,g.concat(o));render();toast(`${n} joined for ${bn.time} only · ${seatsOf(g.concat(o))} seats`,5000);return}
     const b=ev.target.closest("[data-jn]");if(!b)return;
     const o=b.dataset.jn.split(",").map(Number);closeX();
     const ng=state.groups.filter(x=>!x.some(i=>g.includes(i)||o.includes(i))).concat([g.concat(o)]);
     if(commit(ng,new Set(o)))toast((isSpare(o[0])?tlabel(o[0])+" added to "+gname(g):gname(g.concat(o))+" joined")+" · "+seatsOf(g.concat(o))+" seats")});
   const mergeHtml=merge.length?`<div class="gl-title"><span>🔀 Merge a booked table into this booking</span></div><div class="hubg">${merge.map(({o})=>{const ob=state.bookings[leadOf(o)],nm=(ob.guests.find(x=>x.name.trim())||{}).name||"Guest";
       return `<button data-jm="${o.join(",")}"><span class="ic">🔀</span><b>${esc(gname(o))} · ${esc(nm)}</b><small>${esc(ob.time||"—")} · ${partyOf(ob)} guests${ob.pre&&!ob.pre.sent?" · 📋":""}</small></button>`}).join("")}</div>`:"";
-  $("xBody").innerHTML=mergeHtml+noRoom+(spares.length?`<div class="gl-title"><span>➕ Bring out an extra table</span></div><div class="hubg">${spares.map(o=>`<button data-jn="${o.join(",")}" class="spare"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>Extra ${T[o[0]].ch==="round"?"round":"square"} table</b><small>${seatsOf(o)} seats · ${esc(tname(o[0]))}</small></button>`).join("")}</div>`:"")+
-    (free.length&&(spares.length||merge.length)?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats${state.bookings[leadOf(o)]?" · then booked "+esc(state.bookings[leadOf(o)].time):""}</small></button>`).join("")}</div>`;
+  const apartHtml=apart.length?`<div class="gl-title"><span>🕐 Free at ${esc(bk0.time)} · joined for this booking only</span></div><div class="hubg">${apart.map(({o})=>`<button data-ja="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats · also booked ${esc(allBk(state).filter(x=>x.g.some(i=>o.includes(i))).map(x=>x.b.time).join(", "))}</small></button>`).join("")}</div>`:"";
+  $("xBody").innerHTML=apartHtml+mergeHtml+noRoom+(spares.length?`<div class="gl-title"><span>➕ Bring out an extra table</span></div><div class="hubg">${spares.map(o=>`<button data-jn="${o.join(",")}" class="spare"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>Extra ${T[o[0]].ch==="round"?"round":"square"} table</b><small>${seatsOf(o)} seats · ${esc(tname(o[0]))}</small></button>`).join("")}</div>`:"")+
+    (free.length&&(spares.length||merge.length||apart.length)?`<div class="gl-title"><span>Tables on the floor</span></div>`:"")+`<div class="hubg">${free.map(({o})=>`<button data-jn="${o.join(",")}"><span class="ic">${T[o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(o))}</b><small>${seatsOf(o)} seats${state.bookings[leadOf(o)]?" · then booked "+esc(state.bookings[leadOf(o)].time):""}</small></button>`).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`;
 };
 const splitUnits=g=>pairName(g)?g.map(i=>[i]):piecesOf(g);
@@ -7960,7 +7994,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261223135030";const APP_VER=148;   // both stamped by the publish script
+const APP_BUILD="20261223154329";const APP_VER=149;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
