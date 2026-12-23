@@ -1626,9 +1626,14 @@ function cleanSpDays(a){const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forE
 let spDays=[];
 function hoursOnDay(k){const x=spDays.find(y=>y.d===k);if(x)return x.open?[x.from,x.to]:null;return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]}
 const t12h=t=>{if(t==="12:00")return "12 noon";let[h,m]=t.split(":").map(Number);const ap=h>=12?"pm":"am";h=h%12||12;return h+(m?":"+String(m).padStart(2,"0"):"")+ap};
+// days with fixed sittings (owner, 23 Dec 2026): booking on the till starts at these times, any other time can still be picked.
+// Pre-orders for that day print in the kitchen at "pre" instead of the usual time in Settings, which is after the first sitting.
+const SITTINGS={"2026-12-25":{n:"Christmas Day",at:["12:00","15:00"],pre:"10:30"}};
+const sitAt=k=>(SITTINGS[k]||{at:[]}).at;
 // the floor plan's date banner: "Special opening 12 noon to 8pm" / "Closed: Christmas Day" / "Normally closed"
-function dayNote(k){const x=spDays.find(y=>y.d===k);
-  if(x)return x.open?`🟢 Special opening ${t12h(x.from)} to ${t12h(x.to)}${x.why?" · "+x.why:""}`:`⛔ Closed${x.why?": "+x.why:" (special day)"}`;
+function dayNote(k){const x=spDays.find(y=>y.d===k),S=SITTINGS[k],sit=S?`🎄 ${S.n} sittings ${S.at.map(t12h).join(" and ")}`:"";
+  if(S&&!x)return sit;
+  if(x)return x.open?`🟢 Special opening ${t12h(x.from)} to ${t12h(x.to)}${x.why?" · "+x.why:""}${sit?" · "+sit:""}`:`⛔ Closed${x.why?": "+x.why:" (special day)"}`;
   return WEEK_HOURS[new Date(k+"T12:00:00").getDay()]?"":"⛔ Normally closed"}
 function cleanGroups(gs){
   const seen=new Set(),out=[];
@@ -2152,7 +2157,9 @@ function endDrag(e){
 
 // ---------- sheet ----------
 const TIMES=[];for(let h=12;h<=22;h++)for(const m of ["00","30"])TIMES.push(String(h).padStart(2,"0")+":"+m);
-$("fTime").innerHTML=`<option value="">—</option>`+TIMES.map(t=>`<option>${t}</option>`).join("");
+// the times to pick on day k: on a day with sittings those come first, then every other time
+const timeOpts=k=>{const S=sitAt(k),o=l=>l.map(t=>`<option>${t}</option>`).join("");return S.length?`<optgroup label="Sittings">${o(S)}</optgroup><optgroup label="Other times">${o(TIMES.filter(t=>!S.includes(t)))}</optgroup>`:o(TIMES)};
+$("fTime").innerHTML=`<option value="">—</option>`+timeOpts("");
 function groupFor(id){return groupsOf(state.tables).find(g=>g.includes(id))}
 // ---- table turns: one table can hold several bookings in a day (e.g. 17:00 then 19:00) ----
 // state.bookings[lead] is the party on (or due at) the table now; the rest wait in state.later and move up when the table frees.
@@ -2238,8 +2245,8 @@ const GAP2=()=>Math.max(120,turnMins());   // the next sitting offered on a tabl
 const hm2=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 // ---- the floor plan by time: tap 17:00 or 19:00 above the plan to see how the room stands then ----
 let layerT="";
-function layerTimes(st){const s=new Set();let any=Object.keys(st.later||{}).length>0;
-  for(const x of allBk(st)){const t=tMin(x.b.time);if(t==null)continue;if(!x.b.walkin)s.add(t);if(joinedUp(x.g)){any=true;const n=Math.ceil((t+GAP2())/30)*30;if(n<=22*60)s.add(n)}}
+function layerTimes(st){const S=sitAt(dateKey),s=new Set(S.map(tMin));let any=S.length>0||Object.keys(st.later||{}).length>0;
+  for(const x of allBk(st)){const t=tMin(x.b.time);if(t==null)continue;if(!x.b.walkin)s.add(t);if(joinedUp(x.g)&&!S.length){any=true;const n=Math.ceil((t+GAP2())/30)*30;if(n<=22*60)s.add(n)}}
   if(!any)return [];
   const d=new Date(),now=dateKey===todayKey()?(d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes():-1;
   return [...s].filter(t=>t>now).sort((a,b)=>a-b).map(hm2)}
@@ -2286,11 +2293,12 @@ function openSheet(id,slot,opt){
   const nowT=(()=>{const d=new Date();let h=d.getHours(),m=d.getMinutes()<30?"30":"00";if(m==="00")h++;return String(Math.min(22,Math.max(12,h))).padStart(2,"0")+":"+m})();
   const day=day0;
   // the next sitting is 2 hours after the last one on those tables; on a joined table the first of its tables that's free then is picked
-  const nextT=w=>{const ts=allBk(state).filter(x=>x.g.some(i=>w.includes(i))).map(x=>tMin(x.b.time)).filter(x=>x!=null);if(!ts.length)return "19:30";return hm2(Math.min(Math.ceil((Math.max(...ts)+GAP2())/30)*30,22*60))};
+  const nextT=w=>{const ts=allBk(state).filter(x=>x.g.some(i=>w.includes(i))).map(x=>tMin(x.b.time)).filter(x=>x!=null);const S=sitAt(dateKey).find(s=>ts.every(t=>Math.abs(t-tMin(s))>=turnMins()));if(S)return S;if(!ts.length)return "19:30";return hm2(Math.min(Math.ceil((Math.max(...ts)+GAP2())/30)*30,22*60))};
   let afterT=opt&&opt.t||nextT(g);
   if(sheetSlot==="add"&&!(opt&&opt.w)&&joinedUp(g)){const c=piecesOf(g.filter(i=>!isSpare(i))).map(p=>({p,t:nextT(p)})).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0)[0];sheetPick=c.p;afterT=c.t}
   sheetHead();const cap=seatsOf(sheetTb())+xcN();
-  $("fTime").value=b?b.time:sheetSlot==="add"?afterT:(dateKey===todayKey()?nowT:"19:30");$("fNotes").value=b?b.notes:"";
+  $("fTime").innerHTML=`<option value="">—</option>`+timeOpts(dateKey);
+  $("fTime").value=b?b.time:sheetSlot==="add"?afterT:(dateKey===todayKey()?nowT:sitAt(dateKey)[0]||"19:30");$("fNotes").value=b?b.notes:"";
   // every booking on this table today, so staff can see the turns and add the next one
   const myRef=later?sheetSlot:sheetSlot?"":"b:"+L;
   $("shDay").innerHTML=day.length?`<div class="tday"><div class="tdh"><b>This table today</b><small>kept ${turnTxt(turnMins())} per booking</small></div><div class="tdl">`+
@@ -2604,7 +2612,7 @@ function hhActive(){const h=settings&&settings.hh;if(!h||!h.on)return false;cons
 function priceOf(n){const it=ITEMS[n];if(!it)return 0;if(hhActive()&&settings.hh.cats.includes(it.cat))return Math.round(it.p*(100-settings.hh.pct))/100;return it.p}
 const PRE_TIMES=["10:00","11:00","12:00","13:00","14:00","14:30","15:00","15:30","16:00","17:00"];
 function cleanPreAt(v){return PRE_TIMES.includes(v)?v:"15:00"}
-const preAt=()=>cleanPreAt(settings.preAt);
+const preAt=k=>(SITTINGS[k]||{}).pre||cleanPreAt(settings.preAt);   // k = the day it prints on
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:90}
 let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,depositPolicy:"",review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:90,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
@@ -5435,6 +5443,10 @@ $("bkBody").addEventListener("click",e=>{
   if(k!==dateKey){setDate(k);toast("Showing "+dayLabel(k));setTimeout(go,700)}else go()});
 // new booking form
 let nb={w:null,join:false,day:null,enq:null};
+// fill the time list for the picked date: the first sitting on a day with sittings, else 19:00
+function nbTimes(){const k=$("nbDate").value;$("nbTime").innerHTML=timeOpts(k);$("nbTime").value=sitAt(k)[0]||"19:00";$("nbTime").dataset.k=k}
+// the date was changed in the form: the list changes only when either day has sittings, so a time already picked stays otherwise
+function nbDateTimes(){const k=$("nbDate").value,was=$("nbTime").dataset.k||"";if(k===was)return;if(sitAt(k).length||sitAt(was).length)nbTimes();else $("nbTime").dataset.k=k}
 async function nbRefresh(){
   const k=$("nbDate").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
   const size=+$("nbSize").value||2,tm=$("nbTime").value;const st=await loadDay(k);if(k!==$("nbDate").value||tm!==$("nbTime").value)return;nb.day=st;
@@ -5462,7 +5474,7 @@ async function nbRefresh(){
 }
 function openNewBooking(){
   const t=todayKey();$("nbDate").value=dateKey>=t?dateKey:t;$("nbDate").min=t;
-  $("nbTime").innerHTML=TIMES.map(x=>`<option>${x}</option>`).join("");$("nbTime").value="19:00";
+  nbTimes();
   $("nbSize").innerHTML=sizeOpts();$("nbSize").value="2";
   ["nbName","nbPhone","nbEmail","nbNotes"].forEach(id=>$(id).value="");nb.w=null;nb.join=false;nb.enq=null;$("nbReg").innerHTML="";guestIndex();
   $("bkOv").classList.remove("show");$("nbOv").classList.add("show");nbRefresh();
@@ -5470,6 +5482,7 @@ function openNewBooking(){
 $("bkNew").onclick=openNewBooking;
 $("nbClose").onclick=()=>$("nbOv").classList.remove("show");
 $("nbBack").onclick=()=>{$("nbOv").classList.remove("show");openBookings()};
+$("nbDate").addEventListener("change",nbDateTimes);
 ["nbDate","nbSize","nbTime"].forEach(id=>$(id).addEventListener("change",nbRefresh));
 $("nbTables").addEventListener("click",e=>{const j=e.target.closest("[data-nbjoin]");if(j){nb.join=j.dataset.nbjoin==="1";nb.w=null;nbRefresh();return}
   const b=e.target.closest("button[data-w]");if(!b)return;const w=b.dataset.w.split(",").map(Number);
@@ -6247,7 +6260,7 @@ function renderBkEnq(){const el=$("bkEnq");if(!el||!$("bkOv").classList.contains
   const e=$("bkBody").querySelector(".empty");if(e)e.hidden=!!el.innerHTML}
 // open the new-booking form filled in from a confirmed enquiry; saving it marks the enquiry as on the floor plan
 function enqToBooking(id){const q=enqStore.docs[id];if(!q)return;closeX();openNewBooking();nb.enq=id;
-  if(/^\d{4}-\d{2}-\d{2}$/.test(q.date||"")&&q.date>=todayKey())$("nbDate").value=q.date;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(q.date||"")&&q.date>=todayKey()){$("nbDate").value=q.date;nbDateTimes()}
   const tm=String(q.time||"");if(/^\d\d:\d\d$/.test(tm)){if(!TIMES.includes(tm))$("nbTime").insertAdjacentHTML("beforeend",`<option>${tm}</option>`);$("nbTime").value=tm}
   const sz=Math.max(1,Math.min(MAXPARTY,+q.size||2));$("nbSize").innerHTML=sizeOpts(sz);$("nbSize").value=String(sz);
   $("nbName").value=q.name||"";$("nbPhone").value=q.phone||"";$("nbEmail").value=q.email||"";$("nbNotes").value=("Large party (confirmed)"+(q.notes?" · "+q.notes:"")).slice(0,200);
@@ -7254,12 +7267,12 @@ const PL={t:(t,a,b,s)=>({t:String(t),a:a||"l",b:b?1:0,s:s||1}),lr:(l,r,b,s)=>Obj
 // ---- party pre-orders: the order screen, the PRE-ORDER kitchen ticket and printing it at the set time ----
 const preCount=p=>p&&Array.isArray(p.items)?p.items.filter(x=>!isDeal(x.n)).reduce((a,x)=>a+(x.q||1),0):0;   // a set menu / deal line is only its price: its dishes are counted
 const preDay=(key,p)=>p.when==="before"?addDays(key,-1):key;
-const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt()+":00").getTime();
+const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt(preDay(key,p))+":00").getTime();
 const preWhenSay=(key,p)=>Date.now()>=preDue(key,p)?"straight away":preWhenTxt(key,p);   // print time already passed: the next check prints it
-function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt()}
+function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt(d)}
 function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
   return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}</b>
-    ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt()}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt()}</button>`:""}
+    ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt(day)}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt(addDays(day,-1))}</button>`:""}
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
     <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
 // a pre-order's dishes by guest: [[name, items]…], the table's shared ones last as "Table"; none named → []
@@ -7339,7 +7352,7 @@ let preBusy=false,preTmrAt=0;
 async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;preBusy=true;
   try{const t=todayKey(),keys=[t];
     // tomorrow's "print the day before" ones: only after today's print time, and only every 10 minutes (each check downloads tomorrow's plan)
-    if(Date.now()>=new Date(t+"T"+preAt()+":00").getTime()&&(dateKey===addDays(t,1)||Date.now()-preTmrAt>=600000)){keys.push(addDays(t,1));if(dateKey!==addDays(t,1))preTmrAt=Date.now()}
+    if(Date.now()>=new Date(t+"T"+preAt(t)+":00").getTime()&&(dateKey===addDays(t,1)||Date.now()-preTmrAt>=600000)){keys.push(addDays(t,1));if(dateKey!==addDays(t,1))preTmrAt=Date.now()}
     for(const key of keys){const st0=await loadDay(key);
     for(const x of preList(st0)){const p=x.b.pre;if(p.sent||!p.ver||p.pv===p.ver||Date.now()<preDue(key,p))continue;
       const id="pre-"+key+"-"+x.ref.replace(":","")+"-"+p.ver;
@@ -7947,7 +7960,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261222141000";const APP_VER=147;   // both stamped by the publish script
+const APP_BUILD="20261223135030";const APP_VER=148;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
