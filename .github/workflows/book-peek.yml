@@ -31,7 +31,7 @@ jobs:
               part = call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&order=coll.asc,id.asc&offset={len(rows)}&limit={step}", headers=A)
               rows += part
               if len(part) < step: break
-          days = ("2026-12-25",)
+          days = ("2026-12-24", "2026-12-25")
           # a pre-order typed today that landed on another day, table or today's orders by mistake
           T0 = 1798000000000   # 23 Dec 2026, 04:26
           keep = []
@@ -41,6 +41,7 @@ jobs:
                   hit = {k: v for k, v in d.items() if isinstance(v, dict) and isinstance(v.get("pre"), dict) and (v["pre"].get("ver") or 0) > T0}
                   if hit and r["id"] not in days: keep.append({**r, "data": hit})
                   elif r["id"] in days: keep.append(r)
+              elif r["coll"] in ("settings", "devices", "partyreq") or (r["coll"] == "webbook" and "2026-12-24" in json.dumps(d)): keep.append(r)
               elif r["coll"] in ("tickets", "train_tickets") and (d.get("createdAt") or 0) > T0 and "Christmas Menu" in json.dumps(d, ensure_ascii=False): keep.append(r)
           with gzip.open("peek.json.gz", "wt", encoding="utf-8") as f: json.dump({"rows": keep}, f)
           print("rows kept per collection:", dict(collections.Counter(r["coll"] for r in keep)))
