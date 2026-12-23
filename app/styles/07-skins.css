@@ -1,0 +1,101 @@
+/* ===== Skins (Settings → Look of the app on THIS device). Classic = none of this. Only colours and finish change, never sizes or positions. ===== */
+.skinrow{display:flex;gap:6px;flex-wrap:wrap}
+.skinrow button{flex:1;min-width:110px;border:1.5px solid var(--parch2);background:#fffaf0;border-radius:12px;padding:10px 8px;font-weight:700;font-size:13px;color:var(--ink)}
+.skinrow button.on{background:var(--olive-dk);border-color:var(--olive-dk);color:#fff}
+
+/* --- Frosted glass: the same warm colours, with see-through frosted bars, buttons and windows --- */
+html.skin-glass body,html.skin-glass #stage{background:
+  radial-gradient(40% 45% at 6% 10%,#f3c9a4,transparent 70%),radial-gradient(40% 45% at 94% 6%,#cfdcb4,transparent 70%),
+  radial-gradient(45% 50% at 80% 100%,#f0b89c,transparent 70%),radial-gradient(40% 45% at 8% 100%,#c5d6b0,transparent 70%),
+  linear-gradient(135deg,#f6efe3,#ece3d3)}
+html.skin-glass header,html.skin-glass footer{background:linear-gradient(180deg,rgba(255,253,248,.66),rgba(255,248,236,.44));
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
+  border-color:rgba(184,72,42,.35);box-shadow:0 8px 30px rgba(80,50,20,.12),inset 0 1px 0 rgba(255,255,255,.9)}
+html.skin-glass footer{box-shadow:0 -8px 30px rgba(80,50,20,.1),inset 0 1px 0 rgba(255,255,255,.9)}
+html.skin-glass .vsw,html.skin-glass .datenav,html.skin-glass .status,html.skin-glass .aseg,html.skin-glass .mbtn:not(.on),
+html.skin-glass .ctrls button:not(.on),html.skin-glass .sndbtn:not(.need):not(.on),html.skin-glass .stat:not(.enq),html.skin-glass .hint,
+html.skin-glass .tile,html.skin-glass .cats button:not(.on),html.skin-glass .x,html.skin-glass .btn.sec,html.skin-glass .seg,html.skin-glass .skinrow button:not(.on){
+  background:linear-gradient(165deg,rgba(255,255,255,.66),rgba(255,250,240,.36));border-color:rgba(255,255,255,.85);
+  -webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);
+  box-shadow:0 6px 20px rgba(80,50,20,.1),inset 0 1px 0 rgba(255,255,255,.95)}
+html.skin-glass .vsw a.on,html.skin-glass .aseg button.on,html.skin-glass .btn.pri,html.skin-glass .step button.add,html.skin-glass .ctrls button.on,
+html.skin-glass .skinrow button.on,html.skin-glass .toast{background:linear-gradient(180deg,rgba(78,108,58,.95),rgba(50,70,36,.94));
+  box-shadow:0 6px 18px rgba(50,70,36,.32),inset 0 1px 0 rgba(255,255,255,.35)}
+html.skin-glass .cats button.on,html.skin-glass .mbtn.on{background:linear-gradient(180deg,rgba(204,92,58,.95),rgba(166,69,43,.94));box-shadow:0 6px 18px rgba(166,69,43,.3),inset 0 1px 0 rgba(255,255,255,.4)}
+html.skin-glass .overlay{background:rgba(46,43,31,.32)}
+html.skin-glass .sheet{background:linear-gradient(165deg,rgba(255,253,248,.8),rgba(255,246,232,.64));
+  -webkit-backdrop-filter:blur(32px) saturate(190%);backdrop-filter:blur(32px) saturate(190%);
+  border:1px solid rgba(255,255,255,.9);box-shadow:0 30px 80px rgba(60,30,10,.3),inset 0 1px 0 #fff}
+html.skin-glass .obody,html.skin-glass .cats,html.skin-glass .ofoot,html.skin-glass .otabs button.on{background:rgba(255,255,255,.4)}
+html.skin-glass .otabs button:not(.on),html.skin-glass .misub{background:rgba(255,248,236,.45)}
+html.skin-glass .mi{border-color:rgba(160,130,100,.15)}html.skin-glass .mi.has{background:rgba(220,236,200,.45)}
+html.skin-glass input,html.skin-glass select,html.skin-glass textarea{background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.6));border-color:rgba(255,255,255,.95);
+  box-shadow:inset 0 1px 3px rgba(90,60,20,.08)}
+html.skin-glass .ttop::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(160deg,rgba(255,255,255,.42),rgba(255,255,255,.08) 50%,rgba(255,255,255,0) 70%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px rgba(255,255,255,.3)}
+html.skin-glass .chair .seat{background:linear-gradient(180deg,rgba(255,246,230,.95),rgba(236,214,180,.85));box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8),0 2px 5px rgba(0,0,0,.35)}
+html.skin-glass .chair.on .seat{background:linear-gradient(180deg,#b8cc80,var(--pine-hi))}
+
+/* --- Clean (Apple style): light grey, white cards, one plain font, blue buttons --- */
+html.skin-apple{--wine:#ff9500;--wine2:#c76f00;--wine-hi:#ffad33;--pine:#28a745;--pine-hi:#34c759;--cream:#fff;--tan:#8e8e93;--ink:#1d1d1f;
+  --gold:#ff9f0a;--parch:#f5f5f7;--parch2:#e5e5ea;--olive-dk:#0071e3;--bg1:#f5f5f7;--bg2:#ececf0}
+html.skin-apple *:not(.emo){font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Inter,"Segoe UI",Roboto,sans-serif!important}
+html.skin-apple body{background:#f5f5f7}
+html.skin-apple header,html.skin-apple footer{background:rgba(255,255,255,.8);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);box-shadow:none}
+html.skin-apple header{border-bottom:1px solid rgba(0,0,0,.08)}html.skin-apple footer{border-top:1px solid rgba(0,0,0,.08)}
+html.skin-apple .brand h1{letter-spacing:-.2px;font-weight:600}html.skin-apple .brand h1 em{color:#1d1d1f;font-weight:600}
+html.skin-apple .brand span{letter-spacing:0;text-transform:none;color:#86868b}
+html.skin-apple .vsw,html.skin-apple .datenav,html.skin-apple .status,html.skin-apple .aseg,html.skin-apple .mbtn:not(.on),html.skin-apple .ctrls button:not(.on),
+html.skin-apple .sndbtn:not(.need):not(.on),html.skin-apple .stat:not(.enq),html.skin-apple .hint,html.skin-apple .skinrow button:not(.on){
+  background:#fff;border-color:transparent;box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.05)}
+html.skin-apple .vsw a,html.skin-apple .aseg button,html.skin-apple .mbtn,html.skin-apple .sndbtn,html.skin-apple .cats button,html.skin-apple .btn.pri,html.skin-apple .skinrow button{border-radius:980px}
+html.skin-apple .vsw a{color:#1d1d1f;font-weight:500}html.skin-apple .vsw a.on{color:#fff}
+html.skin-apple .aseg button{color:#1d1d1f;font-weight:500}
+html.skin-apple .stat{border-radius:16px}html.skin-apple .stat b{font-weight:600;color:#1d1d1f}
+html.skin-apple .stat span{letter-spacing:0;text-transform:none;font-size:12px;color:#6e6e73}
+html.skin-apple .stat.w b,html.skin-apple .stat.g b{color:#1d1d1f}
+html.skin-apple #stage{background:#f5f5f7}
+html.skin-apple .zone.din{background:#e8e8ed}
+html.skin-apple .zone.bar{background:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 80px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 2px,transparent 2px 80px),#dedee3}
+html.skin-apple .zlabel{color:rgba(0,0,0,.16)}
+html.skin-apple .wl i.top{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06)}html.skin-apple .wl i.f{box-shadow:inset 0 -5px 0 #d1d1d6}
+html.skin-apple .counter i.top{background:#3a3a3c}
+html.skin-apple .wall{background:#fff;box-shadow:inset 0 -2px 0 rgba(0,0,0,.08)}html.skin-apple .wall .sign b{color:#1d1d1f}
+html.skin-apple .ttop{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.04)}
+html.skin-apple .tfront,html.skin-apple .tside{background:#d1d1d6}html.skin-apple .tfront.tback,html.skin-apple .tside.tback,html.skin-apple .tedge{background:#c7c7cc}
+html.skin-apple .tleg,html.skin-apple .tpost,html.skin-apple .tfoot{background:#aeaeb2}
+html.skin-apple .shadow{background:rgba(0,0,0,.08);box-shadow:0 0 10px 4px rgba(0,0,0,.06)}
+html.skin-apple .tbl.booked .ttop{background:#ff9500;box-shadow:none}html.skin-apple .tbl.booked .tfront{background:#d97f00}
+html.skin-apple .tbl.seated .ttop{background:#34c759}
+html.skin-apple .tbl.pending .ttop{background:repeating-linear-gradient(135deg,#ffb340 0 8px,#ff9f0a 8px 16px)}
+html.skin-apple .tbl.sel .ttop,html.skin-apple .tbl.target .ttop{box-shadow:inset 0 0 0 3px #0071e3,0 0 24px 4px rgba(0,113,227,.4)}
+html.skin-apple .chair .seat{background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1),0 1px 3px rgba(0,0,0,.15)}
+html.skin-apple .chair .seat::before,html.skin-apple .chair .back{background:#d1d1d6;box-shadow:none}
+html.skin-apple .chair.on .seat{background:#34c759;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.15)}
+html.skin-apple .glabel{color:#1d1d1f;text-shadow:none}html.skin-apple .glabel.booked,html.skin-apple .glabel.seated{color:#fff}
+html.skin-apple .glabel .n,html.skin-apple .glabel .m.big{letter-spacing:0;font-weight:600}html.skin-apple .glabel .m{font-weight:600}
+html.skin-apple .overlay{background:rgba(0,0,0,.3)}
+html.skin-apple .sheet{background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:0 30px 80px rgba(0,0,0,.22)}
+html.skin-apple .sh-head{border-bottom:1px solid rgba(0,0,0,.08);box-shadow:none}html.skin-apple .sh-head h2{font-weight:600;letter-spacing:-.3px}
+html.skin-apple .sh-head .sub{color:#86868b}
+html.skin-apple .x{background:#e8e8ed;color:#1d1d1f}
+html.skin-apple .btn.pri{letter-spacing:0;font-weight:600}html.skin-apple .btn.sec{background:#e8e8ed;color:#1d1d1f}
+html.skin-apple .fld label,html.skin-apple .gl-title{letter-spacing:0;text-transform:none;font-size:12.5px;font-weight:500;color:#6e6e73}
+html.skin-apple input,html.skin-apple select,html.skin-apple textarea{border:1px solid #d2d2d7;border-radius:12px}
+html.skin-apple input:focus,html.skin-apple select:focus,html.skin-apple textarea:focus{border-color:#0071e3;box-shadow:0 0 0 4px rgba(0,113,227,.15)}
+html.skin-apple input[type=checkbox],html.skin-apple input[type=radio]{accent-color:#0071e3}
+html.skin-apple .otabs button{background:#f5f5f7;color:#6e6e73;font-weight:500}html.skin-apple .otabs button.on{background:#fff;color:#1d1d1f;box-shadow:0 -2px 0 #0071e3 inset}
+html.skin-apple .cats{background:#fff;border-color:rgba(0,0,0,.06)}
+html.skin-apple .cats button{background:#f5f5f7;border-color:transparent;color:#1d1d1f;font-weight:500}html.skin-apple .cats button.on{background:#1d1d1f;border-color:#1d1d1f;color:#fff}
+html.skin-apple .misub{background:#f5f5f7;color:#6e6e73;letter-spacing:0;text-transform:none;font-weight:600;border-color:rgba(0,0,0,.05)}
+html.skin-apple .mi{border-color:#f0f0f2}html.skin-apple .mi.has{background:#f0f6ff}html.skin-apple .mi .nm small{color:#86868b}html.skin-apple .mi .pr{color:#1d1d1f}
+html.skin-apple .step button{background:#e8e8ed}html.skin-apple .step button.add{background:#0071e3}
+html.skin-apple .ofoot{background:#fff;border-color:rgba(0,0,0,.06)}
+html.skin-apple .tsec h4{letter-spacing:0;color:#6e6e73;font-weight:600}
+html.skin-apple .tile{border-width:2px;box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.04)}
+html.skin-apple .tile.free{background:#fff;border-color:transparent}html.skin-apple .tile.free .who{color:#28a745}
+html.skin-apple .tile.booked{background:#fff8ee}html.skin-apple .tile.seated{background:#f0f6ff}
+html.skin-apple .tile .tn b{font-weight:600}
+html.skin-apple .toast{background:rgba(29,29,31,.92);border-color:transparent;border-radius:14px}
+html.skin-apple .note{background:#fff8e6;color:#8a5a00}

@@ -1,0 +1,16 @@
+name: App sections check
+# Fails if docs/index.html (the app that runs) doesn't match the sections in app/ it is built from.
+# Fix: edit the section, then run `python3 app/build.py`. If docs/index.html was changed directly,
+# run `python3 app/build.py --split` instead. See app/MAP.md.
+on:
+  pull_request:
+    paths: ["docs/index.html", "app/**"]
+  push:
+    branches: [main]
+    paths: ["docs/index.html", "app/**"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 app/build.py --check
