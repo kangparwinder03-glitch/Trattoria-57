@@ -130,7 +130,7 @@ type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: n
 type Ad = { p: number; kn?: string; tk?: boolean; l: string; ask?: string; sauce?: boolean };
 type Deal = { n: string; p: number; d?: string; when?: string; days: number[]; from: string; to: string; slots: { i: number; l: string; ch: string[] }[]; ad: { n: string; l: string; p: number }[] };
 // one line on the kitchen ticket and the bill, exactly as a tablet would save it
-type TI = { n: string; q: number; p: number; note: string; kn?: string; tk: boolean; lid?: string; of?: string; da?: number };
+type TI = { n: string; q: number; p: number; note: string; kn?: string; tk: boolean; lid?: string; of?: string; da?: number; dn?: string };
 type Menu = Awaited<ReturnType<typeof loadMenu>>;
 type Doc = Record<string, any>;
 
@@ -242,6 +242,14 @@ const dealOn = (D: Deal, dow: number, min: number) => (!D.days?.length || D.days
 const halfShort = (n: string) => String(n).replace(/^Pizza all'/i, "").replace(/^(?:Pizza |PZ\. ?)/i, "").replace(/ Pizza$/i, "");
 const halfName = (a: string, b: string) => "½ " + halfShort(a) + " / ½ " + halfShort(b);
 const newLid = () => "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// does the dish's note already say this extra? "+ extra meat: chicken" for "Extra Meat (pizza)", "+ pepe sauce" for "Sauce: Pepe"
+const saysExtra = (top: TI, l: TI) => {
+  const d = l.note.startsWith(`for ${top.n}: `) ? l.note.slice(top.n.length + 6) : "";
+  if (!d && l.note !== `for ${top.n}`) return false;
+  const sauce = /^Sauce:\s*/i.test(l.n);
+  const lab = (sauce ? l.n.replace(/^Sauce:\s*/i, "") + " sauce" : l.n.replace(/\s*\((pizza|pasta)\)$/i, "").replace(/^Extra Vegetables$/i, "Extra veg").replace(/^Gluten free pizza base$/i, "Gluten free base")) + (d ? ": " + d : "");
+  return `, ${top.note}, `.toLowerCase().includes(`, + ${lab}, `.toLowerCase());
+};
 class Bad extends Error {}
 
 // the basket from the website → ticket lines, checked against the live menu and priced here (the browser's prices are never used)
@@ -281,7 +289,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
       const it = m.by.get(n);
       let c = "";
       if (it?.ch?.length) { c = s(pk.ch, 60); if (!it.ch.includes(c)) throw new Bad(`${D.n}: please choose an option for ${it.en || n}.`); }
-      out.push({ n, q, p: 0, note: [D.n, c].filter(Boolean).join(", ").slice(0, 120), kn: it?.kn || n, tk: !!it?.tk, of: lid });
+      out.push({ n, q, p: 0, note: [D.n, c].filter(Boolean).join(", ").slice(0, 120), kn: it?.kn || n, tk: !!it?.tk, of: lid, dn: D.n });
       names.push(it?.en || n);
     });
     for (const an of (Array.isArray(raw.ad) ? raw.ad : []).slice(0, 6)) {
@@ -577,6 +585,15 @@ async function place(id: string, how: Doc) {
         if (l.kn && l.kn !== l.n) x.en = l.kn;
         if (l.lid) x.lid = l.lid;
         if (l.of) x.of = l.of;
+        // same as the tablets: "kx" = the kitchen printer skips this line, "kn" = the note without the deal name.
+        // Nothing prints twice: an extra or sauce is already on its dish's note, and a deal's dishes are listed one by one
+        // (its price line only prints when the customer typed something for the whole deal).
+        const nt = l.note || "";
+        if (l.dn) x.kn = nt === l.dn ? "" : nt.slice(l.dn.length + 2);
+        const only = "price only, dishes listed separately";
+        if (nt.startsWith(only)) { x.kn = nt.slice(only.length + 2); if (!x.kn) x.kx = true; }
+        const top = l.of ? items.find((y) => y !== l && y.lid === l.of) : undefined;
+        if (top && !l.da && !l.dn && nt.startsWith("for ") && top.q === l.q && saysExtra(top, l)) x.kx = true;
         return x;
       }),
       note: [head, o.note].filter(Boolean).join(" · ").slice(0, 200),
