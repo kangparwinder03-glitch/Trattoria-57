@@ -1,11 +1,142 @@
 [
  {
   "coll": "printjobs",
-  "id": "reprint-ta98-20261224",
+  "id": "reprint-ta98-20261224-2",
   "data": {
    "to": "kitchen",
    "kind": "order",
-   "title": "REPRINT Takeaway #98",
+   "title": "REPRINT Takeaway #98 (copy 2)",
+   "lines": [
+    {
+     "t": "*** KITCHEN ***",
+     "a": "c",
+     "b": 1,
+     "s": 1
+    },
+    {
+     "t": "REPRINT",
+     "a": "c",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "Takeaway #98",
+     "a": "c",
+     "b": 1,
+     "s": 3
+    },
+    {
+     "t": "order #11 · 17:04 · Website",
+     "a": "c",
+     "b": 1,
+     "s": 1
+    },
+    {
+     "rule": "="
+    },
+    {
+     "t": "COLLECTION TIME",
+     "a": "c",
+     "b": 1,
+     "s": 1
+    },
+    {
+     "t": "18:30",
+     "a": "c",
+     "b": 1,
+     "s": 3
+    },
+    {
+     "rule": "="
+    },
+    {
+     "t": "1 x PRAWNS DIAVOLA",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "   > !! Gluten free, Extra chilli flakes",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "1 x FUNGHI ANDREA",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "   > Are these the breaded mushrooms? Please.",
+     "a": "l",
+     "b": 1,
+     "s": 1
+    },
+    {
+     "t": "1 x RIBS",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "1 x WINGS BBQ",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "   > !! Gluten free",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "1 x CALZONE",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "1 x PENNE MASCARPONE",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "t": "   > !! Gluten free",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "rule": "-"
+    },
+    {
+     "t": "NOTE: 🌐 WEBSITE · PAID BY CARD · Some of the options are gluten free",
+     "a": "l",
+     "b": 1,
+     "s": 2
+    },
+    {
+     "rule": "="
+    }
+   ],
+   "logo": "small",
+   "social": [],
+   "review": "",
+   "reviews": [],
+   "date": "2026-12-24",
+   "by": ""
+  }
+ },
+ {
+  "coll": "printjobs",
+  "id": "reprint-ta98-20261224-3",
+  "data": {
+   "to": "kitchen",
+   "kind": "order",
+   "title": "REPRINT Takeaway #98 (copy 3)",
    "lines": [
     {
      "t": "*** KITCHEN ***",
