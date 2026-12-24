@@ -786,7 +786,7 @@ body.training{padding-top:30px}
 .tabsbox{background:#fffaf0;border:1px solid var(--parch2);border-radius:12px;padding:10px 12px;margin:10px 0}
 .tabrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed var(--parch2)}
 .tabrow>span{flex:1;min-width:0}.tabrow small{display:block;color:#6d6448;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tabrow .amt{font-size:16px}.tabrow em{font-style:normal;color:var(--olive-dk);font-weight:700;font-size:13px}.tabrow.paid{opacity:.55}
+.tabrow .amt{font-size:16px;text-align:right}.tabrow em{font-style:normal;color:var(--olive-dk);font-weight:700;font-size:13px}.tabrow.paid{opacity:.55}
 .tbtns{display:flex;gap:6px}.tbtns button{border:1px solid var(--parch2);background:#fff;border-radius:10px;padding:8px 10px;font-size:16px}
 .tbtns .card{background:#3f5f86;border-color:#3f5f86}.tbtns .cash{background:var(--olive-dk);border-color:var(--olive-dk)}
 .tabnote{font-size:12px;color:#6d6448;padding-top:6px}
@@ -3153,9 +3153,11 @@ function cleanTicket(id,d){
   const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
   const tables=Array.isArray(d.tables)?d.tables.map(Number).filter(i=>i>=1&&i<=N):[];
   return {id,date:str(d.date,10),tables,label:str(d.label,30),items,note:str(d.note,200),
-    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web,dlv:str(d.dlv,160),dmi:Math.max(0,+d.dmi||0),dfee:Math.max(0,+d.dfee||0),placed:+d.placed||0};
+    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),depSh:cleanDepSh(d.depSh),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web,dlv:str(d.dlv,160),dmi:Math.max(0,+d.dmi||0),dfee:Math.max(0,+d.dfee||0),placed:+d.placed||0};
 }
 function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
+// how many people are on each guest's bill, when the deposit is shared per head ({"Mum and George":2, …}); null = off the whole bill
+function cleanDepSh(o){if(!o||typeof o!=="object"||Array.isArray(o))return null;const r={};Object.keys(o).slice(0,60).forEach(k=>{const n=Math.max(0,Math.min(60,Math.floor(+o[k])||0));if(k&&n)r[str(k,20)]=n});return Object.keys(r).length?r:null}
 function cleanPays(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object").map(x=>{const it={};if(x.it&&typeof x.it==="object")Object.keys(x.it).slice(0,80).forEach(k=>{it[str(k,100)]=Math.max(0,Math.round(+x.it[k]*1000)/1000||0)});
   return {a:Math.max(0,Math.round((+x.a||0)*100)/100),m:x.m==="cash"?"cash":x.m==="deposit"?"deposit":"card",at:+x.at||0,it,who:str(x.who,40),tab:str(x.tab,20)}})}
 const lv=x=>x.v?0:x.q*x.p;   // line value (voided lines are free)
@@ -4213,6 +4215,7 @@ $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.ope
   const rt=e.target.closest("[data-retab]");if(rt&&ord){retab(rt.dataset.retab);return}
   const tp=e.target.closest("[data-tpay]");if(tp&&ord){payTab(tp.dataset.tname,tp.dataset.tpay);return}
   const tpr=e.target.closest("[data-tprint]");if(tpr&&ord){printTab(tpr.dataset.tprint);return}
+  if(e.target.closest("[data-depshare]")&&ord){openDepShare();return}
   if(e.target.closest("[data-tprintall]")&&ord){printJob(rcpPrinter(),"bill","Bill "+gname(curGroup())+" · per guest",guestSplitLines(ordTickets()),"full",...qrPair());toast("Printing one receipt with each guest's total");return}
   const ldl=e.target.closest("[data-ld]");if(ldl){openItemDisc(ldl.dataset.ld);return}
   const vd=e.target.closest("[data-void]");if(vd){const [tid,xi]=vd.dataset.void.split("|");startVoid(tid,+xi);return}
@@ -7019,7 +7022,51 @@ function tabChip(v){
     if(n.toLowerCase()==="table")n="Table guest";ord.guests=(ord.guests||[]);if(!ord.guests.includes(n)&&!names.includes(n))ord.guests.push(n);v=n}
   if(drinks)ord.gDrink=v;else ord.gFood=v;renderOrder()}
 // the bill for one tab ("" = shared table): same discounts as the whole bill, shared out fairly
-function tabBill(all,name){return tabBillBy(all,x=>shareOf(x,name))}
+function tabBill(all,name){const TB=tabBillBy(all,x=>shareOf(x,name)),d=name?depShares(all)[name]:0;
+  if(d>0){TB.pays=[{a:d,m:"deposit",at:0,it:{},who:"",tab:""}];TB.paidSoFar=d;TB.left=Math.max(0,Math.round((TB.total-d)*100)/100)}return TB}
+// ---- deposit shared per head: each guest's bill gets its people's part of the deposit, so it doesn't matter who pays first ----
+const depPaid=B=>B.pays.filter(p=>p.m==="deposit").reduce((a,p)=>a+p.a,0);
+// {name: £ off}. In pence, adds up exactly to the deposit; never more than a guest's own bill (what's over goes to the others)
+function depSplit(dep,heads,totals){
+  const out={},cap={};let left=Math.round(dep*100),open=Object.keys(heads).filter(n=>heads[n]>0&&totals[n]>0);open.forEach(n=>{out[n]=0;cap[n]=Math.round(totals[n]*100)});
+  while(left>0&&open.length){let h=open.reduce((a,n)=>a+heads[n],0),pot=left;
+    open.forEach(n=>{const part=Math.round(pot*heads[n]/h);pot-=part;h-=heads[n];const put=Math.min(part,cap[n]-out[n]);out[n]+=put;left-=put});
+    open=open.filter(n=>out[n]<cap[n])}
+  Object.keys(out).forEach(n=>out[n]/=100);return out}
+function depShares(all,heads){const B=billOf(all),dep=depPaid(B);if(!(dep>0))return {};
+  const h=heads||(B.live.find(t=>t.depSh)||{}).depSh;if(!h)return {};
+  const tot={};Object.keys(h).forEach(n=>tot[n]=tabBillBy(all,x=>shareOf(x,n)).total);return depSplit(dep,h,tot)}
+const billNames=all=>tabNames(all).filter(n=>all.some(t=>!t.hold&&t.items.some(x=>!x.v&&shareOf(x,n)>0)));
+function depShareBtn(all,B){const dep=depPaid(B);if(!(dep>0)||!billNames(all).length)return "";
+  const h=(B.live.find(t=>t.depSh)||{}).depSh,k=h?Object.values(h).reduce((a,n)=>a+n,0):0;
+  return `<button class="btn sec" data-depshare style="width:100%;margin:4px 0 8px">💷 ${k?`Deposit shared between ${k} · change`:`Share ${money(dep)} deposit per head`}</button>`}
+let dsh=null;
+function openDepShare(back){
+  if(readOnly){toast("View only");return}
+  const all=ordTickets(),B=billOf(all);if(B.pays.some(p=>p.m!=="deposit")){toast("Someone has already paid, so the deposit can't be shared differently now",5000);return}
+  const bk=state.bookings[leadOf(curGroup())],names=billNames(all),was=(B.live.find(t=>t.depSh)||{}).depSh,h={};
+  names.forEach(n=>h[n]=was?was[n]||0:/\s(and|&|\+)\s/i.test(n)?2:1);
+  const sum=Object.values(h).reduce((a,n)=>a+n,0);
+  dsh={h,n:was?sum:Math.max(1,bk&&bk.size||sum),was:!!was};
+  openX("depsh","💷 Share the deposit per head",`${gnameLong(curGroup())} · deposit ${money(depPaid(B))}`,async e=>{
+    const b=e.target.closest("[data-dn]");
+    if(b){const v=+b.dataset.d,k=b.dataset.dn;if(k)dsh.h[k]=Math.max(0,Math.min(60,(dsh.h[k]||0)+v));else dsh.n=Math.max(1,Math.min(60,dsh.n+v));renderDepShare();return}
+    const go=e.target.closest("[data-dsave]"),off=e.target.closest("[data-doff]");if(!go&&!off)return;
+    const a2=ordTickets(),B2=billOf(a2);if(!B2.anchor)return;if(B2.pays.some(p=>p.m!=="deposit")){toast("Someone has just paid on another tablet, so the deposit stays as it was",5000);closeX();return}
+    if(go&&Object.values(dsh.h).reduce((a,n)=>a+n,0)!==dsh.n)return;
+    const v=go?cleanDepSh(dsh.h):null;
+    for(const t of B2.live)if(t===B2.anchor||t.depSh)await patchTicket(t,{depSh:t===B2.anchor?v:null});
+    closeX();ticketsChanged();renderOrder();toast(go?"💷 Deposit shared: it's off everyone's bill":"Deposit is off the whole bill again");if(back)openSplit()});
+  renderDepShare()}
+function renderDepShare(){
+  if(!ord||xKind!=="depsh")return;const all=ordTickets(),B=billOf(all),dep=depPaid(B),sum=Object.values(dsh.h).reduce((a,n)=>a+n,0),gap=dsh.n-sum,ok=!gap,off=ok?depShares(all,dsh.h):{};
+  const step=(k,v)=>`<div class="step"><button data-dn="${esc(k)}" data-d="-1">−</button><span>${v}</span><button class="add" data-dn="${esc(k)}" data-d="1">+</button></div>`;
+  $("xBody").innerHTML=`<div class="sprow"><span><b>People at the table</b></span>${step("",dsh.n)}</div>
+   <div class="spsum"><div><span>Deposit</span><b>${money(dep)}</b></div><div><span>People</span><b>÷ ${dsh.n}</b></div><div class="lft"><span>Each</span><b>${money(dep/dsh.n)}</b></div></div>
+   <div class="gl-title"><span>How many people on each bill?</span><em>${sum} of ${dsh.n}</em></div>
+   ${Object.keys(dsh.h).map(n=>{const t=tabBillBy(all,x=>shareOf(x,n)).total,d=off[n]||0;
+     return `<div class="tabrow"><span><b>👤 ${esc(n)}</b><small>${ok?`${money(t)} − ${money(d)} = <b>${money(t-d)}</b>`:money(t)}</small></span>${step(n,dsh.h[n])}</div>`}).join("")}`;
+  $("xFoot").innerHTML=`${dsh.was?`<button class="btn sec" data-doff>Don't share</button>`:""}<button class="btn pri" data-dsave style="max-width:none"${ok?"":" disabled"}>${ok?"Take it off each bill":gap>0?`Add ${gap} more ${gap===1?"person":"people"} to a name`:`${-gap} too many`}</button>`}
 function tabBillBy(all,keep){
   const B=billOf(all),live=B.live;if(!live.length)return Object.assign(billOf([]),{live:[]});
   const copies=live.map((t,i)=>Object.assign({},t,{items:t.items.map(x=>{const w=+keep(x)||0;return w<=0?null:w>=1?x:Object.assign({},x,{q:x.q*w})}).filter(Boolean),pays:[]}));
@@ -7030,31 +7077,33 @@ function tabBillBy(all,keep){
   copies[0].disc=disc;copies[0].idisc=idisc;
   const TB=billOf(copies);
   TB.live=copies.filter(t=>t.items.length);return TB}
+const depAmt=TB=>TB.pays.length?`${money(TB.left)}<small>${money(TB.total)} − ${money(TB.paidSoFar)} deposit</small>`:money(TB.total);
 const tabPaid=(B,n)=>B.pays.find(p=>p.tab===n);
 function tabsHtml(all){
   if(ord.pickup)return "";const names=tabNames(all).filter(n=>all.some(t=>!t.hold&&t.items.some(x=>!x.v&&shareOf(x,n)>0)));if(!names.length)return "";
   const B=billOf(all),rows=names.map(n=>{const TB=tabBill(all,n),pd=tabPaid(B,n);
-    return `<div class="tabrow${pd?" paid":""}"><span><b>👤 ${esc(n)}</b><small>${TB.lines.map(l=>qf(l.q)+"× "+esc(l.n)).join(", ")}</small></span><b class="amt">${money(TB.total)}</b>
-      ${pd?`<em>Paid ${pd.m} ✓</em>`:`<div class="tbtns">${canThermal()?`<button data-tprint="${esc(n)}">🧾</button>`:""}<button class="card" data-tpay="card" data-tname="${esc(n)}">💳</button><button class="cash" data-tpay="cash" data-tname="${esc(n)}">💵</button></div>`}</div>`}).join("");
-  const TT=tabBill(all,""),tablePaid=Math.round(B.pays.filter(p=>!p.tab).reduce((a,p)=>a+p.a,0)*100)/100;
-  return `<div class="tabsbox"><div class="gl-title"><span>Separate bills</span><em>${names.filter(n=>tabPaid(B,n)).length}/${names.length} paid</em></div>${canThermal()?`<button class="btn sec" data-tprintall style="width:100%;margin:4px 0 8px">🧾 One receipt with everyone's own total</button>`:""}${rows}
+    return `<div class="tabrow${pd?" paid":""}"><span><b>👤 ${esc(n)}</b><small>${TB.lines.map(l=>qf(l.q)+"× "+esc(l.n)).join(", ")}</small></span><b class="amt">${depAmt(TB)}</b>
+      ${pd?`<em>Paid ${pd.m} ✓</em>`:!TB.left?`<em>Deposit covers it ✓</em>`:`<div class="tbtns">${canThermal()?`<button data-tprint="${esc(n)}">🧾</button>`:""}<button class="card" data-tpay="card" data-tname="${esc(n)}">💳</button><button class="cash" data-tpay="cash" data-tname="${esc(n)}">💵</button></div>`}</div>`}).join("");
+  const TT=tabBill(all,""),tablePaid=Math.round(B.pays.filter(p=>!p.tab&&p.m!=="deposit").reduce((a,p)=>a+p.a,0)*100)/100;
+  return `<div class="tabsbox"><div class="gl-title"><span>Separate bills</span><em>${names.filter(n=>tabPaid(B,n)).length}/${names.length} paid</em></div>${canThermal()?`<button class="btn sec" data-tprintall style="width:100%;margin:4px 0 8px">🧾 One receipt with everyone's own total</button>`:""}${depShareBtn(all,B)}${rows}
     <div class="tabrow shared"><span><b>🍽 Table (shared)</b><small>${TT.lines.length?TT.lines.map(l=>qf(l.q)+"× "+esc(l.n)).join(", "):"Nothing shared"}</small></span><b class="amt">${money(TT.total)}</b>${canThermal()&&TT.lines.length?`<div class="tbtns"><button data-tprint="">🧾</button></div>`:""}</div>
     <div class="tabnote">${TT.total?`Table bill: pay with the buttons below, or ➗ Split bill to share it evenly.${tablePaid?` ${money(tablePaid)} paid so far.`:""}`:"When every guest has paid, the table clears."}</div></div>`}
 function guestSplitLines(all){
   const names=tabNames(all).filter(n=>all.some(t=>!t.hold&&t.items.some(x=>!x.v&&shareOf(x,n)>0))),B=billOf(all);
   const L=[PL.lr(gnameLong(curGroup()),new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})),PL.rule()];
   const part=(title,TB)=>{if(!TB.lines.length)return;L.push(PL.t(title,"l",1));TB.lines.forEach(l=>L.push(PL.lr(`${qf(l.q,1)} x ${itName(l.n)}`,money(l.q*l.p))));
-    if(TB.itemDisc||TB.disc)L.push(PL.lr("  Discount","-"+money(Math.round((TB.sub-TB.total)*100)/100)));L.push(PL.lr("  Totale "+title,money(TB.total),1),PL.rule())};
+    if(TB.itemDisc||TB.disc)L.push(PL.lr("  Discount","-"+money(Math.round((TB.sub-TB.total)*100)/100)));if(TB.pays.length)L.push(PL.lr("  Deposit paid","-"+money(TB.paidSoFar)));L.push(PL.lr("  Totale "+title,money(TB.left),1),PL.rule())};
   names.forEach(n=>part(n,tabBill(all,n)));part("Tavolo (shared)",tabBill(all,""));
-  L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="),PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));return L}
+  L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));const dp=depPaid(B);if(dp>0)L.push(PL.lr("Deposit paid","-"+money(dp)),PL.lr("AFTER DEPOSIT",money(B.total-dp),1));
+  L.push(PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));return L}
 function printTab(n){const all=ordTickets(),TB=tabBill(all,n);if(!TB.lines.length)return;
   printJob(rcpPrinter(),"bill","Bill "+gname(curGroup())+" · "+(n||"Table"),billLines(TB,n||"Table"),"full",...qrPair());toast("Printing "+(n||"table")+"'s bill")}
 function payTab(n,m){
   const all=ordTickets(),B=billOf(all),TB=tabBill(all,n);if(tabPaid(B,n)){toast(n+" has already paid");return}
-  let amt=Math.min(TB.total,B.left);if(amt<=0)return;
-  const others=tabNames(all).filter(x=>x!==n&&!tabPaid(B,x)&&tabBill(all,x).total>0);
+  let amt=Math.min(TB.left,B.left);if(amt<=0){toast("The deposit covers "+n+"'s bill");return}
+  const others=tabNames(all).filter(x=>x!==n&&!tabPaid(B,x)&&tabBill(all,x).left>0);
   if(!others.length&&!tabBill(all,"").total&&Math.abs(B.left-amt)<0.05)amt=B.left;
-  askPay(`${n} paid ${money(amt)} by ${m}?`,TB.lines.map(l=>qf(l.q)+"× "+l.n).join(", "),amt,m,async tip=>{
+  askPay(`${n} paid ${money(amt)} by ${m}?`,(TB.pays.length?`${money(TB.total)} less ${money(TB.paidSoFar)} deposit. `:"")+TB.lines.map(l=>qf(l.q)+"× "+l.n).join(", "),amt,m,async tip=>{
     const it={};TB.lines.forEach(l=>{it[l.k]=l.q});
     if(settings.autoRc!==false&&canThermal()){const L=billLines(TB,n);L.splice(L.length-3,0,PL.lr("PAID ("+m+")",money(amt),1),PL.rule(),...tipLines(tip,amt));
       printJob(rcpPrinter(),"receipt","Receipt "+gname(curGroup())+" · "+n,L,"full",...qrPair())}
@@ -7100,7 +7149,7 @@ function openSplit(){
 }
 function splitNums(){
   const B=billOf(ordTickets()),ratio=B.sub>0?B.total/B.sub:1;
-  const share=Math.round(B.total/spl.n*100)/100,each=B.left-share<0.05?B.left:share;
+  const share=Math.round((B.total-depPaid(B))/spl.n*100)/100,each=B.left-share<0.05?B.left:share;
   const oRatio=(B.sub-B.itemDisc-B.autoDisc)>0?B.total/(B.sub-B.itemDisc-B.autoDisc):1;
   const selAmt=Math.min(B.left,Math.round(B.lines.reduce((a,l)=>a+(spl.sel[l.k]||0)*(l.net/l.q),0)*oRatio*100)/100);
   return {B,each,selAmt};
@@ -7108,7 +7157,7 @@ function splitNums(){
 function renderSplit(){
   if(!ord||xKind!=="split")return;const {B,each,selAmt}=splitNums();
   $("xSub").textContent=`${ord.pickup?"Takeaway #"+ord.pno:gnameLong(curGroup())} · total ${money(B.total)}`;
-  const paidShares=B.pays.filter(p=>!Object.keys(p.it||{}).length).length;
+  const paidShares=B.pays.filter(p=>p.m!=="deposit"&&!Object.keys(p.it||{}).length).length;
   $("xBody").innerHTML=`<div class="spsum"><div><span>Total</span><b>${money(B.total)}</b></div><div><span>Paid</span><b>${money(B.paidSoFar)}</b></div><div class="lft"><span>Left</span><b>${money(B.left)}</b></div></div>
    ${ord.pickup?"":personHtml(B)}
    <div class="gl-title"${ord.pickup?"":` style="margin-top:18px"`}><span>Split evenly</span>${paidShares?`<em>${paidShares} paid</em>`:""}</div>
@@ -7121,7 +7170,7 @@ function renderSplit(){
    ${B.lines.map(l=>{let r=Math.max(0,l.q-(B.itPaid[l.k]||0));if(r<0.01)r=0;const q=spl.sel[l.k]||0;
      return `<div class="spit${r?"":" paid"}"><span>${esc(l.n)}<small>${money(l.p)} · ${r?qf(r)+" to pay":"paid ✓"}</small></span>${r?`<div class="step">${q?`<button data-si="${esc(l.k)}" data-d="-1">−</button><span>${q}</span>`:""}<button class="add" data-si="${esc(l.k)}" data-d="1">+</button></div>`:""}</div>`}).join("")}
    <div class="payrow" style="margin-top:10px"><button class="btn card" data-sp="ic"${selAmt?"":" disabled"}>💳 Card ${money(selAmt)}</button><button class="btn cash" data-sp="ih"${selAmt?"":" disabled"}>💵 Cash ${money(selAmt)}</button></div>
-   ${B.pays.length?`<div class="gl-title" style="margin-top:18px"><span>Paid so far</span></div>`+B.pays.map((p,i)=>`<div class="spit"><span>${p.m==="cash"?"💵 Cash":p.m==="deposit"?"💷 Deposit":"💳 Card"} · ${timeOf(p.at)}${p.who?" · "+esc(p.who):""}<small>${Object.keys(p.it||{}).length?Object.entries(p.it).map(([k,q])=>qf(q)+"× "+esc(k.split("|")[0])).join(", "):"Even share"}${p.tab?" · 👤 "+esc(p.tab):""}${(()=>{const t=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);return t?" · + "+money(t)+" tip":""})()}</small></span><b>${money(p.a)}</b><button class="vd" data-sundo="${i}" title="Remove">✕</button></div>`).join(""):""}`;
+   ${B.pays.length?`<div class="gl-title" style="margin-top:18px"><span>Paid so far</span></div>`+B.pays.map((p,i)=>`<div class="spit"><span>${p.m==="cash"?"💵 Cash":p.m==="deposit"?"💷 Deposit":"💳 Card"} · ${timeOf(p.at)}${p.who?" · "+esc(p.who):""}<small>${Object.keys(p.it||{}).length?Object.entries(p.it).map(([k,q])=>qf(q)+"× "+esc(k.split("|")[0])).join(", "):p.m==="deposit"?"Before the night":"Even share"}${p.tab?" · 👤 "+esc(p.tab):""}${(()=>{const t=B.tips.filter(x=>x.at===p.at).reduce((a,x)=>a+x.a,0);return t?" · + "+money(t)+" tip":""})()}</small></span><b>${money(p.a)}</b><button class="vd" data-sundo="${i}" title="Remove">✕</button></div>`).join(""):""}`;
   $("xFoot").innerHTML=`<button class="btn pri" data-xdone style="max-width:none">Done</button>`;
 }
 // ---- split by person: add people (a name or Person 1, 2 …), tap a person, tap what they had, each pays their own ----
@@ -7134,18 +7183,20 @@ function personHtml(B){
     const mine=sel.length&&(sel.length===1?!shOf(x)&&x.g===sel[0]:shOf(x)&&shOf(x).length===sel.length&&sel.every(n=>shOf(x).includes(n)));
     rows.push(`<button class="ppit${who.length?" own":""}${mine?" mine":""}${lock?" lock":""}" data-pa="${t.id}|${xi}"><span>${x.q}× ${esc(x.n)}${x.note?`<small>${esc(x.note)}</small>`:""}</span><em>${lock==="paid"?"✓ "+esc(paid)+" paid":who.length?(shOf(x)?"🤝 "+esc(who.join(" + "))+` · ${money(x.q*x.p/who.length)} each`:"👤 "+esc(who[0])):"Table"}</em><b>${money(x.q*x.p)}</b></button>`)}));
   const ppl=names.map(n=>{const TB=tabBill(all,n),pd=tabPaid(B,n);
-    return `<div class="tabrow${pd?" paid":""}"><span><b>👤 ${esc(n)}</b><small>${TB.lines.length?TB.lines.map(l=>qf(l.q)+"× "+esc(l.n)).join(", "):"Nothing yet"}</small></span><b class="amt">${money(TB.total)}</b>
-      ${pd?`<em>Paid ${pd.m} ✓</em>`:TB.total?`<div class="tbtns">${canThermal()?`<button data-pprint="${esc(n)}">🧾</button>`:""}<button class="card" data-ppay="card" data-pn="${esc(n)}">💳</button><button class="cash" data-ppay="cash" data-pn="${esc(n)}">💵</button></div>`:""}</div>`}).join("");
+    return `<div class="tabrow${pd?" paid":""}"><span><b>👤 ${esc(n)}</b><small>${TB.lines.length?TB.lines.map(l=>qf(l.q)+"× "+esc(l.n)).join(", "):"Nothing yet"}</small></span><b class="amt">${depAmt(TB)}</b>
+      ${pd?`<em>Paid ${pd.m} ✓</em>`:TB.total&&!TB.left?`<em>Deposit covers it ✓</em>`:TB.total?`<div class="tbtns">${canThermal()?`<button data-pprint="${esc(n)}">🧾</button>`:""}<button class="card" data-ppay="card" data-pn="${esc(n)}">💳</button><button class="cash" data-ppay="cash" data-pn="${esc(n)}">💵</button></div>`:""}</div>`}).join("");
   const TT=tabBill(all,"");
   return `<div class="gl-title"><span>Split by person</span>${names.length?`<em>${names.filter(n=>tabPaid(B,n)).length}/${names.length} paid</em>`:""}</div>
    <div class="tabchips ppchips">${names.map(n=>{const pd=tabPaid(B,n);return `<button data-pp="${esc(n)}" class="${sel.includes(n)?"on":""}${pd?" pdone":""}">${pd?"✓":"👤"} ${esc(n)}</button>`}).join("")}${names.length>1?`<button data-pshare class="shtog${spl.share?" on":""}">🤝 Share an item</button>`:""}</div>
    <div class="sprow ppadd"><input id="ppName" type="text" maxlength="20" autocomplete="off" placeholder="Name, or leave blank for Person ${names.length+1}"><button class="btn sec" data-padd>+ Person</button></div>
+   ${depShareBtn(all,B)}
    ${names.length?`<div class="tabnote" style="margin:2px 0 8px">${spl.share?(sel.length>1?`Tap items to share them between ${esc(sel.join(" & "))} (each pays an equal part). Tap 🤝 again when done.`:"Sharing: tap everyone who shared it (2 or more), then tap the item."):sel.length?`Tap what <b>${esc(sel[0])}</b> had to move it onto them, one at a time. Tap it again to put it back on the table.`:"Tap a person above, then tap the items they had. For a dish or bottle they shared, tap 🤝 Share an item."}${sel.length===1&&!all.some(t=>t.items.some(x=>!x.v&&shareOf(x,sel[0])>0))?` <button class="pprm" data-prm="${esc(sel[0])}">Remove ${esc(sel[0])}</button>`:""}</div>
    <div class="pplist">${rows.join("")}</div>${ppl}
    <div class="tabrow shared"><span><b>🍽 Still on the table</b><small>${TT.lines.length?TT.lines.map(l=>qf(l.q)+"× "+esc(l.n)).join(", "):"Nothing left on the table"}</small></span><b class="amt">${money(TT.total)}</b></div>`
    :`<div class="tabnote" style="margin:2px 0 4px">For a group paying separately: add each person, then move the items they had onto them.</div>`}`}
 async function personClick(e){
   const B=billOf(ordTickets()),all=ordTickets(),el=s=>e.target.closest(s);
+  if(el("[data-depshare]")){openDepShare(true);return true}
   let b=el("[data-padd]");if(b){if(readOnly){toast("View only");return true}
     const f=$("ppName"),names=tabNames(all);let n=str((f&&f.value)||"",20).trim();if(!n){let i=names.length+1;while(names.includes("Person "+i))i++;n="Person "+i}
     if(n.toLowerCase()==="table")n="Table guest";if(names.includes(n)){toast(n+" is already on this bill");return true}
@@ -7247,7 +7298,9 @@ async function finishBill(pay,tip,o){
   if(settings.autoRc!==false&&canThermal()&&B.live.length){
     let L;
     // guests who paid on their own already got their receipt; this one covers everything else the table paid for
-    const paidTabs=new Set(pays.filter(p=>p.tab).map(p=>p.tab)),tablePays=pays.filter(p=>!p.tab);
+    const paidTabs=new Set(pays.filter(p=>p.tab).map(p=>p.tab)),dSh=named&&!isP?depShares(all):{},dOn=Object.keys(dSh).length>0,
+      dRest=Math.round(Object.keys(dSh).reduce((a,n)=>a+(paidTabs.has(n)?0:dSh[n]),0)*100)/100,   // shared per head: guests who paid already had their part taken off
+      tablePays=pays.filter(p=>!p.tab).map(p=>dOn&&p.m==="deposit"?Object.assign({},p,{a:dRest}):p).filter(p=>p.a>0);
     const tableTip=Math.round(tips.filter(x=>!x.tab).reduce((a,x)=>a+x.a,0)*100)/100;
     const paidLines=tot=>(tablePays.length?tablePays.map(p=>PL.lr("PAID "+p.m,money(p.a),1)):[PL.lr("PAID ("+pay+")",money(tot),1)]).concat(tableTip?[PL.rule(),...tipLines(tableTip,tablePays.length?tablePays.reduce((a,p)=>a+p.a,0):tot)].slice(0,-1):[]);
     if(named&&!isP){const TB=tabBillBy(all,x=>{const s=shOf(x);return s?s.filter(n=>!paidTabs.has(n)).length/s.length:!x.g||!paidTabs.has(x.g)});L=TB.live.some(t=>t.items.some(x=>!x.v))?billLines(TB,paidTabs.size?"":"Table",cx):null;if(L)L.splice(L.length-3,0,...paidLines(TB.total),PL.rule())}
@@ -8074,7 +8127,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261224182958";const APP_VER=152;   // both stamped by the publish script
+const APP_BUILD="20261224194834";const APP_VER=153;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
