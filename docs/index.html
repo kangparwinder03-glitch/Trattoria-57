@@ -4355,7 +4355,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
       ord.pop={n:nd.n,plain:nd,cur:nd.q===1?Object.assign(nd,{pc:nd.pc||[],px:nd.px||""}):null};renderOrder();return}
     const nc=c.find(needsChoice);if(nc){toast(`${nc.n}: ${CHOICES[nc.n].join(" or ")}? Tap it to choose`);ord.review=false;ord.pop=null;
       ord.cat=ITEMS[nc.n].cat;ord.pop={n:nc.n,plain:nc,cur:nc.q===1?Object.assign(nc,{pc:nc.pc||[],px:nc.px||""}):null};renderOrder();return}
-    if(ord.pre){savePre();return}
+    if(ord.pre){savePre(ord.pre.now);return}
     if(dateKey!==todayKey()){toast("You're looking at another day — tap “Back to today” to send orders",4000);return}
     if(ord.pickup&&!ord.walk&&!ord.patOk&&!ordTickets().length){toast("⏰ Tap “Now” (ASAP) or pick a collection time first",3500);const w=$("patW");if(w){w.classList.add("need");w.scrollIntoView({block:"center",behavior:"smooth"})}return}
     if(ord.pickup&&ord.pnoClaim){const o=ord;bt.disabled=true;try{await o.pnoClaim}finally{bt.disabled=false}if(ord!==o)return}
@@ -7450,6 +7450,7 @@ function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"tod
 function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
   return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}</b>
     ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt(day)}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt(addDays(day,-1))}</button>`:""}
+    <button class="go" data-prenow>🖨 ${p&&!preUnsaved()?"Print now":"Save & print now"}</button>
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
     <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
 // a pre-order's dishes by guest: [[name, items]…], the table's shared ones last as "Table"; none named → []
@@ -7460,21 +7461,36 @@ function preTodayStrip(b){const p=b.pre;
   if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b><button data-prerp>🖨 Reprint pre-order</button></div>`;
   if(ord&&(carts[ord.lead]||[]).some(x=>x.fp===p.ver))return `<div class="ostrip pre"><b>📋 Pre-order is in the basket: check it, then tap Send to kitchen</b></div>`;   // tapped once already: no second button
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
-  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv?`<button data-prerp>🖨 Reprint pre-order</button>`:""}
+  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv===p.ver?`<button data-prerp>🖨 Reprint pre-order</button>`:`<button data-prenow>🖨 Print now</button>`}
     ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
-async function savePre(){const P=ord.pre,b=preBk();
+// 🖨 Print now: the kitchen gets the ticket straight away instead of at the set time. It's the same ticket and the same "only one tablet
+// prints it" check (preTick), so it doesn't come out again later; if it can't be sent, it keeps trying every minute.
+const preNow=new Map();   // pre-order version → its day
+function prePrintNow(key,ver){preNow.set(ver,key);let n=0;const go=async()=>{await preTick();if(preNow.has(ver)&&++n<8)setTimeout(go,1500)};go()}
+function preReprint(b,g,ref){const L=preLines(dateKey,{b,g,ref},false);L.splice(1,0,PL.t("REPRINT","c",1,2));
+  for(let i=0;i<kitCopies();i++)printJob("kitchen","preorder","REPRINT PRE-ORDER "+shortDate(dateKey)+" "+(b.time||""),L,"small",null,null,i>0)}
+async function savePre(now){const P=ord.pre,b=preBk();
   if(readOnly){toast("View only — you can't save bookings");return}
   if(!b||P.key!==dateKey){keepPre();toast("That booking was removed or changed on another tablet. The food is kept on this tablet",5000);return}
   const items=JSON.parse(JSON.stringify(P.cart)),old=b.pre;
   if(!items.length){toast("Add some food first, or tap Remove pre-order");return}
   b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||""});
-  P.done=true;dropDraft(P.key,P.who);save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · prints in the kitchen ${preWhenSay(P.key,b.pre)}`,5000);setTimeout(preTick,1500)}
+  P.done=true;dropDraft(P.key,P.who);const saved=save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · ${now?"printing in the kitchen now":"prints in the kitchen "+preWhenSay(P.key,b.pre)}`,5000);
+  if(now){const v=b.pre.ver;try{await saved}catch(e){}prePrintNow(P.key,v)}else setTimeout(preTick,1500)}
 $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
   const w=e.target.closest("[data-prew]");if(w&&ord.pre){ord.pre.when=w.dataset.prew;renderOrder();return}
   if(e.target.closest("[data-predel]")&&ord.pre){const ref=ord.pre.ref;ask("Remove this pre-order?","The food saved for this party is deleted. The booking stays.",()=>{const b=bkRef(state,ref);if(b){delete b.pre;save()}if(ord&&ord.pre){ord.pre.done=true;if(ord.pre.who)dropDraft(ord.pre.key,ord.pre.who)}closeOrder();toast("Pre-order removed")});return}
-  if(e.target.closest("[data-prerp]")){const g=curGroup(),b=state.bookings[leadOf(g)];if(!b||!b.pre)return;
-    const L=preLines(dateKey,{b,g,ref:"b:"+leadOf(g)},false);L.splice(1,0,PL.t("REPRINT","c",1,2));
-    for(let i=0;i<kitCopies();i++)printJob("kitchen","preorder","REPRINT PRE-ORDER "+shortDate(dateKey)+" "+(b.time||""),L,"small",null,null,i>0);return}
+  if(e.target.closest("[data-prerp]")){const g=curGroup(),b=state.bookings[leadOf(g)];if(!b||!b.pre)return;preReprint(b,g,"b:"+leadOf(g));return}
+  if(e.target.closest("[data-prenow]")){if(readOnly){toast("View only");return}
+    if(!canThermal()){toast("Thermal printing works on the website version (GitHub link)");return}
+    if(ord.pre){const x=preList(state).find(y=>y.ref===ord.pre.ref);
+      if(!ord.pre.cart.length){toast("Add some food first");return}
+      if(!x||preUnsaved()){const P=ord.pre;P.now=true;preSaveNow();P.now=false;return}   // new or changed: saved first (with the usual checks), then printed
+      if(x.b.pre.pv===x.b.pre.ver){preReprint(x.b,x.g,x.ref);return}   // nothing changed since it printed: another copy, marked REPRINT
+      const key=ord.pre.key,v=x.b.pre.ver;closeOrder();prePrintNow(key,v);return}
+    const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
+    if(b.pre.pv===b.pre.ver){preReprint(b,curGroup(),"b:"+leadOf(curGroup()));return}
+    e.target.closest("button").disabled=true;prePrintNow(dateKey,b.pre.ver);return}
   if(e.target.closest("[data-preedit]")){startPre("b:"+ord.lead);renderOrder();return}
   if(e.target.closest("[data-prego]")){const b=state.bookings[leadOf(curGroup())];if(!b||!b.pre)return;
     // already sent once (the "sent" mark can go missing if the order screen was closed before Send): ask before a second copy
@@ -7531,8 +7547,9 @@ async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;pr
   try{const t=todayKey(),keys=[t];
     // tomorrow's "print the day before" ones: only after today's print time, and only every 10 minutes (each check downloads tomorrow's plan)
     if(Date.now()>=new Date(t+"T"+preAt(t)+":00").getTime()&&(dateKey===addDays(t,1)||Date.now()-preTmrAt>=600000)){keys.push(addDays(t,1));if(dateKey!==addDays(t,1))preTmrAt=Date.now()}
+    preNow.forEach(k=>{if(!keys.includes(k))keys.push(k)});   // 🖨 Print now, for any day
     for(const key of keys){const st0=await loadDay(key);
-    for(const x of preList(st0)){const p=x.b.pre;if(p.sent||!p.ver||p.pv===p.ver||Date.now()<preDue(key,p))continue;
+    for(const x of preList(st0)){const p=x.b.pre;if(p.pv===p.ver)preNow.delete(p.ver);if(p.sent||!p.ver||p.pv===p.ver||(Date.now()<preDue(key,p)&&!preNow.has(p.ver)))continue;
       const id="pre-"+key+"-"+x.ref.replace(":","")+"-"+p.ver;
       let ok=true;if(db.claim){try{ok=await Promise.race([db.claim("claims",id,{kind:"pre",date:key,at:Date.now(),by:waiter?waiter.name:""}),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),5000))])}catch(e){continue}}
       const target=TRAIN&&db.base?db.base:db,ref=target.collection("printjobs").doc(id);
@@ -7542,7 +7559,8 @@ async function preTick(){if(preBusy||!db||readOnly||db.guest||!db.supa)return;pr
         try{await ref.set(job)}catch(e){continue}
         for(let c=2;c<=kitCopies();c++){try{await target.collection("printjobs").doc(id+"-c"+c).set(Object.assign({},job,{createdAt:Date.now()}))}catch(e){}}}   // the printer's copies setting (3): one job per copy
       const st=await loadDay(key),bb=bkRef(st,x.ref);if(bb&&bb.pre&&bb.pre.ver===p.ver){bb.pre.pv=p.ver;bb.pre.printedAt=Date.now();await saveDay(key,st)}
-      toast(`📋 Pre-order for ${(x.b.guests[0]&&x.b.guests[0].name)||"a party"} (${shortDate(key)} ${x.b.time||""}) sent to the kitchen printer`,5000)}}}
+      const was=preNow.delete(p.ver),pto=krOn()?kRoute.to:"kitchen",bad=trainNoPrint()?"":prnDown(pto);if(was&&ord)whenFree(renderOrder);
+      toast(was&&trainNoPrint()?"🎓 Training: printing is off, nothing printed":`📋 Pre-order for ${(x.b.guests[0]&&x.b.guests[0].name)||"a party"} (${shortDate(key)} ${x.b.time||""}) ${bad?`will print when the ${prName(pto)} printer is back on (${bad})`:`sent to the ${prName(pto)} printer`}`,bad?7000:5000)}}}
   catch(e){}finally{preBusy=false}}
 setInterval(preTick,60000);setTimeout(preTick,8000);
 // every time a takeaway order is sent, one receipt (the whole takeaway so far) prints on the till printer
@@ -8144,7 +8162,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261224215850";const APP_VER=154;   // both stamped by the publish script
+const APP_BUILD="20261224220859";const APP_VER=155;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
