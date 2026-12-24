@@ -2872,10 +2872,21 @@ const dealNames=()=>[...new Set(Object.keys(ITEMS).filter(n=>ITEMS[n]&&ITEMS[n].
 // or drink already says it ("> + pepe sauce", "> with Lemonade"). It stays when the dish doesn't say it, is voided, or the numbers differ.
 function onDish(x,items){if(!x||x.v||!x.of)return false;const P=(items||[]).find(y=>y&&y!==x&&y.lid===x.of);
   if(!P||P.v||isDeal(P.n)||(P.q||1)!==(x.q||1))return false;
-  const own=String(x.note||"").trim(),f="for "+P.n,d=own.startsWith(f)?own.slice(f.length).replace(/^:\s*/,""):own,has=t=>(", "+String(P.note||"")+", ").toLowerCase().includes(", "+t.toLowerCase()+", ");
-  const w=WINE_ADD.find(m=>m[1]===x.n);
-  if(w||(ITEMS[x.n]&&ITEMS[x.n].cat==="Mixers"))return !d&&has("with "+(w?w[0]:mixLabel(x.n)));
-  return (isSauce(x.n)||isPizzaAddon(x.n))&&has("+ "+exLabel(x.n)+(isSauce(x.n)?" sauce":"")+(d?": "+d:""))}
+  const t=addOnSay(x,P);return !!t&&(", "+String(P.note||"")+", ").toLowerCase().includes(", "+t.toLowerCase()+", ")}
+// how a dish's note says an add-on: "+ Extra meat: Ham", "+ Pepe sauce", "with Lemonade (shandy)" ("" = it can't)
+function addOnSay(x,P){const own=String(x.note||"").trim(),f="for "+P.n,d=own.startsWith(f)?own.slice(f.length).replace(/^:\s*/,""):own,w=WINE_ADD.find(m=>m[1]===x.n);
+  if(w||(ITEMS[x.n]&&ITEMS[x.n].cat==="Mixers"))return d?"":"with "+(w?w[0]:mixLabel(x.n));
+  return isSauce(x.n)||isPizzaAddon(x.n)?"+ "+exLabel(x.n)+(isSauce(x.n)?" sauce":"")+(d?": "+d:""):""}
+// owner, 24 Dec 2026: on the review screen a paid extra isn't a second line, its price goes onto its dish ("Calzone Kiev £16.90").
+// Only the screen: it is still its own item underneath, so the bill, discounts and reports don't change. Out of stock = still shown, to remove it
+const inDish=(x,c)=>onDish(x,c)&&!outSet.has(x.n);
+const dishAdds=(P,c)=>P.lid?c.filter(x=>x.of===P.lid&&inDish(x,c)):[];
+// take an extra off its dish: only its own words leave the note, so an allergy typed on this screen stays
+function dropAdd(x,c){const P=c.find(y=>y!==x&&y.lid===x.of),i=c.indexOf(x);if(!P||i<0)return;
+  const t=addOnSay(x,P),l=t.toLowerCase(),n=", "+String(P.note||"")+", ",k=n.toLowerCase().indexOf(", "+l+", ");
+  if(P.ex)delete P.ex[x.n];if(P.mx===x.n)P.mx="";if(Array.isArray(P.pc))P.pc=P.pc.filter(v=>String(v).toLowerCase()!==l);
+  if(t&&k>=0)P.note=(n.slice(0,k)+n.slice(k+2+t.length)).replace(/^, |, $/g,"");
+  c.splice(i,1)}
 const barItems=items=>(items||[]).filter(x=>!onDish(x,items));
 // what the waiter or customer typed for a whole deal ("nut allergy"): then the deal line stays on the kitchen ticket, or nobody would see it
 const dealSaid=x=>kitNote(x.note);
@@ -3829,8 +3840,9 @@ function renderOrder(){
     cats.style.display="none";
     if(ord.covers==null)ord.covers=b?Math.max(1,partyOf(b)):2;
     const firstOrder=!act.length&&!ord.pickup&&!ord.pre;
-    body.typingHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(linePrice(x)*x.q)}</span>
+    body.typingHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>inDish(x,c)?"":`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(dishAdds(x,c).reduce((a,y)=>a+linePrice(y)*y.q,linePrice(x)*x.q))}</span>
       <div class="step">${x.g?`<span class="gtag">👤 ${esc(x.g)}</span>`:""}${x.ds!=null?`<span title="Part of the deal above — change it from the Deals tab">${x.q}</span>`:`<button data-a="dec">−</button><span>${x.q}</span><button class="add" data-a="inc">+</button>`}</div></div>
+      ${dishAdds(x,c).map(y=>`<div class="wmrow"><button class="wmbtn" data-dropadd="${c.indexOf(y)}" aria-label="Remove ${esc(y.n)}">✕ ${esc(exLabel(mixLabel(y.n)))}</button><span>+${money(linePrice(y)*y.q)}, in the price above · tap to take it off</span></div>`).join("")}
       ${!ord.pickup&&courseOf(x.n)==="s"?`<div class="wmrow"><button class="wmbtn${x.wm?" on":""}" data-wm>${x.wm?"🍝 With main course":"🥗 Starter"}</button><span>${x.wm?"Goes out with the mains · tap to make it a starter again":"Tap if they want it with their main"}</span></div>`:""}
       ${!ord.pickup&&courseOf(x.n)==="m"?`<div class="wmrow"><button class="wmbtn${x.ws?" on":""}" data-ws>${x.ws?"🥗 As a starter":"🍝 Main course"}</button><span>${x.ws?"Goes out with the starters · tap to make it a main again":"Tap if they want it as a starter"}</span></div>`:""}
       ${outSet.has(x.n)?`<div class="note" style="margin:4px 0">⛔ Out of stock — remove this</div>`:""}
@@ -4262,6 +4274,7 @@ $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.ope
     if(t==="Starter size"){const b=pastaStarterOf(L.n);if(b)L.n=b;else if(ITEMS[L.n+STARTER_SIZE])L.n=L.n+STARTER_SIZE;if(i>=0)L.pc.splice(i,1);L.note=popNote(L);renderOrder();return}   // charge the starter price, not just a note
     if(i>=0)L.pc.splice(i,1);else{const ex=[DONENESS,CHOICES[L.n]||[]].find(g=>g.includes(t));if(ex)L.pc=L.pc.filter(x=>!ex.includes(x));L.pc.push(t)}L.note=popNote(L);renderOrder();return}
   if(e.target.closest("[data-pdone]")){ord.pop=null;renderOrder();return}
+  const da=e.target.closest("[data-dropadd]");if(da){const x=c[+da.dataset.dropadd];if(x&&x.of){dropAdd(x,c);renderOrder()}return}
   const wb=e.target.closest("[data-wm]");if(wb){const row=wb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.wm)delete x.wm;else x.wm=true;renderOrder();return}
   const sb=e.target.closest("[data-ws]");if(sb){const row=sb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.ws)delete x.ws;else x.ws=true;renderOrder();return}
   const gb=e.target.closest("[data-g]");if(gb){ord.covers=Math.max(1,Math.min(MAXPARTY,(ord.covers||2)+(+gb.dataset.g)));renderOrder();return}
