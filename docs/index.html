@@ -3347,6 +3347,11 @@ function devName(){const ua=navigator.userAgent,m=/Android [\d.]+; ([^;)]+)/.exe
 async function checkIn(){const base=db&&db.base?db.base:db;if(!base||!devId||view==="guest"||/Electron/i.test(navigator.userAgent))return;
   try{await base.collection("devices").doc(devId).set({at:Date.now(),name:devName(),mode:devMode||"manager",ver:String(APP_VER||""),off:false})}catch(_){}}
 setTimeout(()=>{checkIn();setInterval(checkIn,60000)},5000);
+// Website orders check: finishes any paid website order that didn't reach the till. GitHub's 5-minute timer (rescue.yml) can skip hours,
+// so every signed-in tablet and the till also ask for it every 5 minutes. The service itself runs it at most about once a minute.
+function webCheck(){if(!db||!db.supa||readOnly||view==="guest"||TRAIN||navigator.onLine===false)return;
+  fetch(WEB_FN+"?a=rescue",{cache:"no-store"}).catch(()=>{})}
+setTimeout(()=>{webCheck();setInterval(webCheck,300000)},20000+Math.random()*40000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkIn()});
 // ---- 🍝→🧾 kitchen printer broken: kitchen tickets print on the till (or bar) printer instead, in the kitchen layout ----
 // One switch for every tablet (settings/kroute). Each tablet watches for kitchen orders the kitchen printer hasn't printed;
@@ -4332,6 +4337,9 @@ $("oBody").addEventListener("input",e=>{if(!ord)return;
   if(e.target.id==="pName"){ord.pname=e.target.value;return}if(e.target.id==="pPhone"){ord.pphone=e.target.value;return}
   if(e.target.classList.contains("ln")){const row=e.target.closest(".cl");cart()[+row.dataset.i].note=e.target.value}});
 let footLockUntil=0;
+// one order goes out at a time: while it's being sent, a second tap does nothing. (The button alone wasn't enough: if the screen
+// redrew in that moment, a fresh button appeared and the same order went out twice. Christmas Eve, Table 4.)
+let sendBusy=false;
 $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.stopPropagation();return}
   const bt=e.target.closest("button");if(!bt||!ord)return;const f=bt.dataset.f;
   if(f==="review"){ord.pop=null;ord.review=true;renderOrder();$("oBody").scrollTop=0}
@@ -4340,6 +4348,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
   else if(f==="clear"){if(ord.pre)ord.pre.cart.length=0;else carts[ord.lead]=[];renderOrder()}
   else if(f==="send"){
     if(readOnly){toast("View only — can't send orders");return}
+    if(sendBusy){toast("Still sending the last order. One moment…",2000);return}
     const c=cart();if(!c.length)return;
     const oos=c.find(x=>outSet.has(x.n));if(oos){toast(oos.n+" is out of stock — remove it");return}
     const nd=c.find(x=>dealMissing(x)>=0);if(nd){const s=ITEMS[nd.n].deal.slots[dealMissing(nd)];toast(`${nd.n}: pick the ${(s.l||"choice").toLowerCase()} — tap it to choose`);ord.review=false;ord.q="";ord.cat=ITEMS[nd.n].cat;
@@ -4356,6 +4365,8 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     if(!waiter&&staffList().length){toast("Who's serving? Pick your name");pickWaiter(()=>{const b2=$("oFoot").querySelector('[data-f="send"]');if(b2)b2.click()});return}
     const g=curGroup(),ids=g.slice().sort((a,b)=>a-b);
     const bkN=!ord.pickup&&state.bookings[leadOf(g)];const bkAlg=[bkN&&isAlg(bkN.notes)&&!(ord.note||"").includes(bkN.notes)?"Booking: "+bkN.notes:"",(()=>{const P=bkN&&bkProf(bkN);return P&&P.allergy&&!(bkN.notes||"").includes(P.allergy)&&!(ord.note||"").includes(P.allergy)?"On file: "+P.allergy:""})()].filter(Boolean).join(" · ");
+    if(sendBusy||cart()!==c)return;   // two taps waiting on the same takeaway number: only the first one sends
+    sendBusy=true;try{
     const no0=tickets.reduce((m,t)=>Math.max(m,t.no||0),0)+1;bt.disabled=true;
     const lead0=ord.lead,no=await claimNo("no",Array.from({length:30},(_,i)=>no0+i)).finally(()=>{bt.disabled=false});if(!ord||ord.lead!==lead0)return;
     const first=!ordTickets().length&&!ord.pickup;let coversLeft=first?(ord.covers||0):0;
@@ -4384,6 +4395,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
       else toast(pace?"Starters → kitchen · mains on hold — tap 🔥 Fire mains when ready":(ord&&ord.pickup?`Takeaway #${ord.pno}: `:"")+(parts.length>1?"food → kitchen · drinks → bar":parts[0][0]==="bar"?"sent to bar":"sent to kitchen"));ticketsChanged()}
     catch(err){bt.disabled=false;toast(err&&err.code==="invalid_argument"?"View only — can't send orders":"Couldn't send — try again")}
     finally{clearTimeout(unstick)}
+    }finally{sendBusy=false}
   }
   else if(f==="close"){
     const pay=bt.dataset.pay||"card",B=billOf(ordTickets()),isP=ord.pickup,pno=ord.pno;
@@ -8132,7 +8144,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261224194834";const APP_VER=153;   // both stamped by the publish script
+const APP_BUILD="20261224215850";const APP_VER=154;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
