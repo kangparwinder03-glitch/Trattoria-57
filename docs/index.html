@@ -7093,7 +7093,12 @@ function openSplit(){
     if(k==="ic"||k==="ih"){const it={...spl.sel},amt=st.selAmt;tipAsk(amt,"For the items picked.",tip=>{spl.sel={};recordPay(amt,pm,it,"",tip)})}
     if(k==="ac"||k==="ah"){const f=$("spAmt"),v=Math.round(parseFloat(String(f&&f.value||"").replace(/[£,\s]/g,""))*100)/100;
       if(!(v>0)){toast("Type the amount first");if(f)f.focus();return}
-      if(v>st.B.left+0.004){toast(`Only ${money(st.B.left)} left to pay`);return}
+      if(v>st.B.left+0.004){const left=st.B.left,over=Math.round((v-left)*100)/100;
+        // more cash than is left: ask if the extra is a tip. No = the normal cash screen, showing the change to give
+        if(pm!=="cash"||!(left>0)||over>999){toast(`Only ${money(left)} left to pay`);return}
+        ask(`Extra ${money(over)}. Is this a tip?`,`${money(v)} cash given, ${money(left)} left on the bill. Yes takes ${money(left)} for the bill and saves ${money(over)} as a cash tip.`,()=>recordPay(left,pm,{},"",over));
+        $("confYes").textContent="Yes, it's a tip";$("confNo").textContent="No, give change";
+        confNoCb=()=>{tipAsk(left,"The rest of the bill.",tip=>recordPay(left,pm,{},"",tip));tipSel.notes=[v];renderCash()};return}
       tipAsk(v,"Part payment. The rest stays on the bill.",tip=>recordPay(v,pm,{},"",tip))}
   });
   renderSplit();
@@ -7703,10 +7708,10 @@ addEventListener("hashchange",()=>setTimeout(keepAwake,50));document.addEventLis
 ["click","touchend"].forEach(ev=>addEventListener(ev,()=>{if(!wakeLk)keepAwake()},{passive:true}));setTimeout(keepAwake,500);
 
 // confirm dialog
-let confCb=null;
+let confCb=null,confNoCb=null;
 function hideUndo(){const b=$("undoBar");if(b){b.remove();clearInterval(undoT)}}   // a question or payment box never sits under the Undo bar
-let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("confYes").textContent="Yes";$("confTitle").textContent=title;$("confText").textContent=text;confCb=cb;askAt=Date.now();$("confOv").classList.add("show")}
-$("confNo").onclick=()=>{$("confOv").classList.remove("show");confCb=null};
+let askAt=0;function ask(title,text,cb){hideUndo();$("confTip").innerHTML="";$("confYes").textContent="Yes";$("confNo").textContent="Cancel";confNoCb=null;$("confTitle").textContent=title;$("confText").textContent=text;confCb=cb;askAt=Date.now();$("confOv").classList.add("show")}
+$("confNo").onclick=()=>{$("confOv").classList.remove("show");const c=confNoCb;confCb=confNoCb=null;c&&c()};
 // ---- tips: every payment (whole bill, split, each person, part cash part card) asks "Tip?" before it's taken ----
 // the tip is kept apart from the bill: it never changes what's owed, takings or discounts; it shows on the receipt and as its own line on the reports
 let tipSel={k:"0",base:0,m:"card",notes:[]};
