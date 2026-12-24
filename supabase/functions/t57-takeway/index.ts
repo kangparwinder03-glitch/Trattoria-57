@@ -197,10 +197,16 @@ async function loadCfg() {
     const p = Math.max(0, Math.min(50, Math.round(+ev.pct) || 0));
     if (p) { loy = p; loyEv = { name: s(ev.name, 30), to: ev.to }; }
   }
+  // 🔥 extremely busy (switched on in ⭐ Manager → 🌐 Website takeaway orders, for that UK day only): a longer wait for collections,
+  // and the takeaway page shows the busy notice. Never set on the till yet = 24 Dec 2026, 1 hour (owner, 24 Dec).
+  const busyDay = /^(\d{4}-\d{2}-\d{2})?$/.test(c.busyDay) ? c.busyDay : "2026-12-24";
+  const lead = Math.max(15, Math.min(180, +c.lead || 30));
+  const busy = busyDay === ymd(ukParts(Date.now())) ? Math.max(lead, 15, Math.min(180, +c.busyWait || 60)) : 0;
   return {
+    busy,                                                                  // minutes to allow today, or 0 when it's a normal day
     on: c.on !== false,                                                     // online ordering switched on
     msg: s(c.msg, 160),                                                    // message shown when switched off
-    lead: Math.max(15, Math.min(180, +c.lead || 30)),                      // earliest collection: this many minutes from now
+    lead: busy || lead,                                                    // earliest collection: this many minutes from now
     // collection times every day (owner, 9 Dec: first collection 4:30pm, last 9pm), in minutes after midnight.
     // Set on the till: ⭐ Manager → 🌐 Website takeaway orders. Never outside that day's opening hours.
     at: clampMin(c.at, 990),                                               // first collection (16:30)
@@ -716,7 +722,7 @@ async function menu() {
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
