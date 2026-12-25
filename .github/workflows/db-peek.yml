@@ -21,42 +21,19 @@ jobs:
                   b = r.read(); return json.loads(b) if b else None
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
           A = {"Authorization": "Bearer " + tok}; now = time.time() * 1000
-          print("== printers (heartbeat)")
-          for r in call("/rest/v1/t57_docs?coll=eq.printers&select=id,data", headers=A) or []:
-              d = r["data"]; print(r["id"], "seen", int((now - d.get("at", 0)) / 1000), "s ago", {k: d.get(k) for k in ("ok", "msg", "off", "down", "paper", "dev")})
-          print("== latest printjobs")
-          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=5", headers=A) or []:
-              d = r["data"]; print(r["id"], d.get("to"), d.get("title"), "created", int((now - d.get("createdAt", 0)) / 1000), "s ago", "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== menu overrides (Edit menu on the tablets)")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.menu&select=data", headers=A) or []:
-              d = r["data"] or {}
-              print("price changes:", json.dumps(d.get("price", {}), ensure_ascii=False))
-              print("hidden:", json.dumps(d.get("hide", []), ensure_ascii=False))
-              print("added:", json.dumps([[x.get("n"), x.get("cat"), x.get("p")] for x in d.get("add", [])], ensure_ascii=False))
-          print("== today's takeaways (read only; names and phone numbers hidden: this log is public)")
+          # today's table orders only: table numbers, times and states. No names, dishes or money (this log is public)
           from datetime import datetime, timedelta
           from zoneinfo import ZoneInfo
           day = (datetime.now(ZoneInfo("Europe/London")) - timedelta(hours=5)).strftime("%Y-%m-%d")
-          print("day:", day)
-          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) or []
-          print("all tickets today:", len(rows), "| takeaway tickets:", sum(1 for r in rows if (r["data"] or {}).get("pickup")))
+          hm = lambda t: datetime.fromtimestamp(t / 1000, ZoneInfo("Europe/London")).strftime("%H:%M") if t else "-"
+          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,data&order=updated_at.asc", headers=A) or []
           for r in rows:
-              d = dict(r["data"] or {})
-              if not d.get("pickup"): continue
-              for k in ("pphone", "pname", "payNote"):
-                  if d.get(k): d[k] = "***"
-              print(r["id"], r["updated_at"], json.dumps(d, ensure_ascii=False, sort_keys=True))
-          print("== today's website orders (weborders; names, phones and emails hidden)")
-          for r in call("/rest/v1/t57_docs?coll=eq.weborders&select=id,updated_at,data&order=updated_at.desc&limit=15", headers=A) or []:
               d = r["data"] or {}
-              print(r["id"], r["updated_at"], json.dumps({k: d.get(k) for k in ("status", "pay", "paidVia", "pi", "piId", "session", "wallet", "total", "pno", "no", "date", "pat", "at", "placedAt", "verifiedAt", "kind", "tickets")}, ensure_ascii=False))
-          print("== takeaway print jobs today")
-          start = rows and min((r["data"] or {}).get("createdAt", now) for r in rows) - 3600e3 or now - 18 * 3600e3
-          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=300", headers=A) or []:
+              if d.get("pickup"): continue
+              print("T", d.get("no"), d.get("tables"), d.get("station"), d.get("status"), "closed" if d.get("closed") else "OPEN", "items", len(d.get("items") or []), "PRE" if "PRE-ORDER" in (d.get("note") or "") else "-", "at", hm(d.get("createdAt")), "hold" if d.get("hold") else "", "early-print" if "pre-order" in (d.get("printedBy") or "") else "")
+          for r in call("/rest/v1/t57_docs?coll=eq.plan23&id=eq." + day + "&select=data", headers=A) or []:
               d = r["data"] or {}
-              if d.get("createdAt", 0) >= start and "akeaway" in json.dumps(d, ensure_ascii=False):
-                  # only what's needed to see if it printed: a receipt's lines can hold the customer's name
-                  print(r["id"], d.get("to"), d.get("kind"), d.get("title"), "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== settings/main takeaway %")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.main&select=data", headers=A) or []:
-              print("pickupPct:", (r["data"] or {}).get("pickupPct"))
+              print("groups:", json.dumps(d.get("groups")))
+              for k, b in list((d.get("bookings") or {}).items()) + [("later " + str(v.get("table")), v) for v in (d.get("later") or {}).values()]:
+                  p = b.get("pre") or {}
+                  print("B", k, b.get("time"), "walkin" if b.get("walkin") else "", "pre" if p else "", "sent " + hm(p.get("sent")) if p.get("sent") else "", "printed" if p and p.get("pv") == p.get("ver") else "")
