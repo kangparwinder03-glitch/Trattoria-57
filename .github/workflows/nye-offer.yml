@@ -1,0 +1,45 @@
+name: New Year's Eve offer wording (one-off)
+on:
+  push:
+    branches: [claude/nye-deal-peek]
+    paths: ["tools/nyeoffer.txt"]
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Fill in the New Year's Eve offer's description and choice names (stops if it isn't as expected)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, method="GET", headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  b = r.read(); return json.loads(b) if b else None
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          D = "Any starter, pasta or pizza and dessert"; L = ["Starter", "Pizza or pasta", "Dessert"]
+          def get(i): return call(f"/rest/v1/t57_docs?coll=eq.settings&id=eq.{i}&select=data", headers=A)[0]["data"]
+          def put(i, deals): call("/rest/v1/rpc/t57_merge", {"c": "settings", "i": i, "patch": {"deals": deals}}, "POST", A)
+          def fix(deals):
+              hit = [d for d in deals if d.get("n") == "New year eve"]
+              if len(hit) != 1 or len(hit[0]["slots"]) != 3 or hit[0].get("d"): return False
+              hit[0]["d"] = D
+              for s, l in zip(hit[0]["slots"], L): s["l"] = l
+              return True
+          before = get("menu"); deals = json.loads(json.dumps(before["deals"]))
+          if not fix(deals): raise SystemExit("STOP, nothing changed: the offer isn't as expected")
+          put("menu", deals)
+          web = get("webmenu"); wd = web.get("deals") or []
+          print("website copy:", "updated" if fix(wd) and (put("webmenu", wd) or True) else "left alone")
+          after = get("menu")
+          rest = lambda m: ({k: v for k, v in m.items() if k != "deals"}, [d for d in m["deals"] if d["n"] != "New year eve"])
+          print("everything else unchanged:", rest(after) == rest(before))
+          for d in after["deals"]:
+              if d["n"] == "New year eve": print("DEAL", json.dumps(d, ensure_ascii=False))
