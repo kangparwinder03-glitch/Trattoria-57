@@ -903,6 +903,7 @@ body.training{padding-top:30px}
 .mesec label{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:700;flex:none;white-space:nowrap;width:auto;margin:0}.mesec input[type=checkbox]{width:22px!important;height:22px;margin:0;flex:none}.mesec small,.meset small{color:#7a6f55;font-size:12px}.meset{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid var(--parch2)}
 .mecats button.mesnew{border-style:dashed;color:var(--olive-dk)}.mecats button.own{border-color:#c79a2b;background:#fff6dc}.mecats button.own.on{background:#c79a2b;border-color:#c79a2b;color:#fff}
 .mecrs{font-size:13px!important;padding:5px 6px!important;flex:none;width:auto!important}.meen{display:block;width:100%;margin-top:4px;font-size:12px!important;padding:5px 8px!important}
+.mename{display:block;width:100%;font-weight:700!important;font-size:14px!important;padding:6px 8px!important}.merow.off .mename{text-decoration:line-through;color:#9a917a}.meren{display:block;margin-top:4px}.meren small{font-size:11px;opacity:.75}.meren label{display:block;margin-top:2px}
 .meadd{margin-top:12px;padding:10px 12px;border:1px dashed var(--olive);border-radius:12px;background:#f7f9f0}.meaddrow{display:flex;gap:8px;margin:6px 0}.meaddrow>input{flex:1}.meadd>input{width:100%}
 .mipop{margin:-2px 10px 8px;padding:10px 12px;background:#fffaf0;border:1px solid var(--parch2);border-top:3px solid var(--olive);border-radius:0 0 12px 12px;animation:popin .15s ease-out}
 @keyframes popin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -2859,18 +2860,24 @@ const CHEF_EN={"Alette di Pollo in Salsa": "WINGS BBQ", "Brie Fritto": "BRIE", "
 // no # where the English line underneath already says the same thing
 for(const n of ["Cocktail di Gamberetti","Melone Fresco","Melone & Prosciutto","Pasticcio de Fegato","Brie Fritto","Costolette di Maiale in Salsa","Alette di Pollo in Salsa","Funghi Andreas","Calamari Fritti","Gamberoni in Tempura","Sardine Fritte","Bruschetta Ezios","Pizza all'Aglio e Pomodoro","Pizza all'Aglio e Mozzarella","Pizza Garibaldi","Pizza Trastevere","Spaghetti Carbonara","Spaghetti Amatriciana","Penne Napoli","Penne Mascarpone","Lasagna Vegetariana","Lasagna","Cannelloni Contadina","Fracosta di Bue","Filetto di Bue Extra Mature","Scampi alla Provinciale","Scampi Fritti","Salmone Aurora","Salmone Navona","Maionese all'Aglio","Pomodoro dip","Affogato","Affogato with a spirit"])EN_SHOW[n]="";
 for(const k of Object.keys(EN_SHOW))if(EN_SHOW[k]&&pastaStarterOf(k+STARTER_SIZE))EN_SHOW[k+STARTER_SIZE]=EN_SHOW[k];
-const enTag=n=>{const e=EN_SHOW[n]||(ITEMS[n]&&ITEMS[n].en);return e?` <i class="enn"># ${esc(e)}</i>`:""};
+// ---- renamed items (⭐ Manager → Edit menu): menuOv.ren = {the item's first name: the name it has now}, menuOv.was = {a name in between: its first name} ----
+// everything about an item (price, options, free side, kitchen name) stays filed under its first name, "key"; its old names still work on open orders
+const keyOf=n=>(ITEMS[n]&&ITEMS[n].key)||n;
+function curName(n){const R=menuOv.ren||{},k=(menuOv.was||{})[n]||n;if(R[k])return R[k];
+  const m=String(k).match(/^(.*) \(Starter\)$/);return m&&R[m[1]]?R[m[1]]+STARTER_SIZE:k}
+const enTag=n=>{const k=keyOf(n),e0=EN_SHOW[k]||(ITEMS[n]&&ITEMS[n].en),e=e0&&k!==n&&e0.toLowerCase()===String(n).toLowerCase()?"":e0;return e?` <i class="enn"># ${esc(e)}</i>`:""};
 const IT_OF={};for(const k in EN_OF)IT_OF[EN_OF[k]]=k;          // English name → Italian (menu shows Italian, English underneath)
 const enName=n=>IT_OF[n]||n;                                  // English name saved by v15–v21 (prices, stock lists…) → today's Italian one
-function itName(n){const it=ITEMS[n];if(it&&it.half)return halfName(IT_OF[it.half[0]]||it.half[0],IT_OF[it.half[1]]||it.half[1]);
-  if(it&&it.alias)return it.alias;return IT_OF[n]||n}
+function itName(n){const it=ITEMS[n];if(it&&it.half)return halfName(itName(it.half[0]),itName(it.half[1]));
+  if(it&&it.alias)return it.alias;if(it&&it.key)return n;return IT_OF[n]||n}
 // the English name printed on a kitchen ticket: "Pizza Funghi" → "Mushroom Pizza", "½ Funghi / ½ Diavola" → "½ Mushroom / ½ Hot Salami",
 // "(Starter)" / "(XL)" kept on the end. Dishes already in English (sides, desserts, extras) and manager-added ones print as they are.
 function kitchenEn(n){n=String(n||"");const it=ITEMS[n];
   if(it&&it.half)return halfName(kitchenEn(it.half[0]),kitchenEn(it.half[1]));
-  if(it&&it.alias)return n;
+  if(it&&it.alias&&!it.key)return n;
   const m=n.match(/^(.+)( \((?:Starter|XL)\))$/);if(m)return kitchenEn(m[1])+m[2];
-  return CHEF_EN[n]||KIT_EN[n]||EN_OF[n]||(it&&it.en)||n}
+  const k=keyOf(n),own=(menuOv.kn||{})[k];if(own!=null&&k!==n)return own||n;   // renamed: the manager's kitchen name for it (empty = the new name)
+  return CHEF_EN[k]||KIT_EN[k]||EN_OF[k]||(it&&it.en)||n}
 // kitchen lines carry that English name as "en" (the T57 Printer app prints it); "n" stays Italian for the bill, receipts and reports
 // deal names stay off kitchen tickets and the kitchen screen (owner, 14 Dec 2026): the chef only needs the dishes and their changes.
 // The "Monday offer" price line is skipped when its dishes are listed separately, and "Monday offer" is dropped from each dish's note.
@@ -2905,7 +2912,7 @@ const kitItems=items=>(items||[]).filter(x=>!kitSkip(x,items)).map(x=>{const k=k
 // kitchen lines also carry "kx" (skip this line) and "kn" (the note without the deal name) for the T57 Printer app
 const withEn=(st,items)=>st==="bar"||!Array.isArray(items)?items:items.map(x=>{if(!x||!x.n)return x;const y=Object.assign({},x),e=kitchenEn(x.n);if(e&&e!==x.n)y.en=e;else delete y.en;
   if(kitSkip(x,items))y.kx=true;else delete y.kx;const k=kitNote(x.note);if(k!==(x.note||""))y.kn=k;else delete y.kn;return y});
-function addAliases(){for(const it in EN_OF){const e=EN_OF[it];if(ITEMS[it]&&(!ITEMS[e]||ITEMS[e].alias))ITEMS[e]=Object.assign({},ITEMS[it],{n:e,hidden:true,alias:it})}}
+function addAliases(){for(const it in EN_OF){const e=EN_OF[it];if(ITEMS[it]&&(!ITEMS[e]||ITEMS[e].alias))ITEMS[e]=Object.assign({},ITEMS[it],{n:e,hidden:true,alias:ITEMS[it].alias||it})}}
 const CATS=MENU.map(c=>c[0]);
 // "Specials" only shows when there's something on it (add them in ⭐ Manager → Edit menu & prices → Specials)
 const catHas=k=>{const c=MENU.find(x=>x[0]===k);return !!(c&&c[1].length)};
@@ -2924,16 +2931,16 @@ const HALF_CATS=new Set(["Pizza","Garlic Pizzas"]);
 // pizza add-ons (extra toppings, gluten free base) sit at the bottom of the Pizza tab but are not pizzas themselves
 const isPizzaAddon=n=>/\((pizza|pasta)\)$|^gluten free pizza base$/i.test(String(n));   // priced add-ons (pizza and pasta extras), not dishes
 function halfName(a,b){return "½ "+halfShort(a)+" / ½ "+halfShort(b)}
-function halfBases(){return Object.values(ITEMS).filter(x=>HALF_CATS.has(x.cat)&&!x.custom&&!x.half&&!x.alias&&!x.xl&&!/calzone/i.test(x.n)&&!isPizzaAddon(x.n)).map(x=>x.n)}
+function halfBases(){return Object.values(ITEMS).filter(x=>HALF_CATS.has(x.cat)&&!x.custom&&!x.half&&!x.alias&&!x.xl&&!/calzone/i.test(keyOf(x.n))&&!isPizzaAddon(x.n)).map(x=>x.n)}
 // pizza tab: any two pizzas · garlic pizza tab: garlic pizzas first, then the normal pizzas (half garlic, half any)
-function halfChoices(cat){const f=k=>(MENU.find(m=>m[0]===k)||[0,[]])[1].map(x=>x[0]).filter(n=>!/calzone/i.test(n)&&!isPizzaAddon(n));
+function halfChoices(cat){const f=k=>(MENU.find(m=>m[0]===k)||[0,[]])[1].map(x=>x[0]).filter(n=>!/calzone/i.test(keyOf(n))&&!isPizzaAddon(n));
   return cat==="Garlic Pizzas"?[...f("Garlic Pizzas"),...f("Pizza")]:f("Pizza")}
 function addHalves(){for(const k in ITEMS)if(ITEMS[k].half)delete ITEMS[k];const ps=halfBases();
   for(const a of ps)for(const b of ps)if(a!==b){const n=halfName(a,b);ITEMS[n]={n,p:Math.max(ITEMS[a].p,ITEMS[b].p),d:"Half & half",cat:ITEMS[a].cat==="Garlic Pizzas"&&ITEMS[b].cat==="Garlic Pizzas"?"Garlic Pizzas":"Pizza",station:"kitchen",half:[a,b]}}}
 addHalves();addAliases();
 // ---- menu edits (manager): price changes, new items, removed items — stored once, synced to every device ----
 const BASE_MENU=JSON.parse(JSON.stringify(MENU));
-let menuOv={price:{},desc:{},hide:[],add:[],xl:{}};
+let menuOv={price:{},desc:{},hide:[],add:[],xl:{},ren:{},was:{},kn:{}};
 // extra large: per dish, either a fixed extra ("2" = +£2.00) or a percentage ("15%")
 function xlRule(v){const t=String(v==null?"":v).replace(/[£\s+]/g,"");if(!t)return null;const pc=/%$/.test(t),x=Math.round(parseFloat(t)*100)/100;
   if(!isFinite(x)||x<=0||(pc?x>200:x>999))return null;return pc?x+"%":x.toFixed(2)}
@@ -2987,7 +2994,7 @@ function acFix(inp){const v=inp.value,m=v.match(/^(.*?)([A-Za-zÀ-ÿ']{3,})([\s,
   for(const [k,orig] of d){if(k.length<3)continue;const x=lev(w,k,max);if(x<bd||(x===bd&&best&&k.length===w.length&&best.length!==w.length)){bd=x;best=k}}
   if(best&&bd<=max){const fixed=/^[A-Z]/.test(m[2])?best[0].toUpperCase()+best.slice(1):best;inp.value=m[1]+fixed+m[3];try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}inp._fixed=m[2]+"→"+fixed}}
 function menuMatch(q){q=acNorm(q.trim());if(!q)return [];const rows=MENU.flatMap(([k,l])=>l.filter(x=>!setDish(x[0])).map(x=>[x[0],x[1],k+(x[2]?" · "+x[2]:"")]));
-  const txt=r=>acNorm(r[0]+" "+r[2]+" "+(EN_OF[r[0]]||""));let hit=rows.filter(r=>txt(r).includes(q));if(hit.length)return hit;
+  const txt=r=>acNorm(r[0]+" "+r[2]+" "+(EN_OF[keyOf(r[0])]||""));let hit=rows.filter(r=>txt(r).includes(q));if(hit.length)return hit;
   // nothing exact: forgive typos word by word ("margarita" → Margherita, "lasagne" → Lasagna)
   const qw=q.split(/\s+/).filter(Boolean);return rows.filter(r=>{const ws=txt(r).split(/[\s,·&()\/']+/).filter(Boolean);
     return qw.every(a=>ws.some(b=>b.startsWith(a)||lev(a,b.slice(0,Math.max(a.length,b.length)),a.length>=6?2:1)<=(a.length>=6?2:1)||(a.length>=4&&lev(a,b.slice(0,a.length),1)<=1)))})}
@@ -3038,6 +3045,12 @@ function cleanMenuOv(d){d=d&&typeof d==="object"?d:{};const o={price:{},desc:{},
   o.add=add.filter(a=>a&&a.n&&a.cat!=="Deals"&&isSec(a.cat)).map(a=>Object.assign({n:str(a.n,60).trim(),cat:a.cat,p:Math.max(0,Math.min(999,Math.round(+a.p*100)/100||0)),d:str(a.d||"",80)},
     own(a.cat)&&["s","m","d"].includes(a.c)?{c:a.c}:{},str(a.en,40).trim()?{en:str(a.en,40).trim()}:{})).slice(0,300);
   if(seed){const ds=o.deals||DEFAULT_DEALS.map(cleanDeal);XMAS_DEALS.forEach(D=>{if(!ds.some(x=>x.n===D.n))ds.push(cleanDeal(D))});o.deals=ds}
+  o.ren={};o.was={};o.kn={};const nm=v=>str(v,60).replace(/\s+/g," ").trim(),known=k=>o.add.some(a=>a.n===k)||BASE_MENU.some(c=>c[1].some(x=>x[0]===k));
+  if(d.ren&&typeof d.ren==="object")for(const k in d.ren){const v=nm(d.ren[k]);if(v&&v!==k&&known(k))o.ren[k]=v}
+  // owner, 25 Dec 2026: "Coe Zero Bottle" was a typing mistake
+  if(known("Coe Zero Bottle")&&!o.ren["Coe Zero Bottle"]&&!known("Coke Zero · Bottle"))o.ren["Coe Zero Bottle"]="Coke Zero · Bottle";
+  if(d.was&&typeof d.was==="object")for(const k in d.was)if(!known(k)&&known(d.was[k]))o.was[k]=d.was[k];
+  if(d.kn&&typeof d.kn==="object")for(const k in d.kn)if(o.ren[k])o.kn[k]=str(d.kn[k],40).trim();
   if(o.deals)o.deals.forEach(D=>{if(D.sec&&!own(D.sec))delete D.sec});
   return o}
 // ================= deals & offers (⭐ Manager → 🏷 Deals & offers) =================
@@ -3089,7 +3102,7 @@ function dealOn(D,t){t=t||new Date();if(D.days&&D.days.length&&!D.days.includes(
 // the dishes a choice offers: whole menu sections follow menu edits (new dishes appear, removed ones go)
 // "cat:Christmas#s" = only the starters of a manager section (its dishes each have a course)
 function dealChoices(s){const out=[];(s.from||[]).forEach(f=>{if(f.startsWith("cat:")){const [k,cr]=f.slice(4).split("#");((MENU.find(m=>m[0]===k)||[0,[]])[1]).forEach(([n])=>{if(!isPizzaAddon(n)&&!isDeal(n)&&(!cr||courseOf(n)===cr))out.push(n)})}
-  else{const n=f.slice(5);if(ITEMS[n]&&!ITEMS[n].hidden&&!ITEMS[n].deal)out.push(n)}});return [...new Set(out)]}
+  else{const n=curName(f.slice(5));if(ITEMS[n]&&!ITEMS[n].hidden&&!ITEMS[n].deal)out.push(n)}});return [...new Set(out)]}
 const srcCat=f=>f.startsWith("cat:")?f.slice(4).split("#")[0]:(ITEMS[f.slice(5)]||{}).cat;
 function applyDeals(){const old=new Set();for(const k in ITEMS)if(ITEMS[k].deal||ITEMS[k].dealAddon){old.add(k);delete ITEMS[k]}
   MENU.forEach(m=>{if(m[0]==="Deals")m[1].length=0;else if(isOwnSec(m[0]))m[1]=m[1].filter(x=>!old.has(x[0]))});
@@ -3125,15 +3138,52 @@ function dealPopHtml(n){const P=ord.pop,L=P.cur,D=ITEMS[n].deal,dl=L&&L.dl||{},d
     <div class="pqrow"><input data-pn data-ac="note" placeholder="Anything else for this deal?" maxlength="80" value="${esc(L&&L.px||"")}"><button class="pdone" data-pdone>✓ Done</button></div></div>`}
 // a later choice (e.g. the coffee): the waiter adds it from the Deals tab when the table asks, free
 function dealLaterRows(){const out=[];dealsNow().forEach(D=>{if(!ITEMS[D.n]||ITEMS[D.n].deal!==D)return;D.slots.forEach((s,i)=>{if(s.later)out.push([D,s,i])})});return out}
+// ---- where a new item goes (owner, 25 Dec 2026): next to the most similar one in its section, not at the bottom ----
+// "Coke Zero" goes after Diet Coke, a new gin after the gin it shares a name with, a new rum after the rums. Nothing similar: the end of the section,
+// but above the priced extras and top-ups. Specials and the manager's own sections keep the order they were added in.
+const SIM_KINDS=[["cola",/\b(coke|cola|pepsi)\b/],["lemonade",/\b(lemonade|sprite|7 ?up|sanpellegrino|san pellegrino)\b/],["fizzy",/\b(fanta|tango|vimto|irn|dr pepper|appletiser|ginger (ale|beer)|elderflower|red bull)\b/],
+  ["juice",/\b(juice|fresh orange|smoothie)\b/],["cordial",/\b(cordial|squash)\b/],["water",/\b(water|acqua)\b/],
+  ["rum",/\b(rum|morgans?|bacardi|lambs?|kraken|havana|sailor jerrys?|dead mans|bumbu|diplomatico|mount gay)\b/],["vodka",/\b(vodka|smirnoff|absolut|grey goose|ciroc|belvedere|au vodka|stolichnaya)\b/],
+  ["whisky",/\b(whiske?y|bourbon|scotch|grouse|jamesons?|bells?|daniels?|southern comfort|glen\w+|jim beam|makers mark|johnnie walker|laphroaig|talisker|bushmills|chivas|woodford)\b/],
+  ["gin",/\b(gin|gordons?|tanqueray|bombay|whitley|malfy|hendricks?|beefeater|monkey 47|roku|edinburgh|silent pool)\b/],["brandy",/\b(brandy|cognac|courvoisier|hennessy|martell|remy|grappa)\b/],
+  ["liqueur",/\b(archers|malibu|disaronno|amaretto|martini|cointreau|baileys|tia maria|kahlua|limoncello|sambuca|frangelico|chambord|drambuie|campari|aperol)\b/],
+  ["lager",/\b(lager|peroni|moretti|corona|heineken|stella|carling|budweiser|becks|san miguel|estrella|madri|menabrea|birra|cobra)\b/],["cider",/\b(cider|magners|kopparberg|strongbow|rekorderlig|bulmers|thatchers|old mout)\b/],
+  ["ale",/\b(ale|bitter|ipa|stout|guinness|black sheep)\b/],
+  ["red",/\b(red|rosso|montepulciano|merlot|malbec|shiraz|syrah|syraz|amarone|chianti|cabernet|primitivo|rioja|barolo|valpolicella|nero|sangiovese)\b/],["white",/\b(white|bianco|pinot grigio|trebbiano|(?<!cabernet )sauvignon|frascati|orvieto|chardonnay|soave|gavi|pecorino|verdicchio|fiano)\b/],
+  ["rose",/\b(rose|rosato|rosata|blush|zinfandel)\b/],["coffee",/\b(coffee|espresso|latte|flat white|cappuccino|americano|mocha|macchiato|cortado)\b/],["tea",/\btea\b/]];
+// sizes and joining words say nothing about what it is; the weak words only break a tie (Orange Fanta belongs with Fanta, not with the orange juice)
+const SIM_SKIP=new Set("pint pints regular half bottle bottles can glass jug single double small large ltr litre 125ml 175ml 250ml 330ml 500ml 750ml mixer mixers starter extra new the and with for al alla alle all del della di de da le la il con ai in".split(" "));
+const SIM_WEAK=new Set("diet zero light sugar free alcohol gluten low flavour flavours flavoured premium special house fresh hot iced ice pink spiced dark gold orange lemon lime apple mango raspberry strawberry cherry blackcurrant garlic fried deep gin rum vodka whisky whiskey beer lager cider ale wine red white rose juice shot sauce sauvignon classico superiore novacorte veneto doc dry".split(" "));
+const simNorm=t=>acNorm(String(t||"")).replace(/['’`]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+function simOf(n,en){const t=simNorm(n+" "+(en||EN_OF[n]||""));return {w:[...new Set(t.split(" "))].filter(x=>x.length>1&&/[a-z]/.test(x)&&!SIM_SKIP.has(x)),k:SIM_KINDS.filter(x=>x[1].test(t)).map(x=>x[0])}}
+const simWord=(a,b)=>a===b||(a.length>4&&b.length>4&&!SIM_WEAK.has(a)&&!SIM_WEAK.has(b)&&(a.startsWith(b)||b.startsWith(a)||lev(a,b,1)<=1));   // "Gordans" is Gordon's
+function simScore(A,B){let s=0;A.w.forEach(a=>{const b=B.w.find(x=>simWord(a,x));if(b)s+=SIM_WEAK.has(a)?2:10});A.k.forEach(k=>{if(B.k.includes(k))s+=5});return s}
+const simExtra=n=>isPizzaAddon(n)||/ \(Starter\)$|^Add .+ to wine$| top for beer$| with cordial$/.test(n);   // rows that stay at the bottom, never something to sit next to
+// puts one row into a section's list; nm(row) is its name.
+function putNear(list,row,cat,nm,en,off){const n=nm(row);
+  if(!(BASE_MENU.find(c=>c[0]===cat)||[0,[]])[1].length||simExtra(n)){list.push(row);return}
+  const A=simOf(n,en);let best=0,at=-1,end=-1;
+  list.forEach((x,i)=>{const m=nm(x);if(simExtra(m))return;end=i;const s=simScore(A,simOf(m,x.en))-(off&&off(x)?1:0);if(s>0&&s>=best){best=s;at=i}});
+  list.splice((at<0?end:at)+1,0,row)}
 function applyMenu(){
   const hide=new Set(menuOv.hide);
-  const out=BASE_MENU.map(([cat,list])=>[cat,list.map(([n,p,d])=>[n,menuOv.price[n]!=null?menuOv.price[n]:p,menuOv.desc[n]!=null?menuOv.desc[n]:d])]);
+  for(const k in ITEMS)if(ITEMS[k].key||ITEMS[k].alias)delete ITEMS[k];   // names from before this change; put back below
+  const row=(n,p,d)=>[n,menuOv.price[n]!=null?menuOv.price[n]:p,menuOv.desc[n]!=null?menuOv.desc[n]:d];   // by first name (key) until the end
+  const out=BASE_MENU.map(([cat,list])=>[cat,list.map(([n,p,d])=>row(n,p,d))]);
   // the manager's own sections go in after Deals (before Starters), in the order they were made
   const at=out.findIndex(x=>x[0]==="Deals")+1;out.splice(at,0,...(menuOv.secs||[]).map(x=>[x.n,[]]));
-  menuOv.add.forEach(a=>{const c=out.find(x=>x[0]===a.cat);if(c&&!c[1].some(x=>x[0]===a.n))c[1].push([a.n,menuOv.price[a.n]!=null?menuOv.price[a.n]:a.p,menuOv.desc[a.n]!=null?menuOv.desc[a.n]:a.d])});
-  const ex={};menuOv.add.forEach(a=>{ex[a.n]=a});
-  out.forEach(([cat,list])=>list.forEach(([n,p,d])=>{ITEMS[n]=Object.assign({n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen",hidden:hide.has(n)},ex[n]&&ex[n].c?{c:ex[n].c}:{},ex[n]&&ex[n].en?{en:ex[n].en}:{})}));
-  MENU.length=0;out.forEach(([cat,list])=>MENU.push([cat,list.filter(x=>!hide.has(x[0]))]));CATS.length=0;MENU.forEach(m=>CATS.push(m[0]));addHalves();addAliases();applyDeals();addXL();publishWebMenu()}
+  menuOv.add.forEach(a=>{const c=out.find(x=>x[0]===a.cat);if(c&&!c[1].some(x=>x[0]===a.n))putNear(c[1],row(a.n,a.p,a.d),a.cat,x=>curName(x[0]),a.en,x=>hide.has(x[0]))});
+  const ex={},old=[];menuOv.add.forEach(a=>{ex[a.n]=a});
+  out.forEach(([cat,list])=>list.forEach(x=>{const [k,p,d]=x,n=curName(k),off=hide.has(k);x.off=off;x[0]=n;
+    ITEMS[n]=Object.assign({n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen",hidden:off},n!==k?{key:k}:{},ex[k]&&ex[k].c?{c:ex[k].c}:{},ex[k]&&ex[k].en?{en:ex[k].en}:{});if(n!==k)old.push([k,n])}));
+  MENU.length=0;out.forEach(([cat,list])=>MENU.push([cat,list.filter(x=>!x.off)]));CATS.length=0;MENU.forEach(m=>CATS.push(m[0]));
+  // an order opened before a rename still has the old name: it keeps its price, section and options
+  for(const w in menuOv.was||{})old.push([w,curName(w)]);
+  const alias=(o,n)=>{if(ITEMS[n]&&(!ITEMS[o]||ITEMS[o].alias))ITEMS[o]=Object.assign({},ITEMS[n],{n:o,hidden:true,alias:n,key:ITEMS[n].key||n})};
+  const now=new Set(out.flatMap(c=>c[1].map(x=>x[0])));old.forEach(([o,n])=>{if(!now.has(o)){delete ITEMS[o];alias(o,n)}});addHalves();
+  old.forEach(([o,n])=>{if(ITEMS[n]&&HALF_CATS.has(ITEMS[n].cat))halfBases().forEach(b=>{if(b!==n){alias(halfName(o,b),halfName(n,b));alias(halfName(b,o),halfName(b,n))}})});
+  try{outSet=new Set([...outSet].map(curName))}catch(_){}   // out-of-stock marks follow the new name (not there yet on the first run)
+  addAliases();applyDeals();addXL();publishWebMenu()}
 try{const v=JSON.parse(localStorage.getItem("t57-menu")||"null");menuOv=cleanMenuOv(v||{});applyMenu()}catch(e){}
 applyDeals();addXL();
 const FLOW=["new","received","preparing","served"];
@@ -3177,7 +3227,7 @@ const ALG=/allerg|gluten|coeliac|celiac|dairy|lactose|\bnuts?\b|peanut|shellfish
 const isAlg=t=>!!t&&ALG.test(t);
 const ALG_CHIPS=["Nut allergy","Gluten free","Dairy free","Shellfish allergy","Egg allergy","Vegan"];
 const DRINK_CHIPS=["Ice","No ice","Lemon"];
-function drinkChips(c,n){
+function drinkChips(c,n){n=keyOf(n);
   if(c==="Beer & Cider"&&/·\s*(Pint|Half)\s*$/.test(n||""))return ["Ice","Lemon"];   // draught always comes in a glass
   if(c==="Spirits"||c==="Gin")return ["Ice","No ice","Lemon","Slice of orange"];
   if(c==="Wine")return ["Ice","No ice","Extra glass"];
@@ -3196,7 +3246,7 @@ const ADD_BEER=[["Lemonade (shandy)","Lemonade top for beer"],["Soda","Soda top 
 const ADD_CORDIAL=[["Lemonade","Lemonade with cordial"],["Soda","Soda with cordial"]];
 const WINE_ADD=ADD_WINE.concat(ADD_BEER,ADD_CORDIAL);
 const WINE_ONLY=n=>WINE_ADD.some(x=>x[1]===n);   // only added by picking its drink, never on their own
-function mixFor(n){const c=ITEMS[n]&&ITEMS[n].cat;const l=WINE_ONLY(n)?[]:c==="Spirits"||c==="Gin"?MIXERS_NOW():c==="Wine"&&!/^Add /.test(n)?ADD_WINE:c==="Beer & Cider"?ADD_BEER:c==="Soft Drinks"&&/cordial/i.test(n)?ADD_CORDIAL:[];return l.filter(([,m])=>ITEMS[m]&&!ITEMS[m].hidden&&!outSet.has(m))}
+function mixFor(n){const c=ITEMS[n]&&ITEMS[n].cat;const l=WINE_ONLY(n)?[]:c==="Spirits"||c==="Gin"?MIXERS_NOW():c==="Wine"&&!/^Add /.test(n)?ADD_WINE:c==="Beer & Cider"?ADD_BEER:c==="Soft Drinks"&&/cordial/i.test(keyOf(n)+" "+n)?ADD_CORDIAL:[];return l.filter(([,m])=>ITEMS[m]&&!ITEMS[m].hidden&&!outSet.has(m))}
 function syncMixers(c){for(let i=c.length-1;i>=0;i--){const x=c[i];if(!x.of)continue;const P=c.find(y=>y.lid===x.of);
     if(!P||(x.ds!=null?!(P.dl&&P.dl[x.ds]===x.n):x.da?!(P.dx&&P.dx[x.n]):(P.mx!==x.n&&!(P.ex&&x.n in P.ex))))c.splice(i,1);else{x.q=P.q;if(P.ex&&x.n in P.ex)x.note=exLineNote(P,x.n)}}
   // a deal dish or add-on deleted on its own: it is no longer picked on the deal
@@ -3215,9 +3265,9 @@ const pastaExtras=n=>{const it=ITEMS[n],b=it&&(it.alias||n);if(!it||isPizzaAddon
 const SAUCE_RE=/steak|fracosta|filetto di bue|sirloin|rib ?eye|t-bone|rump/i;
 const isSauce=k=>/^Sauce:/i.test(String(k));
 const saucesFor=n=>{const it=ITEMS[n];if(!it||it.custom||it.half||isDeal(n))return [];
-  if(!(["Meat","Poultry","Fish"].includes(it.cat)||SAUCE_RE.test(n+" "+(it.d||""))))return [];
+  if(!(["Meat","Poultry","Fish"].includes(it.cat)||SAUCE_RE.test(keyOf(n)+" "+n+" "+(it.d||""))))return [];
   return ((MENU.find(m=>m[0]==="Sauces & Extras")||[0,[]])[1]).map(x=>x[0]).filter(k=>isSauce(k)&&ITEMS[k]&&!ITEMS[k].hidden)};
-const sauceEn=k=>{const e=KIT_EN[k]||EN_OF[k];return e&&e!==k?String(e).replace(/^Sauce:\s*/i,""):""};
+const sauceEn=k=>{const e=KIT_EN[keyOf(k)]||EN_OF[keyOf(k)];return e&&e!==k?String(e).replace(/^Sauce:\s*/i,""):""};
 const addonsFor=n=>[...pizzaExtras(n),...pastaExtras(n),...saucesFor(n)];
 const exPh=k=>/meat/i.test(k)?"Which meat? e.g. chicken":/fish/i.test(k)?"Which fish? e.g. prawns":/\(pasta\)$/i.test(k)?"Which veg? e.g. mushrooms":"Which veg? e.g. pineapple";
 // the priced add-on rows (Extras? / Sauce?) for the pop-up and the deal customiser; btn(k) gives the button's data attributes
@@ -3234,11 +3284,11 @@ const exLineNote=(P,k)=>("for "+P.n+(String(P.ex[k]||"").trim()?": "+String(P.ex
 // items where the customer has to pick one (shown first in the drop-down; the order can't be sent without it)
 // free side (fries, salad, mixed veg or no sides) with the chicken dishes that don't come with rice, the lamb shank and the steaks
 const FREE_SIDES=["Fries","Salad","Mixed veg","No sides"];   // "No sides" = customer doesn't want one (no price change)
-function freeSide(n){const it=ITEMS[n];if(!it||it.half||it.custom)return false;const t=n+" "+(it.d||"");
+function freeSide(n){const it=ITEMS[n];if(!it||it.half||it.custom)return false;const t=keyOf(n)+" "+n+" "+(it.d||"");
   if(/strogonoff|stroganoff/i.test(t))return false;
   return (it.cat==="Poultry"&&!/\brice\b/i.test(it.d||""))||/lamb shank|fracosta|filetto di bue|sirloin|fillet steak|rib ?eye|t-bone|rump/i.test(t)}
 const CHOICES=new Proxy({"Mineral Water":["Still","Sparkling"],"Salad":["Mixed","Green","Tomato"],"Liqueur Coffee":["Irish","Baileys","Tia Maria","Amaretto"]},
-  {get:(o,k)=>{const v=Reflect.get(o,k);return v!==undefined||typeof k!=="string"?v:(freeSide(k)?FREE_SIDES:undefined)}});
+  {get:(o,k)=>{const v=Reflect.get(o,typeof k==="string"?keyOf(k):k);return v!==undefined||typeof k!=="string"?v:(freeSide(k)?FREE_SIDES:undefined)}});
 // kids pizza or pasta: choose from every pizza and pasta dish on the menu (follows menu edits)
 Object.defineProperty(CHOICES,"Kids Pizza or Pasta",{enumerable:true,get(){const f=k=>(MENU.find(m=>m[0]===k)||[0,[]])[1].map(x=>x[0]);return [...f("Pizza").filter(n=>!isPizzaAddon(n)),...f("Pasta")]}});
 const reEsc=t=>String(t).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
@@ -3252,7 +3302,7 @@ function optsFor(n){const o=optsBase(n),it=ITEMS[n];
 function optsBase(n){const it=ITEMS[n];if(!it)return {opts:[],cook:false,alg:false};const c=it.cat;
   if(c==="Hot Drinks")return {opts:["Oat milk","Soya milk","Decaf","Extra shot","Sugar on side","Extra hot"],alg:false};
   if(BAR_CATS.has(c))return {opts:drinkChips(c,n),mix:mixFor(n),alg:false};
-  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(n+" "+(it.d||"")))return {opts:["No sauce","No tomatoes","No mushrooms"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
+  if(/steak|fracosta|filetto di bue|medaglioni di filetto|sirloin|rib ?eye|t-bone|rump/i.test(keyOf(n)+" "+n+" "+(it.d||"")))return {opts:["No sauce","No tomatoes","No mushrooms"],cook:true,alg:true};   // sauces are priced buttons now (saucesFor)
   if((c==="Pizza"||c==="Garlic Pizzas")&&!isPizzaAddon(n))return {opts:["No onion","No chilli","No mushrooms","No olives","Extra cheese","Extra chilli","Well done","Halal","Gluten free base"],alg:true};
   if((c==="Pasta"&&!isPizzaAddon(n))||c==="Risotto")return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta",...(ITEMS[n+STARTER_SIZE]?["Starter size"]:[])],alg:true};   // Starter size switches the line to the £8.90 starter (pop-up only)
   if(pastaStarterOf(n))return {opts:["No onion","No garlic","No chilli","No mushrooms","Extra cheese","Gluten free pasta"],alg:true};
@@ -4050,7 +4100,7 @@ function cleanPts(v){v=v&&typeof v==="object"?v:{};
   const per=v.per===undefined||v.per===null||v.per===""?10:Math.max(1,Math.min(100,Math.round(+v.per)||10));
   const rw=(Array.isArray(v.rw)?v.rw:PTS_RW_DEF).slice(0,10).map(cleanPtsRw).filter(r=>r.pts>0&&(r.cat||r.n)).sort((a,b)=>a.pts-b.pts);
   return {on:v.on===true,per,rw:rw.map(r=>Object.assign(r,{t:ptsWhat(r)}))}}
-const ptsDish=n=>EN_OF[n]||n;
+const ptsDish=n=>{n=curName(n);return EN_OF[keyOf(n)]||n};
 function ptsWhat(r){return r.k==="cat"?"Free "+r.cat.toLowerCase().replace(/s$/,"")+" (any one)":"Free "+ptsDish(r.n).toLowerCase()}
 let ptsCfg=cleanPts(null);const ptsCache={},ptsAsk={};
 const ptsFor=total=>Math.max(0,Math.floor((+total||0)*ptsCfg.per+1e-6));
@@ -4110,7 +4160,7 @@ function openPts(code,welcome){
   });
   renderPts();if(!ptsCache[code])ptsGet(code).then(renderPts).catch(()=>{});
 }
-const ptsFits=(l,r)=>!isDeal(l.n)&&!isPizzaAddon(l.n)&&(r.k==="cat"?catOf(l.n)===r.cat:(l.n===r.n||l.n===xlName(r.n)));
+const ptsFits=(l,r)=>!isDeal(l.n)&&!isPizzaAddon(l.n)&&(r.k==="cat"?catOf(l.n)===r.cat:(curName(l.n)===curName(r.n)||l.n===xlName(r.n)));
 function ptsLine(B,r){
   const fits=B.lines.filter(l=>!l.d&&ptsFits(l,r));
   return fits.sort((a,b)=>a.p-b.p)[0]||null}   // the reward is one dish: the plain size when there's a choice
@@ -4562,7 +4612,7 @@ function dedupeShifts(){if(!db||readOnly||!shiftStore.loaded)return;const by={};
   for(const k in by){const l=by[k].sort((a,b)=>a.in-b.in||(a.id<b.id?-1:1));if(l.length<2)continue;
     l.slice(1).filter(x=>x.in-l[0].in<=10*60000).forEach(x=>shiftStore.del(x.id))}}
 const mgrStore=useColl("staffcfg",renderStaff);
-const stockStore=useColl("stock",()=>{const d=stockStore.docs.main;const was=[...outSet].sort().join("|");outSet=new Set(d&&Array.isArray(d.out)?d.out.map(enName).filter(n=>ITEMS[n]):[]);
+const stockStore=useColl("stock",()=>{const d=stockStore.docs.main;const was=[...outSet].sort().join("|");outSet=new Set(d&&Array.isArray(d.out)?d.out.map(n=>ITEMS[n]&&!ITEMS[n].alias?n:curName(enName(n))).filter(n=>ITEMS[n]):[]);
   if(typeof view==="undefined")return;if([...outSet].sort().join("|")===was&&xKind!=="stock")return;whenFree(renderKitchen);if(ord&&$("ordOv").classList.contains("show"))whenFree(renderOrder);if(view==="guest")renderGuest();if(xKind==="stock")renderStock()});
 function staffList(){return Object.entries(staffStore.docs).map(([id,d])=>({id,name:str(d.name,40),role:str(d.role,30),pin:str(d.pin,80),active:d.active!==false}))
   .filter(x=>x.active&&x.name).sort((a,b)=>a.name.localeCompare(b.name))}
@@ -5906,7 +5956,7 @@ function openMenuEd(){meCat=meCat||CATS[0];meDraft=JSON.parse(JSON.stringify(men
     const so=e.target.closest("[data-mesecdel]");if(so){meSecDel();return}
     if(e.target.closest("[data-mesecdeals]")){if(meDirty){toast("Save the menu first");return}closeX();openDealsEd();return}
     const h=e.target.closest("[data-mehide]");if(h){const n=meRows()[+h.dataset.mehide].n,i=meDraft.hide.indexOf(n);if(i>=0)meDraft.hide.splice(i,1);else meDraft.hide.push(n);meDirty=true;renderMenuEd();return}
-    const del=e.target.closest("[data-medel]");if(del){const n=meRows()[+del.dataset.medel].n;meDraft.add=meDraft.add.filter(a=>a.n!==n);delete meDraft.price[n];delete meDraft.desc[n];meDraft.hide=meDraft.hide.filter(x=>x!==n);meDirty=true;renderMenuEd();return}
+    const del=e.target.closest("[data-medel]");if(del){const n=meRows()[+del.dataset.medel].n;meDraft.add=meDraft.add.filter(a=>a.n!==n);delete meDraft.price[n];delete meDraft.desc[n];if(meDraft.ren)delete meDraft.ren[n];meDraft.hide=meDraft.hide.filter(x=>x!==n);meDirty=true;renderMenuEd();return}
     if(e.target.closest("[data-meadd]")){meAdd();return}
     if(e.target.closest("[data-mesave]")){meSave();return}
     if(e.target.closest("[data-meprint]")){pickPrinter(to=>{printJob(to,"menu","Menu & prices",menuLines(),"full");openMenuEd()},"Print the menu with prices");return}
@@ -5939,14 +5989,29 @@ function meSecPanel(){const S=meSec(meCat);if(!S)return "";const sets=(meDraft.d
     <div class="mesrow"><label><input type="checkbox" data-mesecoff${S.off?" checked":""}> Hide from the tablets for now</label><small>Keeps everything for next time</small></div>
     ${S.set?`<div class="meset"><b>Set menus in this tab</b>${sets.length?sets.map(D=>`<span>🎄 ${esc(D.n)} · ${money(+D.p||0)} <small>${D.slots.map(sl=>esc(sl.l||"Choice")).join(" · ")}</small></span>`).join(""):`<small>None yet.</small>`}
       <small>Prices and choices are in 🏷 Deals &amp; offers — set “Show in” to ${esc(S.n)}. Choices can be “All ${esc(S.n)} starters / mains / desserts”.</small><button class="btn sec meh" data-mesecdeals>🏷 Open Deals &amp; offers</button></div>`:""}</div>`}
+const meNm=k=>(meDraft.ren||{})[k]||k;
+// add-ons, top-ups and starter-size pastas are found by their name elsewhere in the app, so those names are fixed (a starter pasta follows its pasta)
+const meFixed=n=>simExtra(n);
 function meRows(){const base=(BASE_MENU.find(c=>c[0]===meCat)||[0,[]])[1].map(([n,p,d])=>({n,p0:p,d0:d,custom:false}));
-  return base.concat(meDraft.add.filter(a=>a.cat===meCat).map(a=>({n:a.n,p0:a.p,d0:a.d,custom:true,c:a.c,en:a.en})))}
+  meDraft.add.filter(a=>a.cat===meCat).forEach(a=>putNear(base,{n:a.n,p0:a.p,d0:a.d,custom:true,c:a.c,en:a.en},meCat,x=>meNm(x.n),a.en,x=>meDraft.hide.includes(x.n)));return base}   // same order as the tablets
+// every name in use, now or before (so a new name can't be mixed up with another item's orders); not counting item k
+function meTaken(v,k){const l=v.toLowerCase(),hit=x=>String(x).toLowerCase()===l;
+  return BASE_MENU.some(c=>c[1].some(x=>x[0]!==k&&(hit(x[0])||hit(meNm(x[0])))))||meDraft.add.some(a=>a.n!==k&&(hit(a.n)||hit(meNm(a.n))))||
+    Object.entries(meDraft.was||{}).some(([w,o])=>o!==k&&hit(w))||(meDraft.deals||dealsNow()).some(D=>hit(D.n))}
+function meRename(inp,r){let v=inp.value.replace(/\s+/g," ").trim();if(v&&isSauce(r.n)&&!isSauce(v))v="Sauce: "+v;const cur=meNm(r.n);
+  if(!v||v!==cur&&(meTaken(v,r.n)||meFixed(v)||/ \(XL\)$/.test(v))){toast(v?`"${v}" is already used on the menu`:"A name can't be empty");inp.value=cur;return}
+  inp.value=v;if(v===cur)return;meDraft.ren=meDraft.ren||{};meDraft.was=meDraft.was||{};
+  const saved=(menuOv.ren||{})[r.n];if(saved&&saved!==v)meDraft.was[saved]=r.n;delete meDraft.was[v];   // only names that really went live are kept
+  if(v===r.n){delete meDraft.ren[r.n];if(meDraft.kn)delete meDraft.kn[r.n]}else meDraft.ren[r.n]=v;
+  // shown in place, not redrawn: a redraw here would swallow the tap on Save
+  const box=inp.closest(".merow").querySelector(".meren");if(box)box.style.display=v===r.n?"none":"";
+  meDirty=true;const b=$("xFoot").querySelector("[data-mesave]");if(b)b.textContent="💾 Save menu"}
 function renderMenuEd(){
   if(xKind!=="menued")return;if(!BASE_MENU.some(c=>c[0]===meCat)&&!meSec(meCat))meCat="Starters";
   const rows=meRows(),hide=new Set(meDraft.hide),own=meSec(meCat),setOnly=!!(own&&own.set);
   const tabs=`<div class="mecats">${[["Drinks",BASE_MENU.map(c=>c[0]).filter(k=>BAR_CATS.has(k))],["Food",meFoodCats()]].map(([t,ks])=>`<div><small>${t}</small>${ks.map(k=>`<button data-mec="${esc(k)}" class="${k===meCat?"on":""}${meSec(k)?" own":""}">${esc(k)}</button>`).join("")}${t==="Food"?`<button data-mesecnew class="mesnew">＋ New section</button>`:""}</div>`).join("")}</div>`;
   $("xBody").innerHTML=tabs+meSecPanel()+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
-    return `<div class="merow${off?" off":""}"><span class="men"><b>${esc(r.n)}</b>${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}</span>
+    return `<div class="merow${off?" off":""}"><span class="men">${meFixed(r.n)?`<b>${esc((m=>m?meNm(m[1])+STARTER_SIZE:r.n)(r.n.match(/^(.*) \(Starter\)$/)))}</b>`:`<input class="mename" data-menm="${i}" maxlength="60" value="${esc(meNm(r.n))}" aria-label="Name">`}${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}<span class="meren" style="${meNm(r.n)===r.n?"display:none":""}"><small>Was: ${esc(r.n)}</small>${!r.custom&&!BAR_CATS.has(meCat)?`<label><small>Kitchen ticket says</small><input class="meen" data-mekn="${i}" maxlength="40" value="${esc(meDraft.kn&&meDraft.kn[r.n]!=null?meDraft.kn[r.n]:CHEF_EN[r.n]||KIT_EN[r.n]||EN_OF[r.n]||"")}" placeholder="The new name"></label>`:""}</span></span>
       ${own?crsSel(`data-mecrs="${i}"`,r.c):""}${setOnly?"":`<label class="mep${chg?" chg":""}">£<input type="number" step="0.05" min="0" max="999" inputmode="decimal" data-mep="${i}" value="${p.toFixed(2)}"></label>`}
       ${BAR_CATS.has(meCat)||setOnly||!XL_ON?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
       <button class="btn sec meh" data-mehide="${i}">${off?"↩ Put back":"Remove"}</button>${r.custom?`<button class="btn dng meh" data-medel="${i}" title="Delete for good">🗑</button>`:""}</div>`}).join("")}</div>
@@ -5960,10 +6025,14 @@ function menuLines(){const L=[PL.t("FULL MENU & PRICES","c",1),PL.t(new Date().t
   L.push(PL.t(""),PL.rule(),PL.lr(n+" items on the menu","",1));return L}
 function meAdd(){const set=isSetSecDraft(meCat),n=($("meN").value||"").replace(/\s+/g," ").trim(),pv=set?"0":$("meP").value,p=Math.round(+pv*100)/100,d=($("meD").value||"").trim(),en=$("meE")?$("meE").value.replace(/\s+/g," ").trim():"";
   if(!n){toast("Type a name");return}if(!isFinite(p)||p<0||pv===""){toast("Type a price");return}
-  if((ITEMS[n]&&!ITEMS[n].hidden&&MENU.some(m=>m[1].some(x=>x[0]===n)))||meDraft.add.some(a=>a.n===n)||BASE_MENU.some(c=>c[1].some(x=>x[0]===n))){toast(`"${n}" is already on the menu`);return}
-  meDraft.add.push(Object.assign({n,cat:meCat,p,d},meSec(meCat)?{c:$("meC").value}:{},en?{en}:{}));meDirty=true;renderMenuEd();toast(`Added ${n} — tap Save menu`)}
+  if((ITEMS[n]&&!ITEMS[n].hidden&&MENU.some(m=>m[1].some(x=>x[0]===n)))||meDraft.add.some(a=>a.n===n)||BASE_MENU.some(c=>c[1].some(x=>x[0]===n))||meTaken(n,"")){toast(`"${n}" is already on the menu`);return}
+  meDraft.add.push(Object.assign({n,cat:meCat,p,d},meSec(meCat)?{c:$("meC").value}:{},en?{en}:{}));meDirty=true;renderMenuEd();
+  const i=meRows().findIndex(x=>x.n===n),prev=i>0?meNm(meRows()[i-1].n):"",el=$("xBody").querySelectorAll(".merow")[i];if(el)el.scrollIntoView({block:"center"});   // show where it went
+  toast(`Added ${n}${prev?` after ${prev}`:""}. Tap Save menu`)}
 const isSetSecDraft=k=>!!(meSec(k)||{}).set;
-async function meSave(){if((meDraft.secs||[]).some(x=>/^New section( \d+)?$/.test(x.n))){toast("Give your new section a name first");return}const ov=cleanMenuOv(meDraft);menuOv=ov;applyMenu();
+async function meSave(){if((meDraft.secs||[]).some(x=>/^New section( \d+)?$/.test(x.n))){toast("Give your new section a name first");return}const ov=cleanMenuOv(meDraft),out0=[...outSet].join("|");menuOv=ov;applyMenu();
+  if([...outSet].join("|")!==out0)saveStock([...outSet]);   // the website reads the out-of-stock list by name
+ 
   try{localStorage.setItem("t57-menu",JSON.stringify(ov))}catch(e){}
   if(db&&!readOnly){try{await db.doc("settings/menu").set(ov)}catch(e){toast("Saved here, but couldn't sync — try again");return}}
   meDirty=false;closeX();toast("Menu saved — every tablet updates now")}
@@ -5971,10 +6040,12 @@ $("xBody").addEventListener("input",e=>{if(xKind!=="menued")return;const rows=me
   const pi=e.target.dataset.mep;if(pi!==undefined){const r=rows[+pi],v=Math.round(+e.target.value*100)/100;if(e.target.value!==""&&isFinite(v)&&v>=0){if(v===r.p0)delete meDraft.price[r.n];else meDraft.price[r.n]=v;e.target.parentElement.classList.toggle("chg",v!==r.p0);meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}}
   const xi=e.target.dataset.mexl;if(xi!==undefined){const r=rows[+xi],v=xlRule(e.target.value);meDraft.xl=meDraft.xl||{};if(v)meDraft.xl[r.n]=v;else delete meDraft.xl[r.n];
     e.target.parentElement.classList.toggle("on",!!v);e.target.parentElement.classList.toggle("bad",!!e.target.value.trim()&&!v);meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}
+  const ki=e.target.dataset.mekn;if(ki!==undefined){meDraft.kn=meDraft.kn||{};meDraft.kn[rows[+ki].n]=e.target.value.replace(/\s+/g," ").trim();meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}
   const ei=e.target.dataset.meen;if(ei!==undefined){const a=meDraft.add.find(x=>x.n===rows[+ei].n);if(a){const v=e.target.value.replace(/\s+/g," ").trim();if(v)a.en=v;else delete a.en;meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}}
   const di=e.target.dataset.med;if(di!==undefined){const r=rows[+di],v=e.target.value.trim();if(v===(r.d0||""))delete meDraft.desc[r.n];else meDraft.desc[r.n]=v;meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}});
 
 $("xBody").addEventListener("change",e=>{if(xKind!=="menued")return;const t=e.target,S=meSec(meCat);
+  if(t.dataset.menm!==undefined){meRename(t,meRows()[+t.dataset.menm]);return}
   if(t.matches("[data-mesecname]")){meSecRename(t.value);return}
   if(t.matches("[data-mesecset]")&&S){S.set=t.checked;meDirty=true;renderMenuEd();return}
   if(t.matches("[data-mesecoff]")&&S){S.off=t.checked;meDirty=true;renderMenuEd();return}
@@ -5985,7 +6056,7 @@ $("xBody").addEventListener("change",e=>{if(xKind!=="menued")return;const t=e.ta
 let dlDraft=null,dlDirty=false;
 const DL_MAX_SLOTS=5;
 const CRS_PL={s:"starters",m:"mains",d:"desserts"};
-function dlSrcLabel(f){if(!f.startsWith("cat:"))return f.slice(5);const [k,c]=f.slice(4).split("#");return "All "+k+(c?" "+(CRS_PL[c]||""):"")}
+function dlSrcLabel(f){if(!f.startsWith("cat:"))return curName(f.slice(5));const [k,c]=f.slice(4).split("#");return "All "+k+(c?" "+(CRS_PL[c]||""):"")}
 function openDealsEd(){dlDraft=JSON.parse(JSON.stringify(dealsNow()));dlDirty=false;
   openX("dealsed","🏷 Deals & offers","Make a deal: its name and price, when it's on, then the choices staff pick from underneath. Saves to every tablet.",e=>{
     const b=e.target.closest("button");if(!b)return;const d=b.dataset,D=d.di!=null?dlDraft[+d.di]:null;
@@ -6236,7 +6307,7 @@ function profStrip(b){const P=bkProf(b);if(!P)return "";const d=daysToBday(P.bda
 var webMenuSent="",webMenuT=0;
 // No drinks online (owner, 30 Nov): food only (one size, no extra large since 18 Dec), half & half, extras, sauces and deals like on the tablets.
 function webMenuDoc(){const cats=[],items=[],addons={};
-  const enOf=n=>{const b=pastaStarterOf(n);if(b){const e=EN_OF[b]||EN_SHOW[b]||"";return e?e+" (starter size)":""}return EN_OF[n]||EN_SHOW[n]||""};
+  const enOf=n=>{const b=pastaStarterOf(n);if(b){const e=EN_OF[keyOf(b)]||EN_SHOW[keyOf(b)]||"";return e?e+" (starter size)":""}const e=EN_OF[keyOf(n)]||EN_SHOW[keyOf(n)]||"";return e.toLowerCase()===n.toLowerCase()?"":e};
   const isAd=n=>isPizzaAddon(n)||isPizzaAddon(String(n).replace(/ \(Starter\)$/,""));   // extras are offered on their dish, not on their own
   const food=n=>{const it=ITEMS[n];return !!it&&!BAR_CATS.has(it.cat)&&it.station!=="bar"&&!isAd(n)};
   const ch=n=>{const c=CHOICES[n];return Array.isArray(c)&&c.length?c.filter(food).length||!c.some(x=>ITEMS[x])?c.slice(0,60):null:null};
@@ -6628,7 +6699,7 @@ async function redeemPromo(raw){const code=promoCode(raw);
     // what does it take off?
     const B=billOf(ordTickets()),rw=p.rw;let line=null,apply;
     if(rw.k==="cat"||rw.k==="item"){
-      const fits=B.lines.filter(l=>!l.d&&!isDeal(l.n)&&!isPizzaAddon(l.n)&&(rw.k==="cat"?catOf(l.n)===rw.cat:(l.n===rw.n||l.n===xlName(rw.n))));
+      const fits=B.lines.filter(l=>!l.d&&!isDeal(l.n)&&!isPizzaAddon(l.n)&&(rw.k==="cat"?catOf(l.n)===rw.cat:(curName(l.n)===curName(rw.n)||l.n===xlName(rw.n))));
       line=fits.sort((a,b)=>b.p-a.p)[0];
       if(!line){const had=B.lines.some(l=>rw.k==="cat"?catOf(l.n)===rw.cat:l.n===rw.n);
         promoSay(false,had?"Already discounted":"Nothing to make free",had?"Every "+(rw.k==="cat"?rw.cat.toLowerCase():rw.n)+" on this bill already has a discount. Nothing has been used up."
@@ -8117,7 +8188,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261225124225";const APP_VER=158;   // both stamped by the publish script
+const APP_BUILD="20261225130238";const APP_VER=159;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
