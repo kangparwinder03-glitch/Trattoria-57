@@ -668,6 +668,7 @@ input.ln.alg{border-color:#b3261e!important;background:#fff4f2!important}
 .stsearch{width:100%;padding:11px 12px;border:1.5px solid var(--parch2);border-radius:12px;font-size:15px;margin-bottom:6px;background:#fff}
 .stg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .stg button{border:1.5px solid var(--parch2);background:#fffaf0;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:600;color:var(--ink)}
+.stg button.k{background:#e6efd8;border-color:var(--olive-dk);color:var(--olive-dk)}.limst{border-radius:12px;padding:10px 12px;margin-bottom:10px;font-weight:700;background:#fffaf0;border:1.5px solid var(--parch2)}.limst.on{background:#fff3d6;border-color:#f0d58a;color:#7a5a00}.limst small{display:block;font-weight:500;margin-top:2px}.limh{display:flex;align-items:center;gap:8px;margin:10px 0 6px}.limh b{flex:1}.limh button{border:0;background:none;text-decoration:underline;font-weight:700;color:var(--olive-dk);padding:8px}
 .stg button.o{background:#5c574a;border-color:#5c574a;color:#fff}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:12px}
 .wgrid button{border:1.5px solid var(--parch2);background:#fffaf0;border-radius:14px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink)}
@@ -2751,7 +2752,7 @@ function subscribeSettings(){
   if(!db)return;
   publishWebMenu();
   db.doc("settings/menu").onSnapshot(sn=>{if(!sn.exists||sn.metadata.hasPendingWrites)return;menuOv=cleanMenuOv(sn.data());applyMenu();
-    try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd()},()=>{});
+    try{localStorage.setItem("t57-menu",JSON.stringify(menuOv))}catch(e){}if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="menued"&&!meDirty)renderMenuEd();if(view==="guest")renderGuest()},()=>{});
   // ⭐ Loyalty points: the switch and rewards live in settings/app (App manager), needed at every bill
   db.doc("settings/app").onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;ptsCfg=cleanPts(sn.exists?(sn.data()||{}).pts:null);
     if(ord&&$("ordOv").classList.contains("show")&&!ord.review)renderOrder();if(xKind==="ptsmgr"&&!ptsDraft)renderPtsMgr()},()=>{});
@@ -2922,8 +2923,13 @@ const isOwnSec=k=>!!ownSec(k);
 const isSetSec=k=>!!(ownSec(k)||{}).set;                       // dishes only sold inside a set menu (picked in its pop-up)
 const setDish=n=>{const it=ITEMS[n];return !!(it&&!it.deal&&isSetSec(it.cat))};
 const secList=k=>((MENU.find(x=>x[0]===k)||[0,[]])[1]).filter(([n])=>!setDish(n));   // what the tab shows
-const showCat=k=>isOwnSec(k)?!ownSec(k).off&&secList(k).length>0:(k!=="Specials"&&k!=="Deals")||catHas(k);
-const firstFood=()=>CATS.find(k=>!BAR_CATS.has(k)&&!isOwnSec(k)&&catHas(k))||CATS.find(k=>!BAR_CATS.has(k));
+// ---- limited menu (owner, 25 Dec 2026): menuOv.lim = {on, keep:[first names of the food dishes still being cooked]}. Drinks are never limited ----
+const limOn=()=>!!(menuOv.lim&&menuOv.lim.on);
+const limBase=k=>String(k).replace(/ \(Starter\)$/,"");   // a starter-size pasta follows its pasta; pizza & pasta extras follow whatever is left
+const limFixed=k=>isPizzaAddon(k);
+const showCat=k=>(!limOn()||BAR_CATS.has(k)||secList(k).some(([n])=>!limFixed(n)))&&showCat0(k);
+const showCat0=k=>isOwnSec(k)?!ownSec(k).off&&secList(k).length>0:(k!=="Specials"&&k!=="Deals")||catHas(k);
+const firstFood=()=>CATS.find(k=>!BAR_CATS.has(k)&&!isOwnSec(k)&&catHas(k)&&showCat(k))||CATS.find(k=>!BAR_CATS.has(k)&&showCat(k))||CATS.find(k=>!BAR_CATS.has(k));
 const ITEMS={};MENU.forEach(([cat,list])=>list.forEach(([n,p,d])=>{ITEMS[n]={n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen"}}));
 // ---- half & half pizzas: "½ Margherita / ½ Diavola", charged at the dearer of the two ----
 function halfShort(n){return String(n).replace(/^Pizza all'/i,"").replace(/^(?:Pizza |PZ\. ?)/i,"").replace(/ Pizza$/i,"")}
@@ -3045,6 +3051,7 @@ function cleanMenuOv(d){d=d&&typeof d==="object"?d:{};const o={price:{},desc:{},
   o.add=add.filter(a=>a&&a.n&&a.cat!=="Deals"&&isSec(a.cat)).map(a=>Object.assign({n:str(a.n,60).trim(),cat:a.cat,p:Math.max(0,Math.min(999,Math.round(+a.p*100)/100||0)),d:str(a.d||"",80)},
     own(a.cat)&&["s","m","d"].includes(a.c)?{c:a.c}:{},str(a.en,40).trim()?{en:str(a.en,40).trim()}:{})).slice(0,300);
   if(seed){const ds=o.deals||DEFAULT_DEALS.map(cleanDeal);XMAS_DEALS.forEach(D=>{if(!ds.some(x=>x.n===D.n))ds.push(cleanDeal(D))});o.deals=ds}
+  if(d.lim&&typeof d.lim==="object"&&Array.isArray(d.lim.keep)){const kp=[...new Set(d.lim.keep.map(x=>str(x,60)).filter(Boolean))].slice(0,500);o.lim={on:!!d.lim.on&&kp.length>0,keep:kp}}
   o.ren={};o.was={};o.kn={};const nm=v=>str(v,60).replace(/\s+/g," ").trim(),known=k=>o.add.some(a=>a.n===k)||BASE_MENU.some(c=>c[1].some(x=>x[0]===k));
   if(d.ren&&typeof d.ren==="object")for(const k in d.ren){const v=nm(d.ren[k]);if(v&&v!==k&&known(k))o.ren[k]=v}
   // owner, 25 Dec 2026: "Coe Zero Bottle" was a typing mistake
@@ -3112,6 +3119,7 @@ function applyDeals(){const old=new Set();for(const k in ITEMS)if(ITEMS[k].deal|
     // a deal can show in one of the manager's own sections (Christmas set menus) instead of the Deals tab
     const k=D.sec&&isOwnSec(D.sec)&&MENU.some(m=>m[0]===D.sec)?D.sec:"Deals",sec=MENU.find(m=>m[0]===k);
     ITEMS[D.n]={n:D.n,p:D.p,d:D.d,cat:k,station:bar?"bar":"kitchen",deal:D};
+    if(limOn()&&D.slots.some(sl=>!sl.later&&!dealChoices(sl).length)){ITEMS[D.n].hidden=true;return}   // limited menu: nothing left for one of its choices
     if(k!=="Deals"){(tops[k]=tops[k]||[]).push([D.n,D.p,D.d||""]);return}
     (D.addons||[]).forEach(a=>{const an=dealAddonName(a,D);if(!ITEMS[an])ITEMS[an]={n:an,p:a.p,d:"",cat:"Deals",station:bar?"bar":"kitchen",hidden:true,dealAddon:true}});
     if(sec)sec[1].push([D.n,D.p,(D.d?D.d+" · ":"")+dealWhen(D)])});
@@ -3173,8 +3181,8 @@ function applyMenu(){
   // the manager's own sections go in after Deals (before Starters), in the order they were made
   const at=out.findIndex(x=>x[0]==="Deals")+1;out.splice(at,0,...(menuOv.secs||[]).map(x=>[x.n,[]]));
   menuOv.add.forEach(a=>{const c=out.find(x=>x[0]===a.cat);if(c&&!c[1].some(x=>x[0]===a.n))putNear(c[1],row(a.n,a.p,a.d),a.cat,x=>curName(x[0]),a.en,x=>hide.has(x[0]))});
-  const ex={},old=[];menuOv.add.forEach(a=>{ex[a.n]=a});
-  out.forEach(([cat,list])=>list.forEach(x=>{const [k,p,d]=x,n=curName(k),off=hide.has(k);x.off=off;x[0]=n;
+  const ex={},old=[],keep=limOn()?new Set(menuOv.lim.keep):null;menuOv.add.forEach(a=>{ex[a.n]=a});
+  out.forEach(([cat,list])=>list.forEach(x=>{const [k,p,d]=x,n=curName(k),off=hide.has(k)||!!(keep&&!BAR_CATS.has(cat)&&!limFixed(k)&&!keep.has(limBase(k)));x.off=off;x[0]=n;
     ITEMS[n]=Object.assign({n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen",hidden:off},n!==k?{key:k}:{},ex[k]&&ex[k].c?{c:ex[k].c}:{},ex[k]&&ex[k].en?{en:ex[k].en}:{});if(n!==k)old.push([k,n])}));
   MENU.length=0;out.forEach(([cat,list])=>MENU.push([cat,list.filter(x=>!x.off)]));CATS.length=0;MENU.forEach(m=>CATS.push(m[0]));
   // an order opened before a rename still has the old name: it keeps its price, section and options
@@ -3292,7 +3300,7 @@ const CHOICES=new Proxy({"Mineral Water":["Still","Sparkling"],"Salad":["Mixed",
 // kids pizza or pasta: choose from every pizza and pasta dish on the menu (follows menu edits)
 Object.defineProperty(CHOICES,"Kids Pizza or Pasta",{enumerable:true,get(){const f=k=>(MENU.find(m=>m[0]===k)||[0,[]])[1].map(x=>x[0]);return [...f("Pizza").filter(n=>!isPizzaAddon(n)),...f("Pasta")]}});
 const reEsc=t=>String(t).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
-const needsChoice=x=>CHOICES[x.n]&&!CHOICES[x.n].some(c=>(x.pc||[]).includes(c)||new RegExp("(^|[^\\w])"+reEsc(c)+"($|[^\\w])","i").test(x.note||""));
+const needsChoice=x=>CHOICES[x.n]&&CHOICES[x.n].length&&!CHOICES[x.n].some(c=>(x.pc||[]).includes(c)||new RegExp("(^|[^\\w])"+reEsc(c)+"($|[^\\w])","i").test(x.note||""));
 const DONENESS=["Blue","Rare","Medium rare","Medium","Medium well","Well done"];
 // every food dish (not desserts) gets Extra cheese + Extra chilli flakes, first in the list
 function optsFor(n){const o=optsBase(n),it=ITEMS[n];
@@ -3878,10 +3886,11 @@ function renderOrder(){
   const c=cart(),count=c.reduce((a,x)=>a+x.q,0),sum=c.reduce((a,x)=>a+x.q*linePrice(x),0);
   const cats=$("oCats"),body=$("oBody"),foot=$("oFoot");
   if(ord.tab==="menu"&&!ord.review){
+    if(limOn()&&!showCat(ord.cat))ord.cat=firstFood();
     cats.style.display="";
     const drinks=BAR_CATS.has(ord.cat),forTab=x=>ord.pickup||(x.g||"")===(((ITEMS[x.n]&&BAR_CATS.has(ITEMS[x.n].cat))?ord.gDrink:ord.gFood)||""),mineC=c.filter(forTab),
       cnt=d=>mineC.filter(x=>BAR_CATS.has(ITEMS[x.n].cat)===d).reduce((a,x)=>a+x.q,0);
-    cats.typingHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
+    cats.typingHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+(limOn()&&!drinks?`<div class="hhbar">🍽 Limited menu is on: only the dishes the kitchen is doing</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
       <div class="catrow">${CATS.filter(k=>BAR_CATS.has(k)===drinks&&showCat(k)).map(k=>{const n=mineC.filter(x=>ITEMS[x.n].cat===k&&!(x.of&&isSetSec(k))).reduce((a,x)=>a+x.q,0);
       return `<button data-c="${esc(k)}" class="${k===ord.cat?"on":""}${k==="Specials"||isOwnSec(k)?" spc":""}">${k==="Specials"?"⭐ ":/christmas|xmas/i.test(k)?"🎄 ":""}${esc(k)}${n?" · "+n:""}</button>`}).join("")}<button data-cujump class="cujump">✏️ Custom</button></div>`;
     const qq=(ord.q||"").trim().toLowerCase();
@@ -6014,7 +6023,7 @@ function renderMenuEd(){
   if(xKind!=="menued")return;if(!BASE_MENU.some(c=>c[0]===meCat)&&!meSec(meCat))meCat="Starters";
   const rows=meRows(),hide=new Set(meDraft.hide),own=meSec(meCat),setOnly=!!(own&&own.set);
   const tabs=`<div class="mecats">${[["Drinks",BASE_MENU.map(c=>c[0]).filter(k=>BAR_CATS.has(k))],["Food",meFoodCats()]].map(([t,ks])=>`<div><small>${t}</small>${ks.map(k=>`<button data-mec="${esc(k)}" class="${k===meCat?"on":""}${meSec(k)?" own":""}">${esc(k)}</button>`).join("")}${t==="Food"?`<button data-mesecnew class="mesnew">＋ New section</button>`:""}</div>`).join("")}</div>`;
-  $("xBody").innerHTML=tabs+meSecPanel()+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
+  $("xBody").innerHTML=(limOn()?`<p class="trial">🍽 The limited menu is on, so some of these dishes are hidden for now. Change it in ⭐ Manager → Limited menu.</p>`:"")+tabs+meSecPanel()+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
     return `<div class="merow${off?" off":""}"><span class="men">${meFixed(r.n)?`<b>${esc((m=>m?meNm(m[1])+STARTER_SIZE:r.n)(r.n.match(/^(.*) \(Starter\)$/)))}</b>`:`<input class="mename" data-menm="${i}" maxlength="60" value="${esc(meNm(r.n))}" aria-label="Name">`}${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}<span class="meren" style="${meNm(r.n)===r.n?"display:none":""}"><small>Was: ${esc(r.n)}</small>${!r.custom&&!BAR_CATS.has(meCat)?`<label><small>Kitchen ticket says</small><input class="meen" data-mekn="${i}" maxlength="40" value="${esc(meDraft.kn&&meDraft.kn[r.n]!=null?meDraft.kn[r.n]:CHEF_EN[r.n]||KIT_EN[r.n]||EN_OF[r.n]||"")}" placeholder="The new name"></label>`:""}</span></span>
       ${own?crsSel(`data-mecrs="${i}"`,r.c):""}${setOnly?"":`<label class="mep${chg?" chg":""}">£<input type="number" step="0.05" min="0" max="999" inputmode="decimal" data-mep="${i}" value="${p.toFixed(2)}"></label>`}
       ${BAR_CATS.has(meCat)||setOnly||!XL_ON?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
@@ -6034,7 +6043,10 @@ function meAdd(){const set=isSetSecDraft(meCat),n=($("meN").value||"").replace(/
   const i=meRows().findIndex(x=>x.n===n),prev=i>0?meNm(meRows()[i-1].n):"",el=$("xBody").querySelectorAll(".merow")[i];if(el)el.scrollIntoView({block:"center"});   // show where it went
   toast(`Added ${n}${prev?` after ${prev}`:""}. Tap Save menu`)}
 const isSetSecDraft=k=>!!(meSec(k)||{}).set;
-async function meSave(){if((meDraft.secs||[]).some(x=>/^New section( \d+)?$/.test(x.n))){toast("Give your new section a name first");return}const ov=cleanMenuOv(meDraft),out0=[...outSet].join("|");menuOv=ov;applyMenu();
+async function meSave(){if((meDraft.secs||[]).some(x=>/^New section( \d+)?$/.test(x.n))){toast("Give your new section a name first");return}  // the limited menu is switched on its own screen: keep what it says now. A dish just added or put back is one you're doing
+  if(menuOv.lim){const had=new Set(menuOv.add.map(a=>a.n)),off=new Set(menuOv.hide);
+    meDraft.lim={on:menuOv.lim.on,keep:menuOv.lim.keep.concat(meDraft.add.filter(a=>!had.has(a.n)).map(a=>a.n),[...off].filter(n=>!meDraft.hide.includes(n)))}}
+  const ov=cleanMenuOv(meDraft),out0=[...outSet].join("|");menuOv=ov;applyMenu();
   if([...outSet].join("|")!==out0)saveStock([...outSet]);   // the website reads the out-of-stock list by name
  
   try{localStorage.setItem("t57-menu",JSON.stringify(ov))}catch(e){}
@@ -6055,6 +6067,34 @@ $("xBody").addEventListener("change",e=>{if(xKind!=="menued")return;const t=e.ta
   if(t.matches("[data-mesecoff]")&&S){S.off=t.checked;meDirty=true;renderMenuEd();return}
   const ci=t.dataset.mecrs;if(ci!==undefined){const a=meDraft.add.find(x=>x.n===meRows()[+ci].n);if(a){a.c=t.value;meDirty=true;$("xFoot").querySelector("[data-mesave]").textContent="💾 Save menu"}}});
 
+// ---- limited menu (⭐ Manager → 🍽 Limited menu): tick what the kitchen is doing, then switch it on or off. The ticks are kept for next time ----
+let limKeep=null,limDirty=false;
+function limGroups(){const hide=new Set(menuOv.hide);   // every food dish on the full menu, by first name
+  return BASE_MENU.map(c=>[c[0],c[1].map(x=>x[0])]).concat((menuOv.secs||[]).filter(x=>!x.off).map(x=>[x.n,[]])).filter(([c])=>!BAR_CATS.has(c)&&c!=="Deals")
+    .map(([c,l])=>[c,l.concat(menuOv.add.filter(a=>a.cat===c).map(a=>a.n)).filter(n=>!hide.has(n)&&!limFixed(n)&&limBase(n)===n)]).filter(g=>g[1].length)}
+function openLimit(){const all=limGroups().flatMap(g=>g[1]);limKeep=new Set(menuOv.lim?menuOv.lim.keep:all);limDirty=false;
+  openX("limit","🍽 Limited menu","For when the chef is away: tick the dishes you're doing, then turn it on.",e=>{
+    const d=e.target.closest("[data-lmd]");if(d){const n=d.dataset.lmd;limKeep.has(n)?limKeep.delete(n):limKeep.add(n);limDirty=true;renderLimit();return}
+    const g=e.target.closest("[data-lmg]");if(g){const l=g.dataset.lmg?(limGroups().find(x=>x[0]===g.dataset.lmg)||[0,[]])[1]:limGroups().flatMap(x=>x[1]);
+      l.forEach(n=>g.dataset.v==="1"?limKeep.add(n):limKeep.delete(n));limDirty=true;renderLimit();return}
+    const s=e.target.closest("[data-lms]");if(s){s.disabled=true;limSave(s.dataset.lms==="on")}});
+  renderLimit()}
+function renderLimit(){if(xKind!=="limit")return;const on=limOn(),G=limGroups(),all=G.flatMap(g=>g[1]),k=all.filter(n=>limKeep.has(n)).length,top=$("xBody").scrollTop;
+  $("xBody").innerHTML=`<div class="limst${on?" on":""}">${on?"🟢 Limited menu is ON":"⚪ Limited menu is OFF: the full menu is showing"}<small>${k} of ${all.length} dishes ticked${limDirty?" · changes not saved yet":""}. Drinks always stay on. When it's on, the other dishes are hidden on the tablets, the QR menu and the website takeaway menu.</small></div>
+    <div class="limh"><b>All food</b><button data-lmg="" data-v="1">Tick all</button><button data-lmg="" data-v="0">Untick all</button></div>
+    ${G.map(([c,l])=>`<div class="limh"><b>${esc(c)} <small>${l.filter(n=>limKeep.has(n)).length}/${l.length}</small></b><button data-lmg="${esc(c)}" data-v="1">All</button><button data-lmg="${esc(c)}" data-v="0">None</button></div>
+      <div class="stg">${l.map(n=>`<button data-lmd="${esc(n)}" class="${limKeep.has(n)?"k":""}" aria-pressed="${limKeep.has(n)}">${limKeep.has(n)?"✓ ":""}${esc(curName(n))}</button>`).join("")}</div>`).join("")}
+    <p class="trial">Starter-size pastas follow their pasta. Deals only offer what's ticked, and hide if a choice has nothing left.</p>`;
+  $("xBody").scrollTop=top;
+  $("xFoot").innerHTML=on?`<button class="btn sec" data-lms="off">Turn off · full menu</button><button class="btn pri" data-lms="on">${limDirty?"💾 Save changes":"Save"}</button>`
+    :`<button class="btn sec" data-lms="off">Save ticks, leave off</button><button class="btn pri" data-lms="on">Turn on limited menu</button>`}
+async function limSave(on){if(readOnly){toast("View only");return}
+  const all=limGroups().flatMap(g=>g[1]),keep=all.filter(n=>limKeep.has(n)),was=limOn();
+  if(on&&!keep.length){toast("Tick at least one dish first");renderLimit();return}
+  const ov=cleanMenuOv(Object.assign({},menuOv,{lim:{on,keep}}));menuOv=ov;applyMenu();try{localStorage.setItem("t57-menu",JSON.stringify(ov))}catch(e){}
+  if(db){try{await db.doc("settings/menu").set(ov)}catch(e){toast("Changed here, but couldn't sync. Try again");renderLimit();return}}
+  limDirty=false;closeX();if(ord&&$("ordOv").classList.contains("show"))renderOrder();
+  toast(on?`🍽 Limited menu ${was?"saved":"is ON"}: ${keep.length} dishes`:was?"Full menu is back on every tablet":"Ticks saved, limited menu is off")}
 // ---- deals & offers editor (⭐ Manager → 🏷 Deals & offers, manager PIN) ----
 // name + price + when it's on, then 1–5 choices (each: whole menu sections and/or single dishes), plus priced add-ons
 let dlDraft=null,dlDirty=false;
@@ -6326,7 +6366,7 @@ function webMenuDoc(){const cats=[],items=[],addons={};
     got.forEach(([n,p,d])=>items.push(dish(n,p,d,cat)))});
   pizzaExtras(halfChoices("Pizza")[0]||"").forEach(addAd);
   const halves={};["Pizza","Garlic Pizzas"].forEach(c=>{const l=halfChoices(c).filter(n=>ITEMS[n]&&!ITEMS[n].hidden);if(l.length>1&&cats.includes(c))halves[c]=l});
-  const deals=[];dealsNow().forEach(D=>{if(!D.on||!ITEMS[D.n]||!ITEMS[D.n].deal||(D.sec&&setSec(D.sec)))return;
+  const deals=[];dealsNow().forEach(D=>{if(!D.on||!ITEMS[D.n]||!ITEMS[D.n].deal||ITEMS[D.n].hidden||(D.sec&&setSec(D.sec)))return;
     const slots=D.slots.map((sl,i)=>({i,l:sl.l||"Choice "+(i+1),ch:dealChoices(sl).filter(food)})).filter(sl=>sl.ch.length);   // drinks (e.g. the coffee) aren't sold online
     if(!slots.length)return;slots.forEach(sl=>sl.ch.forEach(n=>{if(!items.some(x=>x.n===n)&&ITEMS[n])items.push(Object.assign(dish(n,ITEMS[n].p,ITEMS[n].d,ITEMS[n].cat),{only:1}))}));
     deals.push({n:D.n,p:priceOf(D.n),d:D.d||"",when:dealWhen(D),days:D.days||[],from:D.from||"",to:D.to||"",slots,ad:(D.addons||[]).map(a=>({n:dealAddonName(a,D),l:a.n,p:priceOf(dealAddonName(a,D))})),dropped:D.slots.length-slots.length})});
@@ -7734,7 +7774,7 @@ function openModePicker(){
 // ---------- Manager hub: everything a manager does, in one place ----------
 const HUB=[
   ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["hours","⏱","Staff hours"]]],
-  ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
+  ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["limit","🍽","Limited menu"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
   ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["skin","🎨","Look of the app (skins)"],["kroute","🍝","Kitchen printer off? Print kitchen tickets elsewhere"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
   ["🌐 Website & app",[["site","🌐","Website manager"],["app","📱","App manager"]]],
@@ -7743,7 +7783,7 @@ function openHub(){
   const m=MODES[devMode]||MODES.manager;
   openX("hub","⭐ Manager","Everything for managers in one place",hubClick);
   $("xBody").innerHTML=`<button class="vercard" id="verCard" data-hub="ver"><span class="ic">📲</span><span><b>App version ${APP_VER||"(test copy)"}</b><small>${APP_BUILD==="dev"?"not a published copy":"Installed "+buildWhen(APP_BUILD)}</small><em id="verState"></em></span></button><button class="hubtab" data-hub="mode"><span>📱 This tablet is for</span><b>${m.icon} ${esc(m.name)}</b><em>Change</em></button>`+
-    HUB.map(([g,items])=>`<div class="gl-title"><span>${g}</span></div><div class="hubg">${items.map(([k,ic,t])=>`<button data-hub="${k}"><span class="ic">${ic}</span><b>${t}</b></button>`).join("")}</div>`).join("")+
+    HUB.map(([g,items])=>`<div class="gl-title"><span>${g}</span></div><div class="hubg">${items.map(([k,ic,t])=>`<button data-hub="${k}"><span class="ic">${ic}</span><b>${t}${k==="limit"&&limOn()?" · ON":""}</b></button>`).join("")}</div>`).join("")+
     `<div class="gl-title"><span>🎓 Training</span></div><div class="hubg"><button data-hub="train"><span class="ic">${TRAIN?"✅":"🎓"}</span><b>${TRAIN?"Switch this tablet back to LIVE":"Switch this tablet to TRAINING"}</b></button>${TRAIN?`<button data-hub="trprn"><span class="ic">${TRAIN_PRINT?"🖨":"🚫"}</span><b>${TRAIN_PRINT?"Training printing ON: tap to stop printing":"Training printing OFF: tap to print"}</b></button>`:""}${TRAIN?"":`<button data-hub="golive" class="dng"><span class="ic">🚀</span><b>Go live — delete test data</b></button>`}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Close</button>`;
   fillVerCard();
@@ -7756,7 +7796,7 @@ function hubClick(e){
   if(k==="ver"){if(b.dataset.go)goNewVersion(b.dataset.go);else fillVerCard();return}
   mgrUntil=Math.max(mgrUntil,Date.now()+MGR_GRACE);closeX();
   ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,closed:()=>openClosedOrders(),hours:openHours,kroute:openKRoute,
-    menu:openMenuEd,deals:openDealsEd,hh:()=>settingsAt("hhOn"),pmenu:()=>pickPrinter(to=>printJob(to,"menu","Menu & prices",menuLines(),"full"),"Print the menu with prices"),
+    menu:openMenuEd,limit:openLimit,deals:openDealsEd,hh:()=>settingsAt("hhOn"),pmenu:()=>pickPrinter(to=>printJob(to,"menu","Menu & prices",menuLines(),"full"),"Print the menu with prices"),
     staff:openManage,mpin:()=>askPin("New manager PIN","Choose a new 4-digit PIN",async v=>{try{await mgrStore.put("main",{pin:await hashPin(v,"manager")})}catch(_){return true}closePad();toast("Manager PIN changed");return true}),
     guests:openGuests,settings:()=>settingsAt("sOwner"),links:()=>settingsAt("sReview"),rcp:()=>settingsAt("sRcp"),skin:()=>settingsAt("sSkin"),qr:()=>{openSettings();$("setQr").click()},
     reset:()=>$("resetBtn").click(),
@@ -8204,7 +8244,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261225141501";const APP_VER=160;   // both stamped by the publish script
+const APP_BUILD="20261225144922";const APP_VER=161;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
