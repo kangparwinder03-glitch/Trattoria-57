@@ -79,7 +79,7 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
       }
     }
     const q = x.q === undefined ? 1 : int(x.q); const amt = q * (Number(x.p) || 0) + (addOn[i] || 0); total += amt;
-    const dish = bar ? str(x.n) : (str(x.en).trim() ? str(x.en) : str(x.n));
+    const dish = str(x.en).trim() ? str(x.en) : str(x.n);   // bar drinks only have an "en" when the website gives one (the waters)
     const name = `${q} x ${dish}`, price = money(amt);
     const guest = str(x.g), note = (!bar && x.kn !== undefined) ? str(x.kn) : str(x.note);   // kitchen: the note without the deal name
     const isAlg = note.trim() !== "" && ALG.test(note);

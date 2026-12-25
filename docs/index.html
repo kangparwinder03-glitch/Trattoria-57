@@ -2911,7 +2911,11 @@ function kitNote(note){const s=String(note||"");if(!s)return s;const ds=dealName
   return s.split(", ").filter(p=>{const l=p.trim().toLowerCase();return !ds.some(d=>l===d||l.startsWith(d+" "))}).join(", ").trim()}
 const kitItems=items=>(items||[]).filter(x=>!kitSkip(x,items)).map(x=>{const k=kitNote(x.note);return k===(x.note||"")?x:Object.assign({},x,{note:k})});
 // kitchen lines also carry "kx" (skip this line) and "kn" (the note without the deal name) for the T57 Printer app
-const withEn=(st,items)=>st==="bar"||!Array.isArray(items)?items:items.map(x=>{if(!x||!x.n)return x;const y=Object.assign({},x),e=kitchenEn(x.n);if(e&&e!==x.n)y.en=e;else delete y.en;
+// owner, 25 Dec 2026: the bar's ticket and screen say the waters in plain English; the menu, bill and receipt keep the Italian name
+const BAR_EN={"Acqua del Rubinetto":"Tap Water","Acqua Frizzante":"Sparkling Water"};
+const barName=x=>BAR_EN[keyOf(x.n)]||x.n;
+const withBarEn=items=>items.map(x=>{if(!x||!x.n)return x;const e=barName(x);if(e===x.n&&x.en===undefined)return x;const y=Object.assign({},x);if(e!==x.n)y.en=e;else delete y.en;return y});
+const withEn=(st,items)=>!Array.isArray(items)?items:st==="bar"?withBarEn(items):items.map(x=>{if(!x||!x.n)return x;const y=Object.assign({},x),e=kitchenEn(x.n);if(e&&e!==x.n)y.en=e;else delete y.en;
   if(kitSkip(x,items))y.kx=true;else delete y.kx;const k=kitNote(x.note);if(k!==(x.note||""))y.kn=k;else delete y.kn;return y});
 function addAliases(){for(const it in EN_OF){const e=EN_OF[it];if(ITEMS[it]&&(!ITEMS[e]||ITEMS[e].alias))ITEMS[e]=Object.assign({},ITEMS[it],{n:e,hidden:true,alias:ITEMS[it].alias||it})}}
 const CATS=MENU.map(c=>c[0]);
@@ -3516,7 +3520,7 @@ function updOutbox(){const el=$("status");if(!el)return;let w=$("obx");
 setTimeout(updOutbox,0);
 async function putTicket(t){
   if(trainNoPrint()&&!t.printed){t.printed=Date.now();t.printedBy="training: printing off"}   // printers skip it
-  if(t.station!=="bar")t.items=withEn(t.station,t.items);
+  t.items=withEn(t.station,t.items);
   if(!db){const i=tickets.findIndex(x=>x.id===t.id);if(i>=0)tickets[i]=t;else tickets.push(t);storeLocal();ticketsChanged();return}
   if(outbox.length){queueWrite("set",t.id,t);flushOutbox();return}   // keep the order of things
   try{await Promise.race([db.collection("tickets").doc(t.id).set(t),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable",message:"timeout"}),10000))])}
@@ -4516,7 +4520,7 @@ function renderStation(st){
       <div class="th">${t.walk?`<span class="tt" style="color:var(--olive-dk)">🍸 #${t.pno}</span><span class="tag">WALK-UP${t.pname?" · "+esc(t.pname):""}</span>`:t.dlv?`<span class="tt" style="color:#8a3324">🛵 #${t.pno}</span><span class="tag">DELIVERY${t.pname?" · "+esc(t.pname):""}${t.pat?` · <b class="patb">AT DOOR ${esc(t.pat)}</b>`:""}</span>`:t.pickup?`<span class="tt" style="color:#3f5f86">🍕 #${t.pno}</span><span class="tag">TAKEAWAY${t.pname?" · "+esc(t.pname):""}${t.pat?` · <b class="patb">FOR ${esc(t.pat)}</b>`:""}</span>`:`<span class="tt">${esc(t.label)}</span><span class="tag">#${t.no||""}</span>`}
         <span class="tm">${t.status==="served"?"Served "+timeOf(t.updatedAt):`${timeOf(t.createdAt)} · <b>⏱ ${mins<1?"now":mins+" min"}</b>`}</span></div>
       ${ot?"":`<div class="prog">${KSTEPS.map(([k,l],i)=>`<div class="pg${i<=si?" done":""}${i===si?" cur":""}"><i></i><span>${st==="bar"&&k==="preparing"?"Making":l}</span></div>`).join("")}</div>`}
-      <ul>${(st==="bar"?barItems(t.items):kitItems(t.items)).map(x=>x.v?`<li class="void"><b>${x.q}</b><span><s>${esc(x.n)}</s><i>VOID — don't make</i></span></li>`:`<li><b>${x.q}</b><span>${esc(x.n)}${x.wm?`<em class="wmtag">WITH MAINS</em>`:""}${x.ws?`<em class="wmtag">AS STARTER</em>`:""}${x.g?`<em class="kg">· ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${isAlg(x.note)?"⚠ ":""}${esc(x.note)}</i>`:""}</span></li>`).join("")}</ul>
+      <ul>${(st==="bar"?barItems(t.items):kitItems(t.items)).map(x=>x.v?`<li class="void"><b>${x.q}</b><span><s>${esc(st==="bar"?barName(x):x.n)}</s><i>VOID — don't make</i></span></li>`:`<li><b>${x.q}</b><span>${esc(st==="bar"?barName(x):x.n)}${x.wm?`<em class="wmtag">WITH MAINS</em>`:""}${x.ws?`<em class="wmtag">AS STARTER</em>`:""}${x.g?`<em class="kg">· ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${isAlg(x.note)?"⚠ ":""}${esc(x.note)}</i>`:""}</span></li>`).join("")}</ul>
       ${t.note?`<div class="tn${isAlg(t.note)?" alg":""}">⚠ ${esc(t.note)}</div>`:""}
       ${ot?`<div class="ta">${t.status==="served"?`<button class="bk" data-k="back">Undo</button>`:`<button class="go srv ready" data-k="ready">✓ ${st==="bar"?"Drinks ready":"Ready"}</button>`}</div>`
         :`<div class="ta">${si>0?`<button class="bk" data-k="back">Undo</button>`:""}${nb?`<button class="go ${nb[1]}" data-k="next">${nb[0]} →</button>`:""}</div>`}
@@ -5769,7 +5773,7 @@ async function delCore(list,why,closeAll){const by=waiter?waiter.name:"Manager";
     const items=t.items.map(x=>x.v?x:Object.assign({},x,{v:true,vr:"Deleted · "+why,vb:by}));
     await patchTicket(t,Object.assign({items,status:"served"},closeAll?{closed:true}:{}));
     if(wasLive&&canThermal())printJob(stOf(t),"cancel","CANCELLED "+t.label,[{t:"*** CANCELLED ***",a:"c",b:1,s:2},{t:t.label+" · order "+(t.no||""),a:"c"},{rule:"-"},
-      ...(stOf(t)==="bar"?barItems(t.items):kitItems(t.items)).filter(x=>!x.v).map(x=>({t:x.q+" x "+(stOf(t)==="bar"?x.n:x.en||kitchenEn(x.n)),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}],"small")}}
+      ...(stOf(t)==="bar"?barItems(t.items):kitItems(t.items)).filter(x=>!x.v).map(x=>({t:x.q+" x "+(stOf(t)==="bar"?barName(x):x.en||kitchenEn(x.n)),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}],"small")}}
 // ---- Report → All orders: every order that day, open any, delete (manager) ----
 let aoOpen=null,aoDel=null,aoF="all";
 function openAllOrders(){aoOpen=null;aoDel=null;aoF="all";
@@ -8244,7 +8248,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261225144922";const APP_VER=161;   // both stamped by the publish script
+const APP_BUILD="20261225153815";const APP_VER=162;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

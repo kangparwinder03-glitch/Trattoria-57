@@ -168,8 +168,9 @@ object Format {
                 }
             }
             val q = x.optInt("q", 1); val amt = q * x.optDouble("p", 0.0) + (addOn[i] ?: 0.0); total += amt
-            // kitchen prints the English name the website saves as "en" (older orders: the Italian "n"); bar stays Italian
-            val dish = if (bar) x.optString("n") else x.optString("en").ifBlank { x.optString("n") }
+            // kitchen prints the English name the website saves as "en" (older orders: the Italian "n").
+            // Bar drinks keep their menu name, except the few the website gives an "en" (Acqua Frizzante -> Sparkling Water)
+            val dish = x.optString("en").ifBlank { x.optString("n") }
             val name = "$q x $dish"; val price = money(amt)
             val guest = x.optString("g")
             val note = if (!bar && x.has("kn")) x.optString("kn") else x.optString("note")   // kitchen: the note without the deal name
