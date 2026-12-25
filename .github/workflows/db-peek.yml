@@ -37,3 +37,15 @@ jobs:
               for k, b in list((d.get("bookings") or {}).items()) + [("later " + str(v.get("table")), v) for v in (d.get("later") or {}).values()]:
                   p = b.get("pre") or {}
                   print("B", k, b.get("time"), "walkin" if b.get("walkin") else "", "pre" if p else "", "sent " + hm(p.get("sent")) if p.get("sent") else "", "printed" if p and p.get("pv") == p.get("ver") else "")
+              print("P keys", sorted(d.keys()), "bk", list((d.get("bookings") or {}).keys())[:40], "later", len(d.get("later") or {}), "upd", hm(d.get("updatedAt")))
+          rr = call("/rest/v1/t57_docs?coll=eq.tickets&select=id,updated_at,data&order=updated_at.desc&limit=25", headers=A) or []
+          for r in rr:
+              d = r["data"] or {}
+              print("R", d.get("date"), d.get("no"), d.get("tables"), "takeaway" if d.get("pickup") else "", d.get("status"), "closed" if d.get("closed") else "OPEN", "items", len(d.get("items") or []), "made", hm(d.get("createdAt")), "upd", hm(d.get("updatedAt")))
+          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=40", headers=A) or []:
+              d = r["data"] or {}
+              print("J", d.get("to"), d.get("kind"), "made", hm(d.get("createdAt")), "PRINTED" if d.get("printed") else "not printed")
+          for c in ("printers", "devices"):
+              for r in call("/rest/v1/t57_docs?coll=eq." + c + "&select=id,data", headers=A) or []:
+                  d = r["data"] or {}; print("D", c, "seen", hm(d.get("at")), "ok", d.get("ok"), "off", d.get("off"), "ver", d.get("ver"), "mode", d.get("mode"))
+          print("NOW", hm(now))
