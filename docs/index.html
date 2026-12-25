@@ -602,6 +602,11 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 .tile.qr{border-color:#3f5f86;background:#eef3f9;animation:tQr 1.4s ease-in-out infinite}.tile.qr .tt2 i{background:#3f5f86}
 .tile.call{border-color:#7a4f8a;background:#f5eef8;animation:tCall 1.4s ease-in-out infinite}.tile.call .tt2 i{background:#7a4f8a}
 .tile.pick{border-color:#3f5f86}.tile.pick .tn b{color:#3f5f86}
+/* sat and ordered: green bar along the top and an ORDERED badge, in every look */
+.tile.ordd::before{content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;background:linear-gradient(#4f8f35 9px,transparent 9px)}
+.tile.ordd.seated,html.skin-glass .tile.ordd.seated,html.skin-apple .tile.ordd.seated{border-color:#4f8f35}
+.tile.ordd .tn{margin-top:8px}.tile .tnr{display:flex;flex-direction:column;align-items:flex-end;gap:5px}.tile .tn.long .tnr{align-items:flex-start}
+.tile .tn .ordb{font-size:10px;line-height:1.3;font-weight:800;letter-spacing:.3px;color:#fff;background:#4f8f35;border-radius:8px;padding:2px 6px;white-space:nowrap}
 @keyframes tReady{50%{box-shadow:0 0 0 4px rgba(122,150,63,.35)}}@keyframes tQr{50%{box-shadow:0 0 0 4px rgba(63,95,134,.35)}}@keyframes tCall{50%{box-shadow:0 0 0 4px rgba(122,79,138,.35)}}
 .ostrip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 18px 0;padding:10px 12px;border-radius:12px;background:#fdf3d6;border:1px solid #f0dca0;font-size:14px}
 .ostrip b{flex:1;min-width:150px}
@@ -1970,10 +1975,11 @@ function renderTiles(){
     if(fk==="srv"){cls="ready";tag="🔔 Ready"}
     if(fk==="qr"){cls="qr";tag="📱 QR order"}
     if(fk==="call"){cls="call";const f=Object.values(flashes).find(x=>x.kind==="call"&&x.tables.some(i=>g.includes(i)));tag=f&&f.what==="bill"?"💷 Bill":f&&f.what==="ready"?"🔔 Food ready":"🙋 Waiter"}
+    const ordd=!!(act.length&&os);
     const bill=act.length?money(billOf(act).total):"";
     const pre=b&&preDrafts.length&&preDraft(dateKey,b)?`<div class="nxt pre">📝 Food not saved</div>`:b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
     const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭${nq.some(x=>x.pre&&!x.pre.sent)?"📋":""} Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
-    sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}${webBk(b)?" webta":""}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b>${webBkBadge(b," in")||`<span>${cap} seats</span>`}</div>
+    sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}${ordd?" ordd":""}${webBk(b)?" webta":""}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b>${ordd?`<div class="tnr">${webBkBadge(b," in")}<span class="ordb">● ORDERED</span></div>`:webBkBadge(b," in")||`<span>${cap} seats</span>`}</div>
       <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
   }
   const picks=typeof pickupRows==="function"?pickupRows():[];
@@ -8109,7 +8115,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261224221656";const APP_VER=156;   // both stamped by the publish script
+const APP_BUILD="20261225123025";const APP_VER=157;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
