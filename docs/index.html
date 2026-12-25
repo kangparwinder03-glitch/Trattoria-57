@@ -4929,9 +4929,13 @@ function receiptPdf(B,cx){cx=cx||{};const at=cx.at||Date.now();
   if(B.itemDisc){P.text(48,y,"Item discounts",{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.itemDisc),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=18}
   if(B.autoDisc){P.text(48,y,tkLabel(B),{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.autoDisc),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=14;P.text(48,y,"(food only · not sides, sauces or deals)",{size:9,color:PDFC.muted});y+=16}
   if(B.disc){P.text(48,y,`Discount (${discLabel(B.disc)})`,{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.orderDiscAmt),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=18}
-  P.line(40,y,W-40,y,1.4,PDFC.ink);y+=26;P.text(48,y,"TOTAL",{font:"TB",size:20});P.text(W-48,y,money(B.total),{font:"TB",size:20,align:"right"});
+  const pays=cx.pays||B.pays,dep=Math.min(B.total,sumDep(pays)),oth=pays.filter(p=>p.m!=="deposit");   // a deposit comes off first, like on the printed bill
+  let big=["TOTAL",money(B.total)];
+  if(dep>0){const rows=[["Total",money(B.total)],["Deposit already paid","-"+money(dep)]];if(!cx.pays)oth.forEach(p=>rows.push(["Paid "+p.m,"-"+money(p.a)]));
+    rows.forEach(([l,v])=>{P.text(48,y,l,{size:11});P.text(W-48,y,v,{size:11,align:"right"});y+=18});big=depBig(B,dep+(cx.pays?0:oth.reduce((a,p)=>a+p.a,0)),!!cx.pays)}
+  P.line(40,y,W-40,y,1.4,PDFC.ink);y+=26;P.text(48,y,big[0],{font:"TB",size:20});P.text(W-48,y,big[1],{font:"TB",size:20,align:"right"});
   (cx.tnotes||[]).forEach(n=>{y+=20;P.text(48,y,"Note: "+n,{size:10,color:PDFC.muted})});
-  if(cx.pays){y+=10;cx.pays.forEach(p=>{y+=18;P.text(48,y,p.l,{size:11,font:"HB",color:PDFC.olive});P.text(W-48,y,money(p.a),{size:11,align:"right",font:"HB",color:PDFC.olive})})}
+  if(cx.pays){y+=10;(dep>0?oth:pays).forEach(p=>{y+=18;P.text(48,y,dep>0?p.l.replace(/^PAID /,payLbl("")):p.l,{size:11,font:"HB",color:PDFC.olive});P.text(W-48,y,money(p.a),{size:11,align:"right",font:"HB",color:PDFC.olive})})}
   y+=40;P.text(W/2,y,"Grazie! Thank you for dining with us.",{size:10,align:"center",color:PDFC.muted});
   return P;
 }
@@ -5781,11 +5785,11 @@ function aoBill(t,src){if(!t.closed||!t.paid||t.rejected)return null;
   const head=a.pickup?"Takeaway #"+a.pno:tbs.length?gnameLong(tbs):a.label;
   const notes={};list.forEach(x=>x.items.forEach(i=>{if(i.v||!i.note)return;const k=i.n+"|"+i.p,arr=notes[k]||(notes[k]=[]);if(!arr.includes(i.note))arr.push(i.note)}));
   const tnotes=[...new Set(list.map(x=>x.note).filter(Boolean))];if(B.disc&&B.disc.note)tnotes.push("Discount: "+B.disc.note);
-  const pays=B.pays.length?B.pays.map(p=>({l:"PAID "+p.m+(p.tab?" ("+p.tab+")":""),a:p.a,at:p.at,who:p.who})):[{l:"PAID ("+(a.paid==="split"?"split":a.paid)+")",a:B.total,at:a.paidAt,who:""}];
+  const pays=B.pays.length?B.pays.map(p=>({m:p.m,l:"PAID "+p.m+(p.tab?" ("+p.tab+")":""),a:p.a,at:p.at,who:p.who})):[{l:"PAID ("+(a.paid==="split"?"split":a.paid)+")",a:B.total,at:a.paidAt,who:""}];
   return {list,B,a,head,who:a.pickup?head+(a.pname?" · "+a.pname:""):head,cx:{pickup:a.pickup,pno:a.pno,head,at:a.paidAt||a.updatedAt||a.createdAt,notes,tnotes,noPays:true},pays}}
 // the receipt exactly as the customer got it at the end (+ notes), payments listed once
-function aoReceiptLines(R){const L=billLines(R.B,"",R.cx),tip=Math.round(R.B.tips.reduce((a,x)=>a+x.a,0)*100)/100;
-  L.splice(L.length-3,0,...R.pays.map(p=>PL.lr(p.l,money(p.a),1)),PL.rule(),...tipLines(tip,R.pays.reduce((a,p)=>a+p.a,0)));return L}
+function aoReceiptLines(R){const dep=sumDep(R.pays),today=R.pays.filter(p=>p.m!=="deposit"),L=billLines(R.B,"",dep>0?Object.assign({},R.cx,{dep,done:true}):R.cx),tip=Math.round(R.B.tips.reduce((a,x)=>a+x.a,0)*100)/100;
+  L.splice(L.length-3,0,...today.map(p=>dep>0?PL.lr(p.l.replace(/^PAID /,payLbl("")),money(p.a)):PL.lr(p.l,money(p.a),1)),PL.rule(),...tipLines(tip,today.reduce((a,p)=>a+p.a,0)));return L}
 function aoReceiptHtml(R,ro){const B=R.B,tip=Math.round(B.tips.reduce((a,x)=>a+x.a,0)*100)/100;
   return `<div class="rcpt${ro?" coread":""}">${ro?`<div class="rc-h"><i>TRATTORIA</i><b>57</b><small>ITALIAN KITCHEN &amp; BAR</small><span>55/57 Gisburn Road, Barnoldswick · 01282 816554</span></div>`:""}<div class="rc-m"><span>${esc(R.who)}${R.list.length>1?` · ${R.list.length} orders`:""}</span><span>Paid ${new Date(R.cx.at).toLocaleDateString("en-GB")} ${timeOf(R.cx.at)}</span></div>
     ${B.lines.map(l=>`<div class="rc-l"><span>${l.q} × ${esc(l.n)}${(R.cx.notes[l.k]||[]).map(n=>`<i>${esc(n)}</i>`).join("")}</span><span>${money(l.q*l.p)}</span></div>${l.d?`<div class="rc-l rc-disc"><span>↳ ${esc(idiscLabel(l.d))}</span><span>−${money(l.dAmt)}</span></div>`:""}`).join("")}
@@ -7143,7 +7147,8 @@ function guestSplitLines(all){
   const part=(title,TB)=>{if(!TB.lines.length)return;L.push(PL.t(title,"l",1));TB.lines.forEach(l=>L.push(PL.lr(`${qf(l.q,1)} x ${itName(l.n)}`,money(l.q*l.p))));
     if(TB.itemDisc||TB.disc)L.push(PL.lr("  Discount","-"+money(Math.round((TB.sub-TB.total)*100)/100)));if(TB.pays.length)L.push(PL.lr("  Deposit paid","-"+money(TB.paidSoFar)));L.push(PL.lr("  Totale "+title,money(TB.left),1),PL.rule())};
   names.forEach(n=>part(n,tabBill(all,n)));part("Tavolo (shared)",tabBill(all,""));
-  L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));const dp=depPaid(B);if(dp>0)L.push(PL.lr("Deposit paid","-"+money(dp)),PL.lr("AFTER DEPOSIT",money(B.total-dp),1));
+  const dp=Math.min(B.total,depPaid(B));if(dp>0)L.push(PL.lr("Total",money(B.total)),PL.lr("Deposit already paid","-"+money(dp)));
+  L.push(PL.rule("="),dp>0?PL.lr(...depBig(B,dp),1,2):PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
   L.push(PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));return L}
 function printTab(n){const all=ordTickets(),TB=tabBill(all,n);if(!TB.lines.length)return;
   printJob(rcpPrinter(),"bill","Bill "+gname(curGroup())+" · "+(n||"Table"),billLines(TB,n||"Table"),"full",...qrPair());toast("Printing "+(n||"table")+"'s bill")}
@@ -7154,7 +7159,7 @@ function payTab(n,m){
   if(!others.length&&!tabBill(all,"").total&&Math.abs(B.left-amt)<0.05)amt=B.left;
   askPay(`${n} paid ${money(amt)} by ${m}?`,(TB.pays.length?`${money(TB.total)} less ${money(TB.paidSoFar)} deposit. `:"")+TB.lines.map(l=>qf(l.q)+"× "+l.n).join(", "),amt,m,async tip=>{
     const it={};TB.lines.forEach(l=>{it[l.k]=l.q});
-    if(settings.autoRc!==false&&canThermal()){const L=billLines(TB,n);L.splice(L.length-3,0,PL.lr("PAID ("+m+")",money(amt),1),PL.rule(),...tipLines(tip,amt));
+    if(settings.autoRc!==false&&canThermal()){const L=billLines(TB,n,{done:true});L.splice(L.length-3,0,sumDep(TB.pays)>0?PL.lr(payLbl(m),money(amt)):PL.lr("PAID ("+m+")",money(amt),1),PL.rule(),...tipLines(tip,amt));
       printJob(rcpPrinter(),"receipt","Receipt "+gname(curGroup())+" · "+n,L,"full",...qrPair())}
     await recordPay(amt,m,it,n,tip)})}
 async function retab(key){
@@ -7356,7 +7361,8 @@ async function finishBill(pay,tip,o){
       dRest=Math.round(Object.keys(dSh).reduce((a,n)=>a+(paidTabs.has(n)?0:dSh[n]),0)*100)/100,   // shared per head: guests who paid already had their part taken off
       tablePays=pays.filter(p=>!p.tab).map(p=>dOn&&p.m==="deposit"?Object.assign({},p,{a:dRest}):p).filter(p=>p.a>0);
     const tableTip=Math.round(tips.filter(x=>!x.tab).reduce((a,x)=>a+x.a,0)*100)/100;
-    const paidLines=tot=>(tablePays.length?tablePays.map(p=>PL.lr("PAID "+p.m,money(p.a),1)):[PL.lr("PAID ("+pay+")",money(tot),1)]).concat(tableTip?[PL.rule(),...tipLines(tableTip,tablePays.length?tablePays.reduce((a,p)=>a+p.a,0):tot)].slice(0,-1):[]);
+    const dep=sumDep(tablePays),today=tablePays.filter(p=>p.m!=="deposit");if(dep>0)Object.assign(cx,{dep,done:true});
+    const paidLines=tot=>(dep>0?today.map(p=>PL.lr(payLbl(p.m),money(p.a))):tablePays.length?tablePays.map(p=>PL.lr("PAID "+p.m,money(p.a),1)):[PL.lr("PAID ("+pay+")",money(tot),1)]).concat(tableTip?[PL.rule(),...tipLines(tableTip,tablePays.length?today.reduce((a,p)=>a+p.a,0):tot)].slice(0,-1):[]);
     if(named&&!isP){const TB=tabBillBy(all,x=>{const s=shOf(x);return s?s.filter(n=>!paidTabs.has(n)).length/s.length:!x.g||!paidTabs.has(x.g)});L=TB.live.some(t=>t.items.some(x=>!x.v))?billLines(TB,paidTabs.size?"":"Table",cx):null;if(L)L.splice(L.length-3,0,...paidLines(TB.total),PL.rule())}
     else{L=billLines(B,"",Object.assign({noPays:true},cx));L.splice(L.length-3,0,...paidLines(B.total),PL.rule())}
     if(L)
@@ -7608,7 +7614,13 @@ function pickupReceipt(){if(!ord||!ord.pickup||ord.walk||!canThermal())return;
   // just a reference slip that goes with the order: no review / social QR codes (saves paper)
   printJob("till","bill","Receipt Takeaway "+ord.pno,L,"full",[],"",true)}
 // cx (optional) describes a bill that isn't the open order, e.g. a paid one from All orders:
-// {pickup,pno,head,at,notes:{lineKey:[notes]},tnotes:[order notes],noPays}
+// {pickup,pno,head,at,notes:{lineKey:[notes]},tnotes:[order notes],noPays,dep,done}
+// with a deposit (owner, 25 Dec 2026): it comes off first and the big number is what's left, so it matches the card machine.
+// cx.dep = the deposit when B doesn't carry it; cx.done = it has just been paid ("PAID" instead of "TO PAY")
+const depOff=(B,dep)=>Math.max(0,Math.round((B.total-dep)*100)/100);
+const depBig=(B,dep,done)=>[done&&depOff(B,dep)>0?"PAID":"TO PAY",money(depOff(B,dep))];
+const payLbl=m=>"Paid today by "+m;
+const sumDep=ps=>Math.round(ps.filter(p=>p.m==="deposit").reduce((a,p)=>a+p.a,0)*100)/100;
 function billLines(B,tab,cx){cx=cx||{};
   const pk="pickup" in cx?cx.pickup:!!(ord&&ord.pickup),pno="pno" in cx?cx.pno:ord&&ord.pno;
   const when=new Date(cx.at||Date.now()).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -7617,12 +7629,16 @@ function billLines(B,tab,cx){cx=cx||{};
     :[PL.lr((cx.head||gnameLong(curGroup()))+(tab?" · "+tab:""),when),PL.rule()];
   B.lines.forEach(l=>{L.push(PL.lr(`${qf(l.q,1)} x ${itName(l.n)}`,money(l.q*l.p)));(cx.notes&&cx.notes[l.k]||[]).forEach(n=>L.push(PL.t("  "+n)));if(l.d)L.push(PL.lr(`  > ${idiscLabel(l.d)}`,"-"+money(l.dAmt)))});
   (cx.tnotes||[]).forEach(n=>L.push(PL.t("Note: "+n)));
-  L.push(PL.rule(),PL.lr("Subtotal",money(B.sub)));
+  const dep=Math.min(B.total,cx.dep!=null?cx.dep:cx.noPays?0:sumDep(B.pays));
+  L.push(PL.rule());if(!dep||B.sub!==B.total)L.push(PL.lr("Subtotal",money(B.sub)));
   if(B.itemDisc)L.push(PL.lr("Item discounts","-"+money(B.itemDisc)));
   if(B.autoDisc)L.push(PL.lr(tkLabel(B),"-"+money(B.autoDisc)),PL.t("Food only: no sides/sauces/deals"));
   if(B.disc)L.push(PL.lr(`Discount ${B.disc.type==="pct"?B.disc.value+"%":""}${B.disc.reason?" ("+B.disc.reason+")":""}`,"-"+money(B.orderDiscAmt)));
-  L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
-  if(!cx.noPays){B.pays.forEach(p=>L.push(PL.lr(p.m==="deposit"?"Deposit paid":`Paid ${p.m}`,"-"+money(p.a))));
+  if(dep>0){L.push(PL.lr("Total",money(B.total)),PL.lr("Deposit already paid","-"+money(dep)));
+    const oth=cx.noPays||cx.done?[]:B.pays.filter(p=>p.m!=="deposit");oth.forEach(p=>L.push(PL.lr(`Paid ${p.m}`,"-"+money(p.a))));
+    const [l,v]=depBig(B,dep+oth.reduce((a,p)=>a+p.a,0),cx.done);L.push(PL.rule("="),PL.lr(l,v,1,2),PL.rule("="))}
+  else L.push(PL.rule("="),PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
+  if(!cx.noPays&&!dep){B.pays.forEach(p=>L.push(PL.lr(p.m==="deposit"?"Deposit paid":`Paid ${p.m}`,"-"+money(p.a))));
   if(B.pays.length)L.push(PL.lr("LEFT TO PAY",money(B.left),1))}
   L.push(PL.gap(),PL.t("Grazie! Thank you for","c"),PL.t("dining with us.","c"));
   return L;
@@ -8188,7 +8204,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261225130238";const APP_VER=159;   // both stamped by the publish script
+const APP_BUILD="20261225141501";const APP_VER=160;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
