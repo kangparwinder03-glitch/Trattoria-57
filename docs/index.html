@@ -905,7 +905,7 @@ body.training{padding-top:30px}
 .mecats button.mesnew{border-style:dashed;color:var(--olive-dk)}.mecats button.own{border-color:#c79a2b;background:#fff6dc}.mecats button.own.on{background:#c79a2b;border-color:#c79a2b;color:#fff}
 .mecrs{font-size:13px!important;padding:5px 6px!important;flex:none;width:auto!important}.meen{display:block;width:100%;margin-top:4px;font-size:12px!important;padding:5px 8px!important}
 .mename{display:block;width:100%;font-weight:700!important;font-size:14px!important;padding:6px 8px!important}.merow.off .mename{text-decoration:line-through;color:#9a917a}.meren{display:block;margin-top:4px}.meren small{font-size:11px;opacity:.75}.meren label{display:block;margin-top:2px}
-.memv{display:flex;flex-direction:column;gap:4px;flex:none}.memv button{width:44px;height:36px;border:1px solid var(--parch2);border-radius:10px;background:#fffaf0;color:var(--olive-dk);font-size:15px;font-weight:800;padding:0;touch-action:manipulation}.memv button:disabled{opacity:.25}.merow.moved{background:#eef3df;border-radius:10px}
+.memv{display:flex;flex-direction:column;gap:4px;flex:none}.memv button{width:44px;height:32px;border:1px solid var(--parch2);border-radius:10px;background:#fffaf0;color:var(--olive-dk);font-size:15px;font-weight:800;padding:0;touch-action:manipulation}.memv button:disabled{opacity:.25}.memv .megrip{height:40px;font-size:19px;background:#e6efd8;border-color:#a9b98a;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}@media(min-width:600px){.memv{display:grid;grid-template-columns:44px 44px;gap:4px}.memv button{height:36px}.memv .megrip{grid-column:1;grid-row:1/3;height:auto}.memv [data-meup]{grid-column:2;grid-row:1}.memv [data-medn]{grid-column:2;grid-row:2}}.dragging{-webkit-user-select:none;user-select:none}.dragging .merow{transition:transform .15s}.merow.drag{transition:none!important;position:relative;z-index:5;background:#ffe9ad;border-radius:10px;box-shadow:0 8px 22px rgba(60,45,10,.35)}.merow.moved{border-radius:10px;animation:meflash 2s ease-out}@keyframes meflash{0%,40%,80%{background:#ffc83d;box-shadow:0 0 0 3px #ffc83d}20%,60%{background:#fff1c4;box-shadow:0 0 0 3px #fff1c4}100%{background:transparent;box-shadow:0 0 0 3px transparent}}
 .meordn{margin:0 0 6px;font-size:13px;color:#6d6448}.meordn button{border:1px solid var(--parch2);background:#fffaf0;border-radius:12px;padding:5px 10px;font-weight:700;font-size:13px;color:var(--olive-dk)}
 .meadd{margin-top:12px;padding:10px 12px;border:1px dashed var(--olive);border-radius:12px;background:#f7f9f0}.meaddrow{display:flex;gap:8px;margin:6px 0}.meaddrow>input{flex:1}.meadd>input{width:100%}
 .mipop{margin:-2px 10px 8px;padding:10px 12px;background:#fffaf0;border:1px solid var(--parch2);border-top:3px solid var(--olive);border-radius:0 0 12px 12px;animation:popin .15s ease-out}
@@ -6037,6 +6037,36 @@ function meMove(btn){const dir=btn.dataset.meup!==undefined?-1:1,i=+(dir<0?btn.d
   // keep the same arrow under the finger, so it can be tapped again and again
   const el=$("xBody").querySelectorAll(".merow")[j],b=el&&el.querySelector(dir<0?"[data-meup]":"[data-medn]");if(!b)return;
   $("xBody").scrollTop+=b.getBoundingClientRect().top-y;el.classList.add("moved")}
+// pick an item up by its ☰ grip and drop it anywhere in the section (finger or mouse). The list itself only changes on the drop
+let meDrag=null,meDropAt=0;
+function meDragStart(e){const h=e.target.closest&&e.target.closest("[data-medrag]");if(!h||meDrag||xKind!=="menued"||e.button>0)return;e.preventDefault();
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();   // a name being typed is kept first
+  const box=$("xBody"),i=+h.dataset.medrag,rows=meRows(),els=[...box.querySelectorAll(".merow")],st=isStSize(rows[i].n);
+  let lo=i,hi=i;while(lo>0&&isStSize(rows[lo-1].n)===st)lo--;while(hi<rows.length-1&&isStSize(rows[hi+1].n)===st)hi++;   // starter pastas stay in their own group
+  meDrag={id:e.pointerId,h,box,i,to:i,lo,hi,rows,els,y0:e.clientY,y:e.clientY,s0:box.scrollTop,m:els.map(x=>[x.offsetTop,x.offsetHeight])};
+  try{h.setPointerCapture(e.pointerId)}catch(_){}
+  els[i].classList.add("drag");box.classList.add("dragging");meDrag.raf=requestAnimationFrame(meDragTick)}
+function meDragPaint(){const D=meDrag,[t,H]=D.m[D.i],min=D.m[D.lo][0]-t,max=D.m[D.hi][0]+D.m[D.hi][1]-t-H;
+  const dy=Math.max(min,Math.min(max,D.y-D.y0+D.box.scrollTop-D.s0)),top=t+dy,bot=top+H;let to=D.i;
+  for(let k=D.lo;k<D.i;k++)if(top<D.m[k][0]+D.m[k][1]/2){to=k;break}
+  for(let k=D.hi;k>D.i;k--)if(bot>D.m[k][0]+D.m[k][1]/2){to=k;break}
+  D.els[D.i].style.transform=`translateY(${dy}px)`;
+  if(to!==D.to){D.to=to;D.els.forEach((x,k)=>{if(k!==D.i)x.style.transform=k>=to&&k<D.i?`translateY(${H}px)`:k<=to&&k>D.i?`translateY(${-H}px)`:""})}}
+function meDragTick(){const D=meDrag;if(!D)return;if(!D.els[D.i].isConnected){meDrag=null;D.box.classList.remove("dragging");return}
+  const b=D.box.getBoundingClientRect(),E=44,up=b.top+E-D.y,dn=D.y-(b.bottom-E);   // near the top or bottom edge the list scrolls by itself
+  if(up>0&&D.y<D.y0-10)D.box.scrollTop-=Math.min(18,2+up/3);else if(dn>0&&D.y>D.y0+10)D.box.scrollTop+=Math.min(18,2+dn/3);
+  meDragPaint();D.raf=requestAnimationFrame(meDragTick)}
+function meDragEnd(e,drop){const D=meDrag;if(!D||e.pointerId!==D.id)return;cancelAnimationFrame(D.raf);
+  if(drop&&D.els[D.i].isConnected){D.y=e.clientY;meDragPaint()}
+  meDrag=null;meDropAt=Date.now();D.box.classList.remove("dragging");D.els.forEach(x=>{x.style.transform="";x.classList.remove("drag")});
+  if(!drop||D.to===D.i||!D.els[D.i].isConnected)return;
+  const [x]=D.rows.splice(D.i,1);D.rows.splice(D.to,0,x);meDraft.ord=meDraft.ord||{};meDraft.ord[meCat]=D.rows.map(r=>r.n);meDirty=true;
+  const first=D.box.querySelector(".merow").offsetTop,s=D.box.scrollTop;renderMenuEd();
+  D.box.scrollTop=s+D.box.querySelector(".merow").offsetTop-first;D.box.querySelectorAll(".merow")[D.to].classList.add("moved")}
+$("xBody").addEventListener("pointerdown",meDragStart);
+addEventListener("pointermove",e=>{if(meDrag&&e.pointerId===meDrag.id)meDrag.y=e.clientY});
+addEventListener("pointerup",e=>meDragEnd(e,true));addEventListener("pointercancel",e=>meDragEnd(e,false));
+addEventListener("click",e=>{if(Date.now()-meDropAt<350){e.preventDefault();e.stopPropagation()}},true);   // letting go over a button must not press it
 // every name in use, now or before (so a new name can't be mixed up with another item's orders); not counting item k
 function meTaken(v,k){const l=v.toLowerCase(),hit=x=>String(x).toLowerCase()===l;
   return BASE_MENU.some(c=>c[1].some(x=>x[0]!==k&&(hit(x[0])||hit(meNm(x[0])))))||meDraft.add.some(a=>a.n!==k&&(hit(a.n)||hit(meNm(a.n))))||
@@ -6053,8 +6083,8 @@ function renderMenuEd(){
   if(xKind!=="menued")return;if(!BASE_MENU.some(c=>c[0]===meCat)&&!meSec(meCat))meCat="Starters";
   const rows=meRows(),hide=new Set(meDraft.hide),own=meSec(meCat),setOnly=!!(own&&own.set);
   const tabs=`<div class="mecats">${[["Drinks",BASE_MENU.map(c=>c[0]).filter(k=>BAR_CATS.has(k))],["Food",meFoodCats()]].map(([t,ks])=>`<div><small>${t}</small>${ks.map(k=>`<button data-mec="${esc(k)}" class="${k===meCat?"on":""}${meSec(k)?" own":""}">${esc(k)}</button>`).join("")}${t==="Food"?`<button data-mesecnew class="mesnew">＋ New section</button>`:""}</div>`).join("")}</div>`;
-  $("xBody").innerHTML=(limOn()?`<p class="trial">🍽 The limited menu is on, so some of these dishes are hidden for now. Change it in ⭐ Manager → Limited menu.</p>`:"")+tabs+meSecPanel()+(rows.length>1?`<p class="meordn">▲▼ moves an item on the staff order screen only. The customer menu keeps its own order.${(meDraft.ord||{})[meCat]?` <button data-meord0>↩ Usual order</button>`:""}</p>`:"")+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
-    return `<div class="merow${off?" off":""}">${rows.length>1?`<span class="memv"><button data-meup="${i}" aria-label="Move up"${meMoveTo(rows,i,-1)<0?" disabled":""}>▲</button><button data-medn="${i}" aria-label="Move down"${meMoveTo(rows,i,1)<0?" disabled":""}>▼</button></span>`:""}<span class="men">${meFixed(r.n)?`<b>${esc((m=>m?meNm(m[1])+STARTER_SIZE:r.n)(r.n.match(/^(.*) \(Starter\)$/)))}</b>`:`<input class="mename" data-menm="${i}" maxlength="60" value="${esc(meNm(r.n))}" aria-label="Name">`}${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}<span class="meren" style="${meNm(r.n)===r.n?"display:none":""}"><small>Was: ${esc(r.n)}</small>${!r.custom&&!BAR_CATS.has(meCat)?`<label><small>Kitchen ticket says</small><input class="meen" data-mekn="${i}" maxlength="40" value="${esc(meDraft.kn&&meDraft.kn[r.n]!=null?meDraft.kn[r.n]:CHEF_EN[r.n]||KIT_EN[r.n]||EN_OF[r.n]||"")}" placeholder="The new name"></label>`:""}</span></span>
+  $("xBody").innerHTML=(limOn()?`<p class="trial">🍽 The limited menu is on, so some of these dishes are hidden for now. Change it in ⭐ Manager → Limited menu.</p>`:"")+tabs+meSecPanel()+(rows.length>1?`<p class="meordn">Hold ☰ and drag an item where you want it, or tap ▲▼. This changes the staff order screen only. The customer menu keeps its own order.${(meDraft.ord||{})[meCat]?` <button data-meord0>↩ Usual order</button>`:""}</p>`:"")+`<div class="melist">${rows.map((r,i)=>{const p=meDraft.price[r.n]!=null?meDraft.price[r.n]:r.p0,off=hide.has(r.n),chg=meDraft.price[r.n]!=null&&meDraft.price[r.n]!==r.p0;
+    return `<div class="merow${off?" off":""}">${rows.length>1?`<span class="memv"><button data-meup="${i}" aria-label="Move up"${meMoveTo(rows,i,-1)<0?" disabled":""}>▲</button><button class="megrip" data-medrag="${i}" aria-label="Hold and drag to move">☰</button><button data-medn="${i}" aria-label="Move down"${meMoveTo(rows,i,1)<0?" disabled":""}>▼</button></span>`:""}<span class="men">${meFixed(r.n)?`<b>${esc((m=>m?meNm(m[1])+STARTER_SIZE:r.n)(r.n.match(/^(.*) \(Starter\)$/)))}</b>`:`<input class="mename" data-menm="${i}" maxlength="60" value="${esc(meNm(r.n))}" aria-label="Name">`}${r.custom&&!own?`<i class="mnew">new</i>`:""}${off?`<i class="moff">off the menu</i>`:""}<input class="med" data-med="${i}" maxlength="80" value="${esc(meDraft.desc[r.n]!=null?meDraft.desc[r.n]:r.d0||"")}" placeholder="Description (optional)">${r.custom&&!BAR_CATS.has(meCat)?`<input class="meen" data-meen="${i}" maxlength="40" value="${esc(r.en||"")}" placeholder="English name for the kitchen ticket (optional)">`:""}<span class="meren" style="${meNm(r.n)===r.n?"display:none":""}"><small>Was: ${esc(r.n)}</small>${!r.custom&&!BAR_CATS.has(meCat)?`<label><small>Kitchen ticket says</small><input class="meen" data-mekn="${i}" maxlength="40" value="${esc(meDraft.kn&&meDraft.kn[r.n]!=null?meDraft.kn[r.n]:CHEF_EN[r.n]||KIT_EN[r.n]||EN_OF[r.n]||"")}" placeholder="The new name"></label>`:""}</span></span>
       ${own?crsSel(`data-mecrs="${i}"`,r.c):""}${setOnly?"":`<label class="mep${chg?" chg":""}">£<input type="number" step="0.05" min="0" max="999" inputmode="decimal" data-mep="${i}" value="${p.toFixed(2)}"></label>`}
       ${BAR_CATS.has(meCat)||setOnly||!XL_ON?"":`<label class="mexl${meDraft.xl&&meDraft.xl[r.n]?" on":""}" title="Extra large: type 2 for +£2, or 15% for +15%">XL +<input data-mexl="${i}" maxlength="6" inputmode="decimal" placeholder="—" value="${esc(meDraft.xl&&meDraft.xl[r.n]?(/%$/.test(meDraft.xl[r.n])?meDraft.xl[r.n]:"£"+meDraft.xl[r.n]):"")}"></label>`}
       <button class="btn sec meh" data-mehide="${i}">${off?"↩ Put back":"Remove"}</button>${r.custom?`<button class="btn dng meh" data-medel="${i}" title="Delete for good">🗑</button>`:""}</div>`}).join("")}</div>
@@ -8274,7 +8304,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261225161154";const APP_VER=163;   // both stamped by the publish script
+const APP_BUILD="20261225162257";const APP_VER=164;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
