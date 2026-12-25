@@ -721,18 +721,18 @@ async function menu() {
   const deals = m.deals.filter((D) => !D.days?.length || D.days.includes(dow));
   const addons = Object.fromEntries(Object.entries(m.addons).map(([k, v]) => [k, { ...v, out: m.out.has(k) }]));
   let why = "";
-  if (!m.items.length) why = "Online ordering opens soon. Please call us to order.";
-  else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now. Please call us to order.";
-  else if (!card && !cash) why = "Online ordering opens soon. Please call us to order.";
+  if (!m.items.length) why = "Online ordering opens soon.";
+  else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now.";
+  else if (!card && !cash) why = "Online ordering opens soon.";
   else if (sl.why === "closed") why = "We're closed today. You can see the menu and order on a day we're open.";
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg, await spDays()))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
-  else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
+  else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full.";
   // delivery: its own switch in the App manager (not the website's online-orders switch), card only, its own times
   let dwhy = "";
   if (!dc.on) dwhy = "We're not delivering through the app right now.";
-  else if (!m.items.length) dwhy = "Delivery opens soon. Please call us to order.";
-  else if (!card) dwhy = "Delivery isn't available right now. Please call us to order.";
+  else if (!m.items.length) dwhy = "Delivery opens soon.";
+  else if (!card) dwhy = "Delivery isn't available right now.";
   else if (!dsl || dsl.why === "closed") dwhy = "We're closed today. You can see the menu and order on a day we're open.";
   else if (dsl.why === "early") dwhy = `Delivery orders open at ${t12(cfg.from)} today. You can look at the menu now.`;
   else if (dsl.why === "late") dwhy = "We've stopped taking delivery orders for today.";
@@ -765,7 +765,7 @@ async function order(b: Doc, ip: string) {
   if (!(+b.ms > 4000)) return fail("Please check your order and try again.");
   if (!(await botOk(s(b.bot, 2048), ip))) return fail("Please tick the box to show you're not a robot.");
   const cfg = await loadCfg();
-  if (!cfg.on && b.kind !== "delivery") return fail(cfg.msg || "We're not taking online orders right now. Please call us.");
+  if (!cfg.on && b.kind !== "delivery") return fail(cfg.msg || "We're not taking online orders right now.");
   // flood limits: per device, per phone number, and in total
   if ((await countSince(["ip", ip], Date.now() - 3600e3)) >= 10) return fail("Too many orders from this device. Please call us.", 429);
   if ((await countSince(null, Date.now() - 3600e3)) >= 120) return fail("We're very busy right now. Please call us to order.", 429);
@@ -779,7 +779,7 @@ async function order(b: Doc, ip: string) {
 
   const appDoc = dlv || b.app ? await getDoc("settings", "app") : null, dc = delCfg(appDoc);
   if (dlv && !dc.on) return fail("We're not delivering through the app right now.");
-  if (!dlv && b.app && appDoc?.feat?.collect === false) return fail("Collection orders aren't available in the app right now. Please call us to order.");
+  if (!dlv && b.app && appDoc?.feat?.collect === false) return fail("Collection orders aren't available in the app right now.");
   const addr = cleanAddr(b.addr);
   const dist = dlv ? await milesTo(addr) : null;
   if (typeof dist === "string") return fail(dist);
