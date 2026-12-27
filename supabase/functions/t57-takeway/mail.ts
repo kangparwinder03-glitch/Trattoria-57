@@ -242,7 +242,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
 //   confirmed → the customer gets "Your table is confirmed" (only ever after a person pressed Confirm on the till)
 //   declined  → the customer gets "Sorry, we can't fit you in"
 // The deposit policy (till → Settings, "depositPolicy") goes in the customer's emails when one is set. The confirmed email
-// carries a "Pay the £10 deposit" button instead (Dec 2026, see depositAmount), when card payments are set up.
+// carries a "Pay the deposit" button instead (£20 a person for 11 or more) (Dec 2026, see depositAmount), when card payments are set up.
 export async function enquiryMail(deps: MailDeps, id: string) {
   if (!/^\d{8}-\d{6}-[0-9a-f]{6}$/.test(id)) return { sent: 0 };
   const [q, main] = await Promise.all([deps.getDoc("webbook", id), deps.getDoc("settings", "main")]);
@@ -254,10 +254,10 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const date = String(q.date || ""), when = `${longDate(date)} at ${t12(String(q.time))}`, party = guests(+q.size || 0);
   const deposit = typeof main?.depositPolicy === "string" ? main.depositPolicy.trim().slice(0, 600) : "";
   const depo = deposit ? [p(`<b>Deposit:</b> ${esc(deposit)}`)] : [];
-  // the online deposit (till → Settings, "depOnline", £10 a person unless changed, 0 = off): the confirmed email carries
-  // a "Pay the £70 deposit" button (Stripe) for 7 guests. Paid → it comes off the bill on the night. Shown instead of the policy text.
+  // the online deposit (till → Settings, "depOnline", £20 a person for parties of "depFrom" = 11 or more unless changed, 0 = off): the
+  // confirmed email carries a "Pay the £240 deposit" button (Stripe) for 12 guests. Paid → it comes off the bill on the night. Shown instead of the policy text.
   const tel = `<a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>`;
-  const depPP = depositAmount(main), depAmt = depPP * (+q.size || 0), link = depAmt && !q.dep && q.status === "confirmed" && deps.depLink ? await deps.depLink(id) : "";
+  const depPP = depositAmount(main, +q.size || 0), depAmt = depPP * (+q.size || 0), link = depAmt && !q.dep && q.status === "confirmed" && deps.depLink ? await deps.depLink(id) : "";
   const payDep = link ? [
     p(`<b>A deposit of £${depAmt} is required to hold your table</b> (£${depPP} per person × ${+q.size} guests). It will be taken off your bill at the end of your meal.`),
     p(`The deposit is <b>refundable if you cancel at least 72 hours before your booking</b>.`),
@@ -285,7 +285,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
         html: page(`Grazie, ${first}!`, [
           p("We've received your enquiry for a larger table:"), details,
           p("<b>This isn't a confirmed booking yet.</b> We'll get in contact with you."),
-          ...(depPP ? [p(`<b>Deposit:</b> for parties of 7 or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 72 hours before.`)] : depo),
+          ...(depPP ? [p(`<b>Deposit:</b> for parties of ${depositFrom(main)} or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 72 hours before.`)] : depo),
           p(`Questions? Call us on ${tel} or reply to this email.`),
         ]),
       }) && sent++;
@@ -319,11 +319,17 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   return { sent };
 }
 
-// the online deposit for a large party: £10 a person unless changed on the till (settings/main depOnline), 0 = no link.
-// The party's deposit is this × the number of guests (7 guests → £70).
-export function depositAmount(main: Doc | null): number {
+// the online deposit for a large party, a person: £20 for parties of 11 or more unless changed on the till
+// (settings/main depOnline and depFrom). 0 = no deposit (a smaller party, or switched off). The party's deposit is this
+// × the number of guests (12 guests → £240).
+export function depositFrom(main: Doc | null): number {
+  const f = Math.round(+main?.depFrom);
+  return f >= 7 && f <= 20 ? f : 11;
+}
+export function depositAmount(main: Doc | null, size: number): number {
+  if (!((+size || 0) >= depositFrom(main))) return 0;
   const v = main?.depOnline;
-  if (v === undefined || v === null || v === "") return 10;
+  if (v === undefined || v === null || v === "") return 20;
   const n = Math.round(+v);
   return n > 0 && n <= 500 ? n : 0;
 }
