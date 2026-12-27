@@ -261,10 +261,17 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const payDep = link ? [
     p(`<b>A deposit of £${depAmt} is required to hold your table</b> (£${depPP} per person × ${+q.size} guests). It will be taken off your bill at the end of your meal.`),
     p(`The deposit is <b>refundable if you cancel at least 48 hours before your booking</b>.`),
-    p(`<b>A pre-order of your food is also required</b> for groups of ${depositFrom(main)} or more. We'll get in contact with you about it.`),
     p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${depAmt} deposit</a>`),
     p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
   ] : depo;
+  // groups of 10 or more pre-order their food too: a link to the website's pre-order page, filled in with the name, day and
+  // phone (they get a booking reference only once staff give them a table, so it finds the booking by name)
+  const ph4 = String(q.phone || "").replace(/\D/g, "").slice(-4);
+  const preUrl = `${R.site}/preorder.html?name=${encodeURIComponent(name)}&date=${encodeURIComponent(date)}&ph=${ph4}`;
+  const preRow = depPP ? [
+    p(`<b>A pre-order of your food is also required</b> for groups of ${depositFrom(main)} or more. You can do it online, with the name, day and phone number on your booking:`),
+    p(`<a href="${esc(preUrl)}" style="display:inline-block;background:#2b2420;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pre-order your food</a>`),
+  ] : [];
   const details = box([["When", when], ["Party", party], ["Name", name]]);
   const once = (kind: string) => deps.claim("mailed", `enq-${id}-${kind}`, { kind: "enq-" + kind, at: Date.now(), live });
   let sent = 0;
@@ -302,7 +309,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
     if (live) await send(deps, {
       to: email, reply: owner, subject: `Your table is confirmed: ${party}, ${when}`,
       html: page(`Your table is confirmed, ${first}`, [
-        p("We look forward to seeing you all:"), details, ...payDep,
+        p("We look forward to seeing you all:"), details, ...payDep, ...preRow,
         p("Please tell us about any allergies when you arrive. If your numbers or plans change, please call us."),
       ]),
     }) && sent++;
