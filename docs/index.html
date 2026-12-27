@@ -353,6 +353,19 @@ body.r #report{display:block}
 .loybig{text-align:center;margin:2px 0 14px}.loybig b{display:block;font-size:40px;line-height:1.1;color:#7a1f2b}.loybig span{font-size:14px;color:#6b6257}.btn.cash{background:var(--pine);color:#fff}
 #staff{display:none;flex:1;overflow:auto;background:linear-gradient(180deg,#F4ECDB,#E9DFC6);padding:14px}
 body.s #staff{display:block}
+/* 👨‍🍳 Chef screen: bookings and pre-orders only */
+#chef{display:none;flex:1;overflow:auto;background:linear-gradient(180deg,#F4ECDB,#E9DFC6);padding:0 14px 24px}
+body.ch #chef{display:block}
+body.ch #stage,body.ch footer,body.ch .datenav,body.mode-chef .vsw{display:none!important}
+.chwrap{max-width:860px;margin:0 auto}
+.chhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:2;padding:12px 0 10px;background:#F4ECDB}
+.chseg{display:flex;flex:1;min-width:270px;background:#fffaf0;border:1px solid var(--parch2);border-radius:14px;padding:4px;gap:4px}
+.chseg button{flex:1;border:0;background:none;border-radius:10px;min-height:46px;padding:6px 8px;font-weight:800;font-size:16px;color:#5d5640}.chseg button.on{background:var(--olive-dk);color:#fff}
+#chef .bkday h4{font-size:15px;margin:18px 2px 8px}
+#chef .plrow{padding:13px 14px;gap:16px}#chef .plrow .tm{font-size:30px;min-width:74px}#chef .comain{flex:1;min-width:0}#chef .comain>b{font-size:19px}#chef .comain>small{display:block;font-size:16px;color:#5d5640}
+#chef .plnote{font-size:16px;margin:4px 0 0}#chef .plnote.alg{color:var(--wine);font-weight:800}
+#chef .plbody{font-size:19px}#chef .plbody h5{font-size:16px}#chef .plbody li small{font-size:16px}
+#chef .chn{display:inline-block;margin-left:4px;background:var(--olive-dk);color:#fff;font-size:13px;font-weight:800;border-radius:99px;padding:2px 10px;white-space:nowrap}
 .sbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .sbar h2{margin:0;font-family:Cinzel,Georgia,serif;font-size:16px;letter-spacing:3px;margin-right:auto}
 .sbar .clock{font-family:"Cormorant Garamond",Georgia,serif;font-size:28px;font-weight:700}
@@ -1252,6 +1265,13 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
       </div>
       <div class="ksum"></div><div class="ksw">👉 Swipe an order sideways to clear it. Orders clear themselves after 10 minutes.</div>
       <div class="klist"></div>
+    </div>
+  </section>
+
+  <section id="chef">
+    <div class="chwrap">
+      <div class="chhead"><span class="sttitle">CHEF</span><div class="chseg"><button data-chf="all">Bookings <span id="chNA"></span></button><button data-chf="pre">Pre-orders <span id="chNP"></span></button></div></div>
+      <div id="chList"></div>
     </div>
   </section>
 
@@ -3888,7 +3908,7 @@ function checkStatusChanges(){
   stInit=true;
   if(newSt.has(view))newOrderAlert(view);
   else if(view==="floor"&&(fire==="srv"||fire==="qr"))waiterAlert(fire,fireText||"🔔 Order update");
-  else if(fire==="qr"){if(view!=="kitchen"&&view!=="bar"&&view!=="guest")chime("neworder")}else if(fire&&view!=="guest")chime(fire);
+  else if(fire==="qr"){if(view!=="kitchen"&&view!=="bar"&&view!=="guest"&&view!=="chef")chime("neworder")}else if(fire&&view!=="guest"&&view!=="chef")chime(fire);
   renderAlerts();
 }
 setInterval(()=>{const before=Object.keys(flashes).length;flashFor([]);if(Object.keys(flashes).length!==before){whenFree(renderAlerts);if(!dragging)whenFree(render)}},2000);
@@ -5550,7 +5570,7 @@ function syncCalls(){
   Object.entries(callStore.docs).forEach(([id,c])=>{if(!c||c.done||!(+c.at>Date.now()-CALL_WINDOW))return;
     const tid=+c.table||(c.tname?guestFromHash("#table-"+String(c.tname).toLowerCase().replace(/\s+/g,"")):0);if(!T[tid])return;const g=groupFor(tid);live.add("call-"+id);
     if(!flashes["call-"+id]){const what=c.what==="bill"?"bill":c.what==="ready"?"ready":"waiter";flashes["call-"+id]={kind:"call",until:0,tables:g,label:gname(g),what,cid:id};
-      if(stInit&&view!=="kitchen"&&view!=="bar"&&view!=="guest"){chime("srv");if(what==="ready"){try{navigator.vibrate&&tapped()&&navigator.vibrate([200,100,200])}catch(_){}toast("🔔 "+gname(g)+" — food ready",6000)}}}});
+      if(stInit&&view!=="kitchen"&&view!=="bar"&&view!=="guest"&&view!=="chef"){chime("srv");if(what==="ready"){try{navigator.vibrate&&tapped()&&navigator.vibrate([200,100,200])}catch(_){}toast("🔔 "+gname(g)+" — food ready",6000)}}}});
   for(const id in flashes)if(id.startsWith("call-")&&!live.has(id))delete flashes[id];
   renderAlerts();if(!dragging&&view==="floor")render();
 }
@@ -6052,6 +6072,32 @@ function renderPreList(){if(xKind!=="prelist"||!plDays)return;
 function plDishes(p){const by=new Map();kitItems(p.items.filter(i=>!i.v)).forEach(i=>{const g=i.g||"";if(!by.has(g))by.set(g,[]);by.get(g).push(i)});
   const named=[...by.keys()].some(Boolean),shared=by.get("");by.delete("");const L=[...by.entries()];if(shared)L.push([named?"🍽 Table (shared)":"",shared]);
   return L.map(([g,l])=>`${g?`<h5>${esc(g)}</h5>`:""}<ul>${l.map(i=>`<li>${i.q||1} × ${esc(i.n)}${i.note?`<small${isAlg(i.note)?` class="alg"`:""}>${esc(i.note)}</small>`:""}</li>`).join("")}</ul>`).join("")}
+
+// ---- 👨‍🍳 Chef screen (#chef): the bookings from today on and their pre-orders, nothing else ----
+// Read only, and no phone numbers, emails, deposits or prices. Checks for changes every 20 seconds while it's showing.
+let chDays=null,chBad=false,chF="all",chFlip=new Set();   // chFlip: rows tapped away from how their tab shows them (Bookings: closed, Pre-orders: open)
+async function loadChef(){const d=await allDays();chBad=!!allDays.bad;chDays=d;whenFree(renderChef)}
+setInterval(()=>{if(view==="chef"&&!document.hidden)loadChef()},20000);
+document.addEventListener("visibilitychange",()=>{if(view==="chef"&&!document.hidden)loadChef()});
+const chList=st=>allBk(st).filter(x=>!["cancelled","noshow","walkout"].includes(x.b.status)&&(!x.b.walkin||x.b.pre));
+function renderChef(){if(view!=="chef")return;
+  document.querySelectorAll("#chef [data-chf]").forEach(b=>b.classList.toggle("on",b.dataset.chf===chF));
+  if(!chDays){$("chList").innerHTML=`<p class="trial">Loading…</p>`;return}
+  let nA=0,nP=0,html="";const t=todayKey();
+  Object.keys(chDays).concat(dateKey).filter((k,i,a)=>k>=t&&a.indexOf(k)===i).sort().forEach(k=>{
+    const all=chList(k===dateKey?state:chDays[k]),pre=all.filter(x=>x.b.pre);nA+=all.length;nP+=pre.length;
+    const L=chF==="pre"?pre:all;if(!L.length)return;
+    const guests=L.reduce((a,x)=>a+partyOf(x.b),0),dishes=pre.reduce((a,x)=>a+preCount(x.b.pre),0);
+    html+=`<div class="bkday"><h4><span>${esc(dayLabel(k).toUpperCase())}</span><span>${L.length} · ${guests} guest${guests===1?"":"s"}${chF==="pre"?` · ${dishes} dishes`:""}</span></h4>`+L.map(x=>chCard(k,x)).join("")+`</div>`});
+  $("chNA").textContent=nA;$("chNP").textContent=nP;
+  $("chList").innerHTML=(chBad?`<div class="note">⚠ No internet: this may be out of date.</div>`:"")+(html||(chBad?"":`<p class="trial">${chF==="pre"?"No pre-orders from today on.":"No bookings from today on."} New ones show here by themselves.</p>`))}
+function chCard(k,x){const b=x.b,p=b.pre,id=chF+"|"+k+"|"+x.ref,on=!!p&&(chF==="pre")!==chFlip.has(id),n=partyOf(b),st=p?plState(k,x):null;
+  const main=`<span class="tm">${esc(b.time||"—")}</span><span class="comain"><b>${esc(gnameLong(x.g))}${p?` <span class="chn">🍽 ${preCount(p)} dishes</span>`:""}</b>
+    <small>${esc((b.guests[0]&&b.guests[0].name)||"Guest")} · ${n} guest${n===1?"":"s"}</small>${b.notes?`<span class="plnote${isAlg(b.notes)?" alg":""}" style="display:block">${esc(b.notes)}</span>`:""}${b.status==="pending"||p?`<span class="coflags">${b.status==="pending"?`<em class="aost">Not confirmed yet</em> `:""}${p?`<em class="aost ${st[0]}">${esc(st[1])}</em>`:""}</span>`:""}</span>`;
+  return `<div class="plcard${on?" on":""}">${p?`<button class="plrow" data-ch="${esc(id)}" aria-expanded="${on}">${main}<i class="plar">›</i></button>`:`<div class="plrow">${main}</div>`}${on?`<div class="plbody">${plDishes(p)}${p.note?`<p class="plnote${isAlg(p.note)?" alg":""}">Note: ${esc(p.note)}</p>`:""}</div>`:""}</div>`}
+$("chef").addEventListener("click",e=>{
+  const f=e.target.closest("[data-chf]");if(f){chF=f.dataset.chf;renderChef();$("chef").scrollTop=0;return}
+  const b=e.target.closest("[data-ch]");if(b){const id=b.dataset.ch;chFlip.has(id)?chFlip.delete(id):chFlip.add(id);renderChef()}});
 
 // ---- ⭐ Manager → 🔒 Closed orders: every finished bill, any day, read only ----
 // Opens like the order screen (orders sent + the bill) but nothing can be changed. Reprint the receipt or the order slips.
@@ -8031,6 +8077,7 @@ let view="floor";
 let devMode="";try{devMode=localStorage.getItem("t57-devmode")||""}catch(e){}
 const MODES={kitchen:{name:"Kitchen",icon:"🍝",views:["kitchen"],desc:"Kitchen orders screen only"},
   bar:{name:"Bar",icon:"🍸",views:["bar"],desc:"Bar orders, drinks orders & walk-up payments"},
+  chef:{name:"Chef",icon:"👨‍🍳",views:["chef"],desc:"Bookings & pre-orders only"},
   waiter:{name:"Waiter",icon:"🧑‍🍳",views:["floor","staff"],desc:"Floor, Takeaway, Bookings, Staff"},
   manager:{name:"Manager",icon:"⭐",views:null,desc:"Everything"}};
 const allowedView=v=>{const m=MODES[devMode];return v==="guest"||!m||!m.views||m.views.includes(v)};
@@ -8049,7 +8096,7 @@ function openModePicker(){
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`}
 // ---------- Manager hub: everything a manager does, in one place ----------
 const HUB=[
-  ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["prelist","🍽","Pre-order list"],["hours","⏱","Staff hours"]]],
+  ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["prelist","🍽","Pre-order list"],["chef","👨‍🍳","Chef screen"],["hours","⏱","Staff hours"]]],
   ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["limit","🍽","Limited menu"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
   ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
   ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["skin","🎨","Look of the app (skins)"],["kroute","🍝","Kitchen printer off? Print kitchen tickets elsewhere"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
@@ -8071,7 +8118,7 @@ function hubClick(e){
   const b=e.target.closest("[data-hub]");if(!b)return;const k=b.dataset.hub;
   if(k==="ver"){if(b.dataset.go)goNewVersion(b.dataset.go);else fillVerCard();return}
   mgrUntil=Math.max(mgrUntil,Date.now()+MGR_GRACE);closeX();
-  ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,closed:()=>openClosedOrders(),prelist:openPreList,hours:openHours,kroute:openKRoute,
+  ({mode:openModePicker,rday:()=>hubReport("day"),rweek:()=>hubReport("week"),rmonth:()=>hubReport("month"),allord:openAllOrders,closed:()=>openClosedOrders(),prelist:openPreList,chef:()=>{location.hash="#chef"},hours:openHours,kroute:openKRoute,
     menu:openMenuEd,limit:openLimit,deals:openDealsEd,hh:()=>settingsAt("hhOn"),pmenu:()=>pickPrinter(to=>printJob(to,"menu","Menu & prices",menuLines(),"full"),"Print the menu with prices"),
     staff:openManage,mpin:()=>askPin("New manager PIN","Choose a new 4-digit PIN",async v=>{try{await mgrStore.put("main",{pin:await hashPin(v,"manager")})}catch(_){return true}closePad();toast("Manager PIN changed");return true}),
     guests:openGuests,settings:()=>settingsAt("sOwner"),links:()=>settingsAt("sReview"),rcp:()=>settingsAt("sRcp"),skin:()=>settingsAt("sSkin"),qr:()=>{openSettings();$("setQr").click()},
@@ -8129,12 +8176,13 @@ const openHubGated=()=>mgrCheck(openHub,"The manager area needs the manager PIN"
 $("sHubBtn").onclick=openHubGated;
 function route(){
   guestId=guestFromHash(location.hash);
-  view=guestId?"guest":({"#kitchen":"kitchen","#bar":"bar","#staff":"staff","#report":"report"})[location.hash]||"floor";
+  view=guestId?"guest":({"#kitchen":"kitchen","#bar":"bar","#staff":"staff","#report":"report","#chef":"chef"})[location.hash]||"floor";
   if(!allowedView(view)&&!(view==="report"&&Date.now()<repUnlockUntil)){const first=MODES[devMode].views[0];if(location.hash!=="#"+first){location.hash="#"+first;return}}
   document.body.classList.toggle("g",view==="guest");if(view==="guest"){gCat=null;renderGuest()}
   document.body.classList.toggle("bv",view==="bar");$("vBar").classList.toggle("on",view==="bar");
   document.body.classList.toggle("k",view==="kitchen");document.body.classList.toggle("s",view==="staff");document.body.classList.toggle("r",view==="report");
   $("vFloor").classList.toggle("on",view==="floor");$("vKitchen").classList.toggle("on",view==="kitchen");$("vStaff").classList.toggle("on",view==="staff");$("vReport").classList.toggle("on",view==="report");
+  document.body.classList.toggle("ch",view==="chef");if(view==="chef"){renderChef();loadChef()}
   if(view==="floor"){fit();applyCam()}else if(view==="kitchen"||view==="bar")renderKitchen();else if(view==="staff")renderStaff();
   else if(view==="report"){renderReport();if(Date.now()>repUnlockUntil)managerGate(()=>{repUnlockUntil=Date.now()+15*60000;renderReport()})}
 }
@@ -8142,7 +8190,7 @@ addEventListener("hashchange",route);
 setTimeout(applyMode,0);
 // keep the screen awake on kitchen / bar screens (and kitchen/bar tablets) while the app is open
 let wakeLk=null;
-async function keepAwake(){const want=(view==="kitchen"||view==="bar"||devMode==="kitchen"||devMode==="bar")&&!document.hidden;
+async function keepAwake(){const want=(view==="kitchen"||view==="bar"||view==="chef"||devMode==="kitchen"||devMode==="bar"||devMode==="chef")&&!document.hidden;
   try{if(want&&!wakeLk&&navigator.wakeLock){wakeLk=await navigator.wakeLock.request("screen");wakeLk.addEventListener("release",()=>{wakeLk=null})}
       else if(!want&&wakeLk){await wakeLk.release();wakeLk=null}}catch(e){}}
 addEventListener("hashchange",()=>setTimeout(keepAwake,50));document.addEventListener("visibilitychange",keepAwake);
@@ -8306,7 +8354,8 @@ setInterval(applySnapshotLater,3000);
 function followMoves(){for(const L in carts){if(!carts[L]||!carts[L].length||String(L).startsWith("P"))continue;const k=cartOwner[L];if(!k||k==="free"||partyKey(+L)===k)continue;
   const to=Object.keys(state.bookings).find(id=>partyKey(+id)===k);if(to&&to!==L&&!(carts[to]&&carts[to].length)){carts[to]=carts[L];cartOwner[to]=k;delete carts[L];delete cartOwner[L];keepCarts();
     if(ord&&!ord.pickup&&String(ord.lead)===String(L)){ord.lead=+to;sheetGroup=groupFor(+to);toast("Table moved to "+gname(groupFor(+to))+" — your items came too")}}}}
-function afterRemote(){try{if(turnTables(state))setTimeout(save,0)}catch(e){}try{followMoves()}catch(e){}whenFree(render);
+function afterRemote(){if(view==="chef"){whenFree(renderChef);if(db&&planHist.db!==db)loadChef()}   // just connected: fetch the other days now
+  try{if(turnTables(state))setTimeout(save,0)}catch(e){}try{followMoves()}catch(e){}whenFree(render);
   if(ord&&ord.pre&&$("ordOv").classList.contains("show")){const was=ord.pre.ref,nm=ord.pre.who&&ord.pre.who.tn.split("|")[1];
     if(!preBk()){keepPre();ord.pre.done=true;closeOrder();toast(`🔔 ${nm||"That"} booking was removed on another tablet`,5000)}else if(ord.pre.ref!==was)renderOrder();return}
   if(ord&&!ord.pickup&&$("ordOv").classList.contains("show")){const g=groupFor(ord.lead);
@@ -8520,7 +8569,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261227210800";const APP_VER=172;   // both stamped by the publish script
+const APP_BUILD="20261227230800";const APP_VER=173;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
