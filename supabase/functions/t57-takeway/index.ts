@@ -758,14 +758,21 @@ async function webPic() {
   return new Response(bin, { headers: { ...cors, "content-type": m[1], "cache-control": "public, max-age=31536000, immutable" } });
 }
 
+// 🎄 The Christmas menu on the website, its PDF, the pre-order page and the app. Off since 27 Dec 2026 (owner); next year,
+// check its dishes and prices on the till, then make this true. Off hides every menu section and offer with "Christmas" or
+// "Xmas" in its name. The dishes still go out in "extra", so a pre-order already made with one keeps its name and price.
+// The till isn't touched: the section stays in ⭐ Manager → Edit menu.
+const SHOW_XMAS_MENU = false;
+const hideXmas = (n: string) => !SHOW_XMAS_MENU && /christmas|xmas/i.test(n);
+
 async function menu() {
   const [cfg, m, appDoc, webDoc] = await Promise.all([loadCfg(), loadMenu(), getDoc("settings", "app"), getDoc("settings", "web")]);
   const dc = delCfg(appDoc);
   const [sl, dsl] = await Promise.all([slotsFor(cfg), dc.on ? slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : null]);
   const card = cfg.card && !!stripeKey("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
   const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
-  const cats = m.cats.map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
-  const extra = m.items.filter((x) => x.only).map(dish);   // dishes only offered inside a deal
+  const cats = m.cats.filter((c) => !hideXmas(c)).map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
+  const extra = m.items.filter((x) => x.only || hideXmas(x.cat)).map((x) => dish({ ...x, only: 1 }));   // dishes only offered inside a deal
   const dow = ukParts(Date.now()).dow;
   const deals = m.deals.filter((D) => !D.days?.length || D.days.includes(dow));
   const addons = Object.fromEntries(Object.entries(m.addons).map(([k, v]) => [k, { ...v, out: m.out.has(k) }]));
@@ -788,7 +795,7 @@ async function menu() {
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers.filter((o) => !hideXmas(o.n)), done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
