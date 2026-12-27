@@ -3227,6 +3227,8 @@ function cleanMenuOv(d){d=d&&typeof d==="object"?d:{};const o={price:{},desc:{},
   // the manager's own food sections (e.g. Christmas): {n, set: only sold inside a set menu, off: hidden from the tablets}
   const seed=!Array.isArray(d.secs);   // never had sections: the Christmas Day 2026 menu goes in once (owner's request, 1 Dec 2026)
   o.secs=[];(seed?XMAS_SECS:d.secs).forEach(x=>{const n=str(x&&x.n,24).replace(/\s+/g," ").trim();if(n&&!BASE_MENU.some(c=>c[0].toLowerCase()===n.toLowerCase())&&!o.secs.some(y=>y.n.toLowerCase()===n.toLowerCase())&&o.secs.length<12)o.secs.push({n,set:!!x.set,off:!!x.off})});
+  // owner, 27 Dec 2026: Christmas is over, so its section starts hidden once. xoff marks it as done, so a manager can untick "Hide" next year and it stays shown
+  if(d.xoff!==2026)o.secs.forEach(x=>{if(x.n==="Christmas")x.off=true});o.xoff=2026;
   const isSec=k=>BASE_MENU.some(c=>c[0]===k)||o.secs.some(y=>y.n===k),own=k=>o.secs.some(y=>y.n===k);
   const add=Array.isArray(d.add)?d.add.slice():[];if(seed)XMAS_DISHES.forEach(a=>{if(!add.some(x=>x&&x.n===a.n))add.push(a)});
   o.add=add.filter(a=>a&&a.n&&a.cat!=="Deals"&&isSec(a.cat)).map(a=>Object.assign({n:str(a.n,60).trim(),cat:a.cat,p:Math.max(0,Math.min(999,Math.round(+a.p*100)/100||0)),d:str(a.d||"",80)},
@@ -3301,6 +3303,7 @@ function applyDeals(){const old=new Set();for(const k in ITEMS)if(ITEMS[k].deal|
     // a deal can show in one of the manager's own sections (Christmas set menus) instead of the Deals tab
     const k=D.sec&&isOwnSec(D.sec)&&MENU.some(m=>m[0]===D.sec)?D.sec:"Deals",sec=MENU.find(m=>m[0]===k);
     ITEMS[D.n]={n:D.n,p:D.p,d:D.d,cat:k,station:bar?"bar":"kitchen",deal:D};
+    if(D.sec&&(ownSec(D.sec)||{}).off){ITEMS[D.n].hidden=true;return}   // its section is hidden: not in the tab, search, Deals or website
     if(limOn()&&D.slots.some(sl=>!sl.later&&!dealChoices(sl).length)){ITEMS[D.n].hidden=true;return}   // limited menu: nothing left for one of its choices
     if(k!=="Deals"){(tops[k]=tops[k]||[]).push([D.n,D.p,D.d||""]);return}
     (D.addons||[]).forEach(a=>{const an=dealAddonName(a,D);if(!ITEMS[an])ITEMS[an]={n:an,p:a.p,d:"",cat:"Deals",station:bar?"bar":"kitchen",hidden:true,dealAddon:true}});
@@ -3373,7 +3376,7 @@ function applyMenu(){
   const at=out.findIndex(x=>x[0]==="Deals")+1;out.splice(at,0,...(menuOv.secs||[]).map(x=>[x.n,[]]));
   menuOv.add.forEach(a=>{const c=out.find(x=>x[0]===a.cat);if(c&&!c[1].some(x=>x[0]===a.n))putNear(c[1],row(a.n,a.p,a.d),a.cat,x=>curName(x[0]),a.en,x=>hide.has(x[0]))});
   const ex={},old=[],keep=limOn()?new Set(menuOv.lim.keep):null;menuOv.add.forEach(a=>{ex[a.n]=a});
-  out.forEach(([cat,list])=>list.forEach(x=>{const [k,p,d]=x,n=curName(k),off=hide.has(k)||!!(keep&&!BAR_CATS.has(cat)&&!limFixed(k)&&!keep.has(limBase(k)));x.off=off;x[0]=n;
+  out.forEach(([cat,list])=>list.forEach(x=>{const [k,p,d]=x,n=curName(k),off=hide.has(k)||!!(ownSec(cat)||{}).off||!!(keep&&!BAR_CATS.has(cat)&&!limFixed(k)&&!keep.has(limBase(k)));x.off=off;x[0]=n;
     ITEMS[n]=Object.assign({n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen",hidden:off},n!==k?{key:k}:{},ex[k]&&ex[k].c?{c:ex[k].c}:{},ex[k]&&ex[k].en?{en:ex[k].en}:{});if(n!==k)old.push([k,n])}));
   MENU.length=0;out.forEach(([cat,list])=>MENU.push([cat,list.filter(x=>!x.off)]));CATS.length=0;MENU.forEach(m=>CATS.push(m[0]));
   // an order opened before a rename still has the old name: it keeps its price, section and options
@@ -8569,7 +8572,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261227230800";const APP_VER=173;   // both stamped by the publish script
+const APP_BUILD="20261227232500";const APP_VER=174;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
