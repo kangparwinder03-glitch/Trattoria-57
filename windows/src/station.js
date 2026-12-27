@@ -164,7 +164,7 @@ async function pollStation(s, ready) {
     .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
   for (const [id, d] of jobs) {
     if (!running || !on().includes(s)) return;
-    const bytes = d.kind === "labels" ? fmt.labels(d, cols, c.cutter) : fmt.job(d, cols, await pics.logos(cols, cfg.logo), c.cutter);
+    const bytes = d.kind === "labels" ? fmt.labels(d, cols, c.cutter) : fmt.job(d, cols, await pics.logos(cols, cfg.logo), c.cutter, s !== "kitchen" || c.big);
     if (!await print(s, bytes, d.title || "Print")) return;
     Hub.say(ready, true);
     await markDone("printjobs", id, s);

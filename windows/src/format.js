@@ -30,6 +30,13 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
     p.align(1); if (!bar) p.size(2, 2); p.line("TAKEAWAY").size(n, n).line("#" + int(t.pno)).size(1, 1).align(0);
     const who = [str(t.pname), str(t.pphone)].filter(s => s.trim()).join(" · ");
     if (who.trim()) p.wline(who);
+    // website orders (owner, Dec 2026): a big white-on-black banner so nobody misses how it's paid (as in the Android app)
+    if (!bar && t.web) {
+      const card = t.paid === "card", m = /£\s?([0-9]+(?:\.[0-9]{1,2})?)/.exec(str(t.note));
+      p.align(1).feed(1).reverse(true).size(2, 2).line(" ONLINE ORDER ").line(card ? " CARD - PAID " : m ? ` CASH ${money(+m[1])} ` : " CASH ");
+      if (!card) p.line(" TAKE PAYMENT ");
+      p.size(1, 1).reverse(false).feed(1).align(0);
+    }
   } else { const ts = bar ? 3 : 2; p.size(ts, ts).line(str(t.label).toUpperCase()).size(1, 1); }   // owner, Dec 2026: bigger table on bar slips
   p.bold(false);
   const time = hhmm(t.createdAt || Date.now());
@@ -119,15 +126,23 @@ function header(p, lg) {
 }
 
 /** Bills and reports: the website sends ready-made lines. */
-function job(j, cols, lg, cutter = true) {
+function job(j, cols, lg, cutter = true, big = true) {
   const p = new EscPos(cols, cutter);
+  const paper = cols >= 48 ? 576 : 384;
+  // kitchen reprints, pre-orders and cancelled slips (owner, Dec 2026): "k" lines are drawn like the live kitchen ticket, all bold and extra dark
+  if (Array.isArray(j.lines) && j.lines.some(o => o && o.k)) p.heavy();
   const logo = j.logo || "full";
   if (logo === "small") { if (lg.small) p.image(lg.small).feed(1); }
   else if (logo !== "none") header(p, lg);
   for (const o of (Array.isArray(j.lines) ? j.lines : [])) {
     if (!o || typeof o !== "object") continue;
-    const b = int(o.b) === 1;
-    if ("rule" in o) p.rule(str(o.rule).charAt(0) || "-");
+    const b = int(o.b) === 1, k = str(o.k), tk = o.z ? 1.12 : 1;
+    if (k === "dish") p.image(pics.textPic(str(o.t), paper, (big ? 64 : 52) * tk, 40));
+    else if (k === "opt") p.image(pics.textPic(str(o.t), paper, (big ? 52 : 42) * tk, 32));
+    else if (k === "head") p.align(1).bold(true).reverse(true).size(2, 2).line(" " + str(o.t) + " ").size(1, 1).reverse(false).bold(false).align(0);
+    else if (k === "wide") p.align(1).bold(true).size(2, 2).wline(str(o.t), "").size(1, 1).bold(false).align(0);
+    else if (k === "bar") p.bar(12);
+    else if ("rule" in o) p.rule(str(o.rule).charAt(0) || "-");
     else if ("l" in o) {
       const l = str(o.l), r = str(o.r);
       if (int(o.s || 1) > 1) {
