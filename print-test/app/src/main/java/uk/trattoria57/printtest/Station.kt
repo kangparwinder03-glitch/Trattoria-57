@@ -211,18 +211,27 @@ object Format {
     }.bytes()
 
     /** Bills and reports: the website sends ready-made lines. */
-    fun job(j: JSONObject, cols: Int, lg: Logos): ByteArray = EscPos(cols).apply {
+    fun job(j: JSONObject, cols: Int, lg: Logos, big: Boolean = true): ByteArray = EscPos(cols).apply {
+        val paper = if (cols >= 48) 576 else 384
+        val lines = j.optJSONArray("lines") ?: JSONArray()
+        // kitchen reprints, pre-orders and cancelled slips (owner, Dec 2026): "k" lines are drawn like the live kitchen ticket, all bold and extra dark
+        if ((0 until lines.length()).any { lines.optJSONObject(it)?.has("k") == true }) heavy()
         val logo = j.optString("logo", "full")
         if (logo == "small") { if (lg.small != null) image(lg.small).feed(1) }
         else if (logo != "none") {
             if (lg.full != null) image(lg.full) else align(1).bold(true).line("T R A T T O R I A").size(2, 2).line("57").size(1, 1).line("ITALIAN KITCHEN & BAR").bold(false)
             align(1).line("55/57 Gisburn Road, Barnoldswick").line("BB18 5HB  ·  01282 816554").align(0).rule('=')
         }
-        val lines = j.optJSONArray("lines") ?: JSONArray()
         for (i in 0 until lines.length()) {
             val o = lines.optJSONObject(i) ?: continue
             val b = o.optInt("b") == 1
+            val tk = if (o.optInt("z") == 1) 1.12f else 1f
             when {
+                o.optString("k") == "dish" -> image(TextPic.make(o.optString("t"), paper, (if (big) 64f else 52f) * tk, 40))
+                o.optString("k") == "opt" -> image(TextPic.make(o.optString("t"), paper, (if (big) 52f else 42f) * tk, 32))
+                o.optString("k") == "head" -> align(1).bold(true).reverse(true).size(2, 2).line(" " + o.optString("t") + " ").size(1, 1).reverse(false).bold(false).align(0)
+                o.optString("k") == "wide" -> align(1).bold(true).size(2, 2).wline(o.optString("t"), "").size(1, 1).bold(false).align(0)
+                o.optString("k") == "bar" -> bar(12)
                 o.has("rule") -> rule(o.optString("rule").firstOrNull() ?: '-')
                 o.has("l") -> {
                     val l = o.optString("l"); val r = o.optString("r")
