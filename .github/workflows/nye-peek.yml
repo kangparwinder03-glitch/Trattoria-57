@@ -54,6 +54,24 @@ jobs:
           out["webkeys"] = sorted(w)
           out["day_settings"] = {k: [x for x in v if isinstance(x, dict) and x.get("d") == DAY] for k, v in w.items() if isinstance(v, list)}
           out["hours"] = {k: w.get(k) for k in ("hours", "hrs", "open", "bkh")}
+          out["days"] = []
+          for r in call("/rest/v1/t57_docs?coll=eq.plan23&id=gte.2026-12-27&select=id,updated_at,data&order=id.asc", headers=A) or []:
+              d = r["data"] or {}
+              rows = {**{"b:" + k: v for k, v in (d.get("bookings") or {}).items()}, **{k: v for k, v in d.items() if k[:2] in ("b:", "q:", "d:")}}
+              rows.update({f"done{i}": v for i, v in enumerate(d.get("done") or [])})
+              keep = {}
+              for k, v in rows.items():
+                  if isinstance(v, dict) and (v.get("pre") or r["id"] == "2026-12-27"):
+                      keep[k.split("_")[0] + "|" + str(v.get("label") or "")] = bk(v)
+              out["days"].append([r["id"], r["updated_at"], d.get("groups"), keep])
+          T = "2026-12-27"
+          out["tickets"] = []
+          for r in call(f"/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.{T}&select=id,data&order=id.asc", headers=A) or []:
+              t = r["data"] or {}
+              out["tickets"].append({**{f: t.get(f) for f in ("label", "tables", "createdAt", "byName", "web", "qr", "hold", "pickup", "no", "station", "closed", "pre")}, "items": [[x.get("q"), x.get("n")] for x in t.get("items") or []]})
+          out["webrecent"] = [{f: (r["data"] or {}).get(f) for f in ("date", "time", "size", "status", "at", "app", "createdAt")} | {"up": r["updated_at"]}
+                              for r in call(f"/rest/v1/t57_docs?coll=eq.webbook&updated_at=gte.{T}&select=updated_at,data", headers=A) or []]
+          out["preapp"] = [[(r["data"] or {}).get("date"), r["updated_at"]] for r in call("/rest/v1/t57_docs?coll=eq.preapp&select=updated_at,data&order=updated_at.desc&limit=10", headers=A) or []]
           with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
           PY
           openssl rand -hex 32 > k.txt
