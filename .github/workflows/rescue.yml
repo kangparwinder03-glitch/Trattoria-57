@@ -1,0 +1,14 @@
+name: Website orders check
+# Every 5 minutes, whether or not anyone is on the website: finishes any paid website order that didn't reach the till,
+# asks Stripe about card orders still waiting, and emails the owner about any paid order still not on the till.
+# (GitHub can run these a few minutes late when it's busy; customers' own pages and the website menu also run the check.)
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --max-time 90 "https://uzrkewizkqdnqpovwune.supabase.co/functions/v1/t57-takeway?a=rescue"

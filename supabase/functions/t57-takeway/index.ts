@@ -60,7 +60,7 @@
 //                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, send, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -133,7 +133,7 @@ type Item = { n: string; en?: string; kn?: string; d?: string; cat: string; p: n
 type Ad = { p: number; kn?: string; tk?: boolean; l: string; ask?: string; sauce?: boolean };
 type Deal = { n: string; p: number; d?: string; when?: string; days: number[]; from: string; to: string; slots: { i: number; l: string; ch: string[] }[]; ad: { n: string; l: string; p: number }[] };
 // one line on the kitchen ticket and the bill, exactly as a tablet would save it
-type TI = { n: string; q: number; p: number; note: string; kn?: string; tk: boolean; lid?: string; of?: string; da?: number };
+type TI = { n: string; q: number; p: number; note: string; kn?: string; tk: boolean; lid?: string; of?: string; da?: number; dn?: string };
 type Menu = Awaited<ReturnType<typeof loadMenu>>;
 type Doc = Record<string, any>;
 
@@ -165,6 +165,12 @@ async function getDoc(coll: string, id: string): Promise<Doc | null> {
   const { data } = await sb.from("t57_docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
   return (data?.data as Doc) ?? null;
 }
+// the same, but a database that doesn't answer is an error, never "not there" (used where "not there" would make a second ticket)
+async function getDocStrict(coll: string, id: string): Promise<Doc | null> {
+  const { data, error } = await sb.from("t57_docs").select("data").eq("coll", coll).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.data as Doc) ?? null;
+}
 async function putDoc(coll: string, id: string, data: Doc) {
   const { error } = await sb.from("t57_docs").upsert({ coll, id, data, updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
@@ -194,10 +200,16 @@ async function loadCfg() {
     const p = Math.max(0, Math.min(50, Math.round(+ev.pct) || 0));
     if (p) { loy = p; loyEv = { name: s(ev.name, 30), to: ev.to }; }
   }
+  // 🔥 extremely busy (switched on in ⭐ Manager → 🌐 Website takeaway orders, for that UK day only): a longer wait for collections,
+  // and the takeaway page shows the busy notice. Never set on the till yet = 24 Dec 2026, 1 hour (owner, 24 Dec).
+  const busyDay = /^(\d{4}-\d{2}-\d{2})?$/.test(c.busyDay) ? c.busyDay : "2026-12-24";
+  const lead = Math.max(15, Math.min(180, +c.lead || 30));
+  const busy = busyDay === ymd(ukParts(Date.now())) ? Math.max(lead, 15, Math.min(180, +c.busyWait || 60)) : 0;
   return {
+    busy,                                                                  // minutes to allow today, or 0 when it's a normal day
     on: c.on !== false,                                                     // online ordering switched on
     msg: s(c.msg, 160),                                                    // message shown when switched off
-    lead: Math.max(15, Math.min(180, +c.lead || 30)),                      // earliest collection: this many minutes from now
+    lead: busy || lead,                                                    // earliest collection: this many minutes from now
     // collection times every day (owner, 9 Dec: first collection 4:30pm, last 9pm), in minutes after midnight.
     // Set on the till: ⭐ Manager → 🌐 Website takeaway orders. Never outside that day's opening hours.
     at: clampMin(c.at, 990),                                               // first collection (16:30)
@@ -233,6 +245,14 @@ const dealOn = (D: Deal, dow: number, min: number) => (!D.days?.length || D.days
 const halfShort = (n: string) => String(n).replace(/^Pizza all'/i, "").replace(/^(?:Pizza |PZ\. ?)/i, "").replace(/ Pizza$/i, "");
 const halfName = (a: string, b: string) => "½ " + halfShort(a) + " / ½ " + halfShort(b);
 const newLid = () => "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// does the dish's note already say this extra? "+ extra meat: chicken" for "Extra Meat (pizza)", "+ pepe sauce" for "Sauce: Pepe"
+const saysExtra = (top: TI, l: TI) => {
+  const d = l.note.startsWith(`for ${top.n}: `) ? l.note.slice(top.n.length + 6) : "";
+  if (!d && l.note !== `for ${top.n}`) return false;
+  const sauce = /^Sauce:\s*/i.test(l.n);
+  const lab = (sauce ? l.n.replace(/^Sauce:\s*/i, "") + " sauce" : l.n.replace(/\s*\((pizza|pasta)\)$/i, "").replace(/^Extra Vegetables$/i, "Extra veg").replace(/^Gluten free pizza base$/i, "Gluten free base")) + (d ? ": " + d : "");
+  return `, ${top.note}, `.toLowerCase().includes(`, + ${lab}, `.toLowerCase());
+};
 class Bad extends Error {}
 
 // the basket from the website → ticket lines, checked against the live menu and priced here (the browser's prices are never used)
@@ -272,7 +292,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
       const it = m.by.get(n);
       let c = "";
       if (it?.ch?.length) { c = s(pk.ch, 60); if (!it.ch.includes(c)) throw new Bad(`${D.n}: please choose an option for ${it.en || n}.`); }
-      out.push({ n, q, p: 0, note: [D.n, c].filter(Boolean).join(", ").slice(0, 120), kn: it?.kn || n, tk: !!it?.tk, of: lid });
+      out.push({ n, q, p: 0, note: [D.n, c].filter(Boolean).join(", ").slice(0, 120), kn: it?.kn || n, tk: !!it?.tk, of: lid, dn: D.n });
       names.push(it?.en || n);
     });
     for (const an of (Array.isArray(raw.ad) ? raw.ad : []).slice(0, 6)) {
@@ -495,19 +515,45 @@ async function hmacHex(secret: string, msg: string) {
 function sameStr(a: string, b: string) { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
 // ---------- put a confirmed order on the till ----------
+// An order is "placing" while its kitchen ticket is being made. If that was cut short (the service stopped, or the database
+// didn't answer), the order would stay "placing" for ever and never reach the kitchen, even though it was paid. So a "placing"
+// older than PLACE_STALE is picked up again by the next caller (the customer's page, Stripe's message, or the regular check in
+// rescue()), with the payment it was started with. The kitchen ticket's id comes from the order, so it can never be made twice.
+const PLACE_STALE = 90e3;
+const ticketIdFor = (id: string) => "tw" + id.replace(/[^A-Za-z0-9]/g, "").slice(0, 24) + "wk";
 async function place(id: string, how: Doc) {
-  const o = await getDoc("weborders", id);
+  const o = await getDocStrict("weborders", id);
   if (!o) return null;
-  if (o.status === "placed" || o.status === "placing") return o;
-  if (o.status !== "pay" && o.status !== "code") return o;
+  if (o.status === "placed") return o;
+  const stuck = o.status === "placing";
+  if (stuck && (Date.now() - (+o.placingAt || 0) < PLACE_STALE || Date.now() - (+o.at || 0) > 12 * 3600e3)) return o;
+  if (!stuck && o.status !== "pay" && o.status !== "code") return o;
+  // an order stuck from before 20 Dec has no saved payment and no fixed ticket id: don't guess, the owner gets an email instead
+  if (stuck && !o.pending) return o;
+  if (stuck) how = o.pending;     // finish it with the payment it was started with
   // only one caller wins (Stripe can send the same event twice; the thank-you page may ask at the same moment)
-  const { data: won } = await sb.from("t57_docs").update({ data: { ...o, status: "placing" }, updated_at: new Date().toISOString() })
-    .eq("coll", "weborders").eq("id", id).filter("data->>status", "eq", o.status).select("id");
+  let q = sb.from("t57_docs").update({ data: { ...o, status: "placing", placingAt: Date.now(), placingSince: +o.placingSince || Date.now(), pending: how, placeTries: (+o.placeTries || 0) + 1 }, updated_at: new Date().toISOString() })
+    .eq("coll", "weborders").eq("id", id).filter("data->>status", "eq", o.status);
+  if (stuck) q = o.placingAt ? q.filter("data->>placingAt", "eq", String(o.placingAt)) : q.is("data->>placingAt", null);
+  const { data: won } = await q.select("id");
   if (!won || !won.length) return await getDoc("weborders", id);
 
   const now = Date.now(), date = o.date || ymd(ukParts(now));
-  const { data: rows } = await sb.from("t57_docs").select("data").eq("coll", "tickets").filter("data->>date", "eq", date);
+  // PAID only for a real (live) Stripe payment of the whole amount. A Stripe TEST payment (no money moves, even with a real card
+  // in Apple Pay or Google Pay) or a short amount still reaches the kitchen, but as NOT PAID, with a warning, so staff take the money.
+  if (how.pay === "card" && !(how.live === true && Math.round(+how.paidAmt || 0) >= Math.round(o.total * 100) - 1)) {
+    how = { ...how, pay: "cash", cardProblem: how.live === true ? "short" : "test" };
+  }
+  // a ticket from an earlier try that was cut short after the ticket was saved: use it, don't make a second one
+  const { data: rows, error: rowsErr } = await sb.from("t57_docs").select("data").eq("coll", "tickets").filter("data->>date", "eq", date);
+  if (rowsErr) throw new Error(rowsErr.message);
   const today = (rows || []).map((r: any) => r.data || {});
+  const tid = ticketIdFor(id), had = (await getDocStrict("tickets", tid)) || today.find((t: Doc) => t.webId === id) || null;
+  if (had) {
+    const done = { ...o, ...how, status: "placed", pno: had.pno, no: had.no, date, tickets: [had.id || tid], placedAt: +had.createdAt || now, pending: undefined };
+    await putDoc("weborders", id, done);
+    return done;
+  }
   // takeaway number: a free one between 10 and 99, handed out once (same claims as the tablets use)
   const usedP = new Set(today.filter((t: Doc) => t.pickup).map((t: Doc) => +t.pno));
   const pool: number[] = [];
@@ -522,11 +568,6 @@ async function place(id: string, how: Doc) {
   let no = no0;
   for (let i = 0; i < 40; i++) if (await claim("claims", `no-${date}-${no0 + i}`, { kind: "no", n: no0 + i, date, at: now, by: "Website" })) { no = no0 + i; break; }
 
-  // PAID only for a real (live) Stripe payment of the whole amount. A Stripe TEST payment (no money moves, even with a real card
-  // in Apple Pay or Google Pay) or a short amount still reaches the kitchen, but as NOT PAID, with a warning, so staff take the money.
-  if (how.pay === "card" && !(how.live === true && Math.round(+how.paidAmt || 0) >= Math.round(o.total * 100) - 1)) {
-    how = { ...how, pay: "cash", cardProblem: how.live === true ? "short" : "test" };
-  }
   const paid = how.pay === "card", dlv = o.kind === "delivery";
   const warn = how.cardProblem === "test" ? `⚠️ STRIPE TEST PAYMENT · NO MONEY TAKEN · TAKE £${o.total.toFixed(2)}`
     : how.cardProblem === "short" ? `⚠️ CARD PAYMENT DIDN'T COVER THE ORDER · TAKE £${o.total.toFixed(2)}` : "";
@@ -540,7 +581,6 @@ async function place(id: string, how: Doc) {
     // the kitchen gets it the moment it's placed (owner, 14 Dec: "shouldn't it have printed the very minute it was paid for?"),
     // even for a later time: the slip has COLLECTION TIME in big letters, and the kitchen starts it when it suits them.
     // (It used to be held until 20 minutes before collection, 35 for delivery.)
-    const tid = "t" + now.toString(36) + Math.random().toString(36).slice(2, 6) + "wk";
     const t: Doc = {
       id: tid, date, tables: [], station: st, label: (dlv ? "Delivery #" : "Takeaway #") + pno,
       items: items.map((l) => {
@@ -548,6 +588,15 @@ async function place(id: string, how: Doc) {
         if (l.kn && l.kn !== l.n) x.en = l.kn;
         if (l.lid) x.lid = l.lid;
         if (l.of) x.of = l.of;
+        // same as the tablets: "kx" = the kitchen printer skips this line, "kn" = the note without the deal name.
+        // Nothing prints twice: an extra or sauce is already on its dish's note, and a deal's dishes are listed one by one
+        // (its price line only prints when the customer typed something for the whole deal).
+        const nt = l.note || "";
+        if (l.dn) x.kn = nt === l.dn ? "" : nt.slice(l.dn.length + 2);
+        const only = "price only, dishes listed separately";
+        if (nt.startsWith(only)) { x.kn = nt.slice(only.length + 2); if (!x.kn) x.kx = true; }
+        const top = l.of ? items.find((y) => y !== l && y.lid === l.of) : undefined;
+        if (top && !l.da && !l.dn && nt.startsWith("for ") && top.q === l.q && saysExtra(top, l)) x.kx = true;
         return x;
       }),
       note: [head, o.note].filter(Boolean).join(" · ").slice(0, 200),
@@ -560,7 +609,7 @@ async function place(id: string, how: Doc) {
     await putDoc("tickets", tid, t);
     made.push(tid);
   }
-  const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now };
+  const done = { ...o, ...how, status: "placed", pno, no, date, tickets: made, placedAt: now, pending: undefined };
   await putDoc("weborders", id, done);
   await saveGuest(done).catch(() => {});
   await takeawayMail(mailDeps, done, s(how.email || o.email, 80)).catch((e) => console.error("mail", e));
@@ -721,25 +770,25 @@ async function menu() {
   const deals = m.deals.filter((D) => !D.days?.length || D.days.includes(dow));
   const addons = Object.fromEntries(Object.entries(m.addons).map(([k, v]) => [k, { ...v, out: m.out.has(k) }]));
   let why = "";
-  if (!m.items.length) why = "Online ordering opens soon. Please call us to order.";
-  else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now. Please call us to order.";
-  else if (!card && !cash) why = "Online ordering opens soon. Please call us to order.";
+  if (!m.items.length) why = "Online ordering opens soon.";
+  else if (!cfg.on) why = cfg.msg || "We're not taking online orders right now.";
+  else if (!card && !cash) why = "Online ordering opens soon.";
   else if (sl.why === "closed") why = "We're closed today. You can see the menu and order on a day we're open.";
   else if (sl.why === "early") why = `Online orders open at ${t12(cfg.from)} today, for collection from ${t12(sl0(cfg, await spDays()))}. You can look at the menu now.`;
   else if (sl.why === "late") why = "We've stopped taking online orders for today.";
-  else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full. Please call us.";
+  else if (sl.slots.every((x) => x.full)) why = "All of today's collection times are full.";
   // delivery: its own switch in the App manager (not the website's online-orders switch), card only, its own times
   let dwhy = "";
   if (!dc.on) dwhy = "We're not delivering through the app right now.";
-  else if (!m.items.length) dwhy = "Delivery opens soon. Please call us to order.";
-  else if (!card) dwhy = "Delivery isn't available right now. Please call us to order.";
+  else if (!m.items.length) dwhy = "Delivery opens soon.";
+  else if (!card) dwhy = "Delivery isn't available right now.";
   else if (!dsl || dsl.why === "closed") dwhy = "We're closed today. You can see the menu and order on a day we're open.";
   else if (dsl.why === "early") dwhy = `Delivery orders open at ${t12(cfg.from)} today. You can look at the menu now.`;
   else if (dsl.why === "late") dwhy = "We've stopped taking delivery orders for today.";
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers, done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
@@ -765,7 +814,7 @@ async function order(b: Doc, ip: string) {
   if (!(+b.ms > 4000)) return fail("Please check your order and try again.");
   if (!(await botOk(s(b.bot, 2048), ip))) return fail("Please tick the box to show you're not a robot.");
   const cfg = await loadCfg();
-  if (!cfg.on && b.kind !== "delivery") return fail(cfg.msg || "We're not taking online orders right now. Please call us.");
+  if (!cfg.on && b.kind !== "delivery") return fail(cfg.msg || "We're not taking online orders right now.");
   // flood limits: per device, per phone number, and in total
   if ((await countSince(["ip", ip], Date.now() - 3600e3)) >= 10) return fail("Too many orders from this device. Please call us.", 429);
   if ((await countSince(null, Date.now() - 3600e3)) >= 120) return fail("We're very busy right now. Please call us to order.", 429);
@@ -779,7 +828,7 @@ async function order(b: Doc, ip: string) {
 
   const appDoc = dlv || b.app ? await getDoc("settings", "app") : null, dc = delCfg(appDoc);
   if (dlv && !dc.on) return fail("We're not delivering through the app right now.");
-  if (!dlv && b.app && appDoc?.feat?.collect === false) return fail("Collection orders aren't available in the app right now. Please call us to order.");
+  if (!dlv && b.app && appDoc?.feat?.collect === false) return fail("Collection orders aren't available in the app right now.");
   const addr = cleanAddr(b.addr);
   const dist = dlv ? await milesTo(addr) : null;
   if (typeof dist === "string") return fail(dist);
@@ -1192,8 +1241,48 @@ async function status(id: string) {
       else if (ses.status === "expired") { o = { ...o, status: "expired" }; await putDoc("weborders", id, o); }
     } catch (_) { /* try again on the next poll */ }
   }
+  if (o && o.status === "placing") o = (await place(id, o.pending || { pay: o.pay }).catch(() => null)) || o;
   if (o && o.status === "placed") o = { ...o, stage: (await stageOf(o).catch(() => "")) || o.stage || "" };
   return json({ ok: true, order: pub(o) });
+}
+
+// The regular check (at most once a minute, run when the website or app loads its menu, or a customer's page asks about an order):
+// - an order stuck in "placing" is finished (see place())
+// - a card order still waiting for payment is checked with Stripe, in case the customer paid and closed the page before coming
+//   back and Stripe's own message didn't arrive
+// - a paid order that is still not on the till after 3 minutes: the owner gets one email (⭐ Manager → Settings → Owner email)
+let lastRescue = 0;
+async function rescue() {
+  if (Date.now() - lastRescue < 60e3) return;
+  lastRescue = Date.now();
+  const { data } = await sb.from("t57_docs").select("id,data").eq("coll", "weborders").in("data->>status", ["placing", "pay"])
+    .gt("updated_at", new Date(Date.now() - 6 * 3600e3).toISOString()).limit(40);
+  for (const r of data || []) {
+    const o = r.data || {}, age = Date.now() - (+o.at || 0);
+    try {
+      if (o.status === "placing") await place(r.id, o.pending || { pay: o.pay });
+      else if (o.status === "pay" && age > 2 * 60e3 && age < 45 * 60e3) await status(r.id);
+    } catch (e) { console.error("rescue", r.id, e); }
+    const now = await getDoc("weborders", r.id);
+    // timed from the FIRST try, so retries can't keep putting the email off
+    const since = +now?.placingSince || +now?.placingAt || +now?.at || 0;
+    if (now?.status === "placing" && Date.now() - since > 3 * 60e3) await stuckAlert(r.id, now).catch((e) => console.error("stuck alert", e));
+  }
+}
+async function stuckAlert(id: string, o: Doc) {
+  if (await getDoc("claims", "stuck-" + id)) return;   // already emailed about this order
+  const main = await getDoc("settings", "main"), owner = String(main?.ownerEmail || "").trim();
+  const paid = o.pending?.pay === "card" ? "PAID BY CARD" : "cash on collection";
+  const esc = (x: unknown) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as Record<string, string>)[c]);
+  const ok = await send(mailDeps, {
+    to: owner, subject: `⚠️ Website order not on the till: ${o.name || "customer"}, £${(+o.total || 0).toFixed(2)}`,
+    html: `<p><b>A website order didn't reach the till.</b> Please make it by hand and call the customer.</p>
+<p>Name: ${esc(o.name)}<br>Phone: ${esc(o.phone)}<br>Collect at: ${esc(o.pat)}<br>Total: £${(+o.total || 0).toFixed(2)} (${paid})</p>
+<p>${(o.labels || []).map(esc).join("<br>")}</p>`,
+  });
+  // marked as done only once the email has really gone, so a failed email is tried again on the next check
+  if (ok) await claim("claims", "stuck-" + id, { kind: "stuck", id, at: Date.now() });
+  console.error("STUCK website order", id, "owner emailed:", ok);
 }
 
 async function webhook(req: Request) {
@@ -1483,7 +1572,8 @@ Deno.serve(async (req) => {
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60);
     if (req.method === "GET") {
       const a = u.searchParams.get("a");
-      if (a === "menu") return await menu();
+      if (a === "rescue") { await rescue(); return json({ ok: true }); }   // the regular check, every 5 minutes (rescue.yml), still at most once a minute
+      if (a === "menu") { await rescue().catch((e) => console.error("rescue", e)); return await menu(); }
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
       if (a === "pic") return await webPic();
       if (a === "dep") return await depPay(s(u.searchParams.get("id"), 30), s(u.searchParams.get("k"), 40));

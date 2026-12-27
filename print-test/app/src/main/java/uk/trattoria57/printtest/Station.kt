@@ -141,6 +141,19 @@ object Format {
         val skip = { i: Int -> val y = items.getJSONObject(i); y.optBoolean("v") || (!bar && y.optBoolean("kx")) }
         if (grouped) { for (c in listOf("s", "m", "", "d")) for (i in 0 until items.length()) if (course(i) == c && !skip(i)) order += i }
         else for (i in 0 until items.length()) if (!skip(i)) order += i
+        // bar (owner, Dec 2026): a mixer or top-up picked on its drink ("Lemonade top for beer", "Lemonade (mixer)") is not
+        // printed as its own line: the drink already says "> with Lemonade (shandy)", and the mixer's price goes onto the drink's line
+        val addOn = HashMap<Int, Double>()
+        if (bar) {
+            val lids = HashMap<String, Int>()
+            for (i in order) { val l = items.getJSONObject(i).optString("lid"); if (l.isNotBlank()) lids[l] = i }
+            order.removeAll { i ->
+                val y = items.getJSONObject(i); val p = lids[y.optString("of")]
+                if (y.optString("of").isNotBlank() && p != null && p != i) {
+                    addOn[p] = (addOn[p] ?: 0.0) + y.optInt("q", 1) * y.optDouble("p", 0.0); true
+                } else false
+            }
+        }
         var lastC: String? = null
         for (i in order) {
             val x = items.getJSONObject(i)
@@ -154,9 +167,10 @@ object Format {
                     lastC = c
                 }
             }
-            val q = x.optInt("q", 1); val amt = q * x.optDouble("p", 0.0); total += amt
-            // kitchen prints the English name the website saves as "en" (older orders: the Italian "n"); bar stays Italian
-            val dish = if (bar) x.optString("n") else x.optString("en").ifBlank { x.optString("n") }
+            val q = x.optInt("q", 1); val amt = q * x.optDouble("p", 0.0) + (addOn[i] ?: 0.0); total += amt
+            // kitchen prints the English name the website saves as "en" (older orders: the Italian "n").
+            // Bar drinks keep their menu name, except the few the website gives an "en" (Acqua Frizzante -> Sparkling Water)
+            val dish = x.optString("en").ifBlank { x.optString("n") }
             val name = "$q x $dish"; val price = money(amt)
             val guest = x.optString("g")
             val note = if (!bar && x.has("kn")) x.optString("kn") else x.optString("note")   // kitchen: the note without the deal name
@@ -197,18 +211,27 @@ object Format {
     }.bytes()
 
     /** Bills and reports: the website sends ready-made lines. */
-    fun job(j: JSONObject, cols: Int, lg: Logos): ByteArray = EscPos(cols).apply {
+    fun job(j: JSONObject, cols: Int, lg: Logos, big: Boolean = true): ByteArray = EscPos(cols).apply {
+        val paper = if (cols >= 48) 576 else 384
+        val lines = j.optJSONArray("lines") ?: JSONArray()
+        // kitchen reprints, pre-orders and cancelled slips (owner, Dec 2026): "k" lines are drawn like the live kitchen ticket, all bold and extra dark
+        if ((0 until lines.length()).any { lines.optJSONObject(it)?.has("k") == true }) heavy()
         val logo = j.optString("logo", "full")
         if (logo == "small") { if (lg.small != null) image(lg.small).feed(1) }
         else if (logo != "none") {
             if (lg.full != null) image(lg.full) else align(1).bold(true).line("T R A T T O R I A").size(2, 2).line("57").size(1, 1).line("ITALIAN KITCHEN & BAR").bold(false)
             align(1).line("55/57 Gisburn Road, Barnoldswick").line("BB18 5HB  ·  01282 816554").align(0).rule('=')
         }
-        val lines = j.optJSONArray("lines") ?: JSONArray()
         for (i in 0 until lines.length()) {
             val o = lines.optJSONObject(i) ?: continue
             val b = o.optInt("b") == 1
+            val tk = if (o.optInt("z") == 1) 1.12f else 1f
             when {
+                o.optString("k") == "dish" -> image(TextPic.make(o.optString("t"), paper, (if (big) 64f else 52f) * tk, 40))
+                o.optString("k") == "opt" -> image(TextPic.make(o.optString("t"), paper, (if (big) 52f else 42f) * tk, 32))
+                o.optString("k") == "head" -> align(1).bold(true).reverse(true).size(2, 2).line(" " + o.optString("t") + " ").size(1, 1).reverse(false).bold(false).align(0)
+                o.optString("k") == "wide" -> align(1).bold(true).size(2, 2).wline(o.optString("t"), "").size(1, 1).bold(false).align(0)
+                o.optString("k") == "bar" -> bar(12)
                 o.has("rule") -> rule(o.optString("rule").firstOrNull() ?: '-')
                 o.has("l") -> {
                     val l = o.optString("l"); val r = o.optString("r")

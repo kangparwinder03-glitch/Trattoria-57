@@ -88,7 +88,8 @@ const server = http.createServer((req, res) => {
     }
     // the till computer copying its changes up (upsert) and deletes
     if (u.pathname === "/rest/v1/t57_docs" && req.method === "POST") {
-      const rowsIn = [].concat(JSON.parse(body));
+      const ign = /ignore-duplicates/.test(req.headers.prefer || "");
+      const rowsIn = [].concat(JSON.parse(body)).filter(r => !(ign && docs[r.coll + "/" + r.id]));
       if (!/merge-duplicates/.test(req.headers.prefer || "") && rowsIn.some(r => docs[r.coll + "/" + r.id])) return send(409, { code: "23505", message: "duplicate key value violates unique constraint" });
       for (const r of rowsIn) docs[r.coll + "/" + r.id] = { coll: r.coll, id: r.id, data: r.data, updated_at: r.updated_at || new Date().toISOString() };
       log.push("UPSERT " + rowsIn.map(r => r.coll + "/" + r.id).join(" "));

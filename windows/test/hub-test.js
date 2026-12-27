@@ -98,9 +98,26 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   const pl = hub.printList("tickets", [["station", "kitchen"]], { unprinted: true, since: 1 });
   check("printers see what still needs printing", pl.some(([i]) => i === "t1") && !pl.some(([i]) => i === "t5"), pl.map(x => x[0]).join(","));
 
+  // the same day changed on the till and online within seconds (a table paid here while a customer books on the website): both are kept
+  const plan = async i => ((await mockCall("GET", "/__all"))["plan23/" + i] || { data: {} }).data;
+  for (const [n, first] of [["2031-02-01", "till"], ["2031-02-02", "website"]]) {
+    await mockCall("POST", "/__put", { coll: "plan23", id: n, data: { "b:13": { time: "19:00", walkin: true }, "b:2": { time: "20:00" } } });
+    await hub.online.cycle(); for (let k = 0; k < 20 && !hub.store.get("plan23", n); k++) { await wait(200); await hub.online.cycle(); }
+    const paid = () => call("POST", "/hub/api", { op: "merge", coll: "plan23", id: n, patch: { "b:13": null, "d:x": { paidAt: 1 } } }, tok);
+    const web = async () => { const d = await plan(n); d["b:7"] = { time: "18:30", web: true }; return mockCall("POST", "/__put", { coll: "plan23", id: n, data: d }); };
+    if (first === "till") { await paid(); await wait(30); await web(); } else { await web(); await wait(30); await paid(); }
+    for (let k = 0; k < 40 && hub.store.dirty.size; k++) { await wait(250); await hub.online.cycle(); }
+    await hub.online.cycle();
+    const good = d => d["b:13"] === null && !!d["d:x"] && !!(d["b:7"] || {}).web && !!d["b:2"];
+    const on = await plan(n), here = hub.store.get("plan23", n).data;
+    check(`table paid on the till + website booking in the same moment (${first} first): both kept online and here`, good(on) && good(here), good(on) && good(here) ? "" : JSON.stringify({ on, here }));
+  }
+
   // no internet: changes wait, then go up
   hub.online.setCreds(null);
   await call("POST", "/hub/api", { op: "set", coll: "tickets", id: "off1", data: { label: "while offline" } }, tok);
+  await call("POST", "/hub/api", { op: "merge", coll: "plan23", id: "2031-02-01", patch: { "b:2": null } }, tok);
+  { const d = await plan("2031-02-01"); d["b:9"] = { time: "21:00", web: true }; await mockCall("POST", "/__put", { coll: "plan23", id: "2031-02-01", data: d }); }
   await wait(3500);
   check("change waits on this computer while offline", hub.store.dirty.has("tickets/off1"));
 
@@ -116,6 +133,8 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   await wait(3000);
   online = await mockCall("GET", "/__all");
   check("waiting change sent once back online", online["tickets/off1"] && hub.store.dirty.size === 0, "waiting " + hub.store.dirty.size);
+  { const d = await plan("2031-02-01"), h = hub.store.get("plan23", "2031-02-01").data;
+    check("table cleared here with no internet, restart, website booking meanwhile: both kept", d["b:2"] === null && h["b:2"] === null && !!d["b:9"] && !!h["b:9"], JSON.stringify(Object.keys(d))); }
   await hub.stop();
   online = await mockCall("GET", "/__all");
   check("closing the app tells the tablets to carry on online", online["hub/main"].data.at === 0);
