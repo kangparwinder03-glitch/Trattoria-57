@@ -261,6 +261,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const payDep = link ? [
     p(`<b>A deposit of £${depAmt} is required to hold your table</b> (£${depPP} per person × ${+q.size} guests). It will be taken off your bill at the end of your meal.`),
     p(`The deposit is <b>refundable if you cancel at least 48 hours before your booking</b>.`),
+    p(`<b>A pre-order of your food is also required</b> for groups of ${depositFrom(main)} or more. We'll get in contact with you about it.`),
     p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${depAmt} deposit</a>`),
     p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
   ] : depo;
@@ -285,7 +286,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
         html: page(`Grazie, ${first}!`, [
           p("We've received your enquiry for a larger table:"), details,
           p("<b>This isn't a confirmed booking yet.</b> We'll get in contact with you."),
-          ...(depPP ? [p(`<b>Deposit:</b> for parties of ${depositFrom(main)} or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 48 hours before.`)] : depo),
+          ...(depPP ? [p(`<b>Deposit:</b> for parties of ${depositFrom(main)} or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 48 hours before. A pre-order of your food is also required, and we'll get in contact with you about it.`)] : depo),
           p(`Questions? Call us on ${tel} or reply to this email.`),
         ]),
       }) && sent++;
@@ -319,12 +320,12 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   return { sent };
 }
 
-// the online deposit for a large party, a person: £20 for parties of 11 or more unless changed on the till
+// the online deposit for a large party, a person: £20 for parties of 10 or more (they pre-order their food too) unless changed on the till
 // (settings/main depOnline and depFrom). 0 = no deposit (a smaller party, or switched off). The party's deposit is this
 // × the number of guests (12 guests → £240).
 export function depositFrom(main: Doc | null): number {
   const f = Math.round(+main?.depFrom);
-  return f >= 7 && f <= 20 ? f : 11;
+  return f >= 7 && f <= 20 ? f : 10;
 }
 export function depositAmount(main: Doc | null, size: number): number {
   if (!((+size || 0) >= depositFrom(main))) return 0;
