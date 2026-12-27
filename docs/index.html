@@ -868,6 +868,7 @@ body.training{padding-top:30px}
 .tweb i{font-style:normal;font-size:14px;border-radius:7px;padding:1px 9px;border:2px solid}
 .tweb i.y{background:#e6f4ea;color:#1e7e34;border-color:#1e8e3e}.tweb i.n{background:#c0392b;color:#fff;border-color:#c0392b}
 .tweb{white-space:nowrap}.tweb.in{position:static;align-self:flex-start;align-items:center;transform:rotate(-4deg);margin:-2px -2px 0 0;gap:4px}.tile .tn .tweb.in b{font-family:inherit;font-size:16px;line-height:1.25;letter-spacing:1px;padding:2px 8px;border-radius:8px;color:#fff;background:#1e8e3e}.tile .tn .tweb.in i{font-size:13px;line-height:1.25;letter-spacing:1px;padding:0 7px;border-radius:7px}.tile .tn .tweb.in i.n{color:#fff}.tile .tn .tweb.in i.y{color:#1e7e34;background:#fff}
+.pweb{display:inline-block;vertical-align:1px;margin-left:4px;background:#1e8e3e;color:#fff;font-size:10.5px;font-weight:800;line-height:1.3;padding:2px 7px;border-radius:99px;white-space:nowrap}
 .tweb.sm{position:static;margin-top:4px;align-items:center;transform:rotate(-4deg);width:max-content}.tweb.sm b{font-size:12px;padding:1px 6px}.tweb.sm i{font-size:11px;padding:0 6px}
 .tile.webta{border-color:#1e8e3e}
 .glabel .wbk{display:inline-block;margin-top:2px;background:#1e8e3e;color:#fff;font-weight:900;font-size:11px;letter-spacing:1px;border-radius:6px;padding:1px 6px;transform:rotate(-3deg)}
@@ -1697,7 +1698,7 @@ function cleanPre(p){if(!p||typeof p!=="object"||!Array.isArray(p.items))return 
     else if(x.da){P.dx=P.dx&&typeof P.dx==="object"?P.dx:{};if(!P.dx[x.n])P.dx[x.n]=1}
     else if(P.mx!==x.n){P.ex=P.ex&&typeof P.ex==="object"?P.ex:{};if(!(x.n in P.ex)){const f="for "+P.n+": ",nt=String(x.note||"");P.ex[x.n]=nt.startsWith(f)?nt.slice(f.length,f.length+40):""}}});
   if(!items.length)return null;
-  return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40)}}
+  return {items,note:str(p.note,200),when:p.when==="before"?"before":"day",ver:+p.ver||0,pv:+p.pv||0,printedAt:+p.printedAt||0,sent:+p.sent||0,by:str(p.by,40),...(p.web===true||p.by==="App"?{web:true}:{})}}   // web = the customer sent it online (the order service signs those "App", from the website too); stays when staff change it
 // later bookings on a table that already has one today (e.g. 17:00 seated, 19:00 next): kept under "q:<id>", each knows its table
 function cleanLater(b,id){const t=Math.floor(+b.table);if(!(t>=1&&t<=N))return null;
   // tb = the tables this booking is for (22 Dec 2026): joined tables belong to one booking's time, not to the whole day
@@ -2368,10 +2369,10 @@ const PRE_PUBLIC=false;
 function showRef(b){const el=$("shRef");if(!el)return;
   if(b&&b.walkin){el.innerHTML="";return}
   // pre-ordering isn't offered to customers yet (until the app is on the App Store taking card payments): just the reference
-  if(!PRE_PUBLIC){el.innerHTML=b&&okRef(b.ref)?`<div class="note bkref"><span>Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}${b.pre&&b.pre.by==="App"?"<br><small>They pre-ordered in the app.</small>":""}</span></div>`:"";return}
+  if(!PRE_PUBLIC){el.innerHTML=b&&okRef(b.ref)?`<div class="note bkref"><span>Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}${b.pre&&b.pre.web?"<br><small>They pre-ordered online.</small>":""}</span></div>`:"";return}
   if(!b){el.innerHTML=`<div class="note bkref"><small>📲 Tap Save and the booking gets a reference to read out: with it they can pre-order food in the Trattoria 57 app.</small></div>`;return}
   const ph=(b.guests&&b.guests[0]&&b.guests[0].phone)||"";
-  el.innerHTML=okRef(b.ref)?`<div class="note bkref"><span>📲 Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}<br><small>${b.pre&&b.pre.by==="App"?"They pre-ordered in the app.":"Read it out: in the Trattoria 57 app they tap Book → Pre-order food and type it in."}</small></span>${ph&&!b.app?`<button type="button" class="btn sec" data-reftxt="${esc(b.ref)}">📲 Text the app link</button>`:""}</div>`:
+  el.innerHTML=okRef(b.ref)?`<div class="note bkref"><span>📲 Booking reference <b style="font-size:1.25em;letter-spacing:2px">${esc(b.ref)}</b>${b.app?" · booked in the app":""}<br><small>${b.pre&&b.pre.web?"They pre-ordered online.":"Read it out: in the Trattoria 57 app they tap Book → Pre-order food and type it in."}</small></span>${ph&&!b.app?`<button type="button" class="btn sec" data-reftxt="${esc(b.ref)}">📲 Text the app link</button>`:""}</div>`:
     `<div class="note bkref"><small>📲 A booking reference for the app is made when you tap Save.</small></div>`}
 $("shRef").addEventListener("click",async e=>{const t=e.target.closest("[data-reftxt]");if(!t||t.disabled)return;t.disabled=true;t.textContent="Sending…";
   try{const r=await fetch(WEB_FN,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({a:"bksms",ref:t.dataset.reftxt})}),j=await r.json().catch(()=>null);
@@ -2526,7 +2527,7 @@ function mergeBookings(a,o){
   if(a.pre&&o.pre){const items=a.pre.items.concat(o.pre.items);if(items.length>150)return {err:"The two pre-orders are too long to fit together"};
     const pn=[a.pre.note,o.pre.note].filter(Boolean).join(" · ");if(pn.length>200)return {err:"The two pre-orders' notes are too long to fit together"};
     // a new version: if either was already printed, the kitchen gets the whole thing again marked UPDATED
-    pre={items,note:pn,when:a.pre.when==="before"||o.pre.when==="before"?"before":"day",ver:Date.now(),pv:a.pre.pv||o.pre.pv||0,printedAt:a.pre.printedAt||o.pre.printedAt||0,by:a.pre.by||o.pre.by||""}}
+    pre={items,note:pn,when:a.pre.when==="before"||o.pre.when==="before"?"before":"day",ver:Date.now(),pv:a.pre.pv||o.pre.pv||0,printedAt:a.pre.printedAt||o.pre.printedAt||0,by:a.pre.by||o.pre.by||"",web:!!(a.pre.web||o.pre.web)}}
   const b=cleanBooking(Object.assign({},a,{notes,guests:a.guests.concat(onamed),size,xc:Math.min(60,(a.xc||0)+(o.xc||0)),pre}));
   if(!pre)delete b.pre;
   return {b}}
@@ -7590,21 +7591,22 @@ const preDay=(key,p)=>p.when==="before"?addDays(key,-1):key;
 const preDue=(key,p)=>new Date(preDay(key,p)+"T"+preAt(preDay(key,p))+":00").getTime();
 const preWhenSay=(key,p)=>Date.now()>=preDue(key,p)?"straight away":preWhenTxt(key,p);   // print time already passed: the next check prints it
 function preWhenTxt(key,p){const d=preDay(key,p),t=todayKey();return (d===t?"today":d===addDays(t,1)?"tomorrow":shortDate(d))+" at "+preAt(d)}
+const preWebTag=p=>p&&p.web?` <span class="pweb">Online pre-order</span>`:"";
 function preStrip(b){const P=ord.pre,p=b&&b.pre,day=P.key,when=P.when;
-  return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}</b>
+  return `<div class="ostrip pre"><b>📋 PRE-ORDER for ${esc(shortDate(day))}${b&&b.time?" · "+esc(b.time):""}${preWebTag(p)}</b>
     ${day>todayKey()?`<button data-prew="day" class="${when==="day"?"on":""}">Print on the day · ${preAt(day)}</button><button data-prew="before" class="${when==="before"?"on":""}">Print the day before · ${preAt(addDays(day,-1))}</button>`:""}
     <button class="go" data-prenow>🖨 ${p&&!preUnsaved()?"Print now":"Save & print now"}</button>
     ${p?`<button data-predel>🗑 Remove pre-order</button>`:""}
-    <small>${p?`Saved: ${preCount(p)} dishes${p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
+    <small>${p?`Saved: ${preCount(p)} dishes${p.by==="App"?" by the customer":p.by?" by "+esc(p.by):""}. `:""}Add the food, then Save. The kitchen gets a big PRE-ORDER ticket ${esc(preWhenSay(day,{when}))}${p&&p.pv?" (already printed: changes print again, marked UPDATED)":""}. Nothing goes on the bill until the party arrives.</small></div>`}
 // a pre-order's dishes by guest: [[name, items]…], the table's shared ones last as "Table"; none named → []
 function preWho(p){const its=(p&&Array.isArray(p.items)?p.items:[]).filter(i=>!i.v&&!i.of&&!isDeal(i.n)),by=new Map();
   if(!its.some(i=>i.g))return [];its.forEach(i=>{const k=i.g||"Table";if(!by.has(k))by.set(k,[]);by.get(k).push(i)});
   const t=by.get("Table");by.delete("Table");const out=[...by.entries()];if(t)out.push(["Table",t]);return out}
 function preTodayStrip(b){const p=b.pre;
-  if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}</b><button data-prerp>🖨 Reprint pre-order</button></div>`;
-  if(ord&&(carts[ord.lead]||[]).some(x=>x.fp===p.ver))return `<div class="ostrip pre"><b>📋 Pre-order is in the basket: check it, then tap Send to kitchen</b></div>`;   // tapped once already: no second button
+  if(p.sent)return `<div class="ostrip pre"><b>📋 Pre-order sent to the kitchen at ${timeOf(p.sent)}${preWebTag(p)}</b><button data-prerp>🖨 Reprint pre-order</button></div>`;
+  if(ord&&(carts[ord.lead]||[]).some(x=>x.fp===p.ver))return `<div class="ostrip pre"><b>📋 Pre-order is in the basket: check it, then tap Send to kitchen${preWebTag(p)}</b></div>`;   // tapped once already: no second button
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
-  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv===p.ver?`<button data-prerp>🖨 Reprint pre-order</button>`:`<button data-prenow>🖨 Print now</button>`}
+  return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}${preWebTag(p)}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv===p.ver?`<button data-prerp>🖨 Reprint pre-order</button>`:`<button data-prenow>🖨 Print now</button>`}
     ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
 // 🖨 Print now: the kitchen gets the ticket straight away instead of at the set time. It's the same ticket and the same "only one tablet
 // prints it" check (preTick), so it doesn't come out again later; if it can't be sent, it keeps trying every minute.
@@ -7617,7 +7619,7 @@ async function savePre(now){const P=ord.pre,b=preBk();
   if(!b||P.key!==dateKey){keepPre();toast("That booking was removed or changed on another tablet. The food is kept on this tablet",5000);return}
   const items=JSON.parse(JSON.stringify(P.cart)),old=b.pre;
   if(!items.length){toast("Add some food first, or tap Remove pre-order");return}
-  b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||""});
+  b.pre=cleanPre({items,note:(ord.note||"").trim(),when:P.when,ver:Date.now(),pv:old?old.pv:0,printedAt:old?old.printedAt:0,by:waiter?waiter.name:(old&&old.by)||"",web:!!(old&&old.web)});
   P.done=true;dropDraft(P.key,P.who);const saved=save();closeOrder();toast(`📋 Pre-order saved: ${preCount(b.pre)} dishes · ${now?"printing in the kitchen now":"prints in the kitchen "+preWhenSay(P.key,b.pre)}`,5000);
   if(now){const v=b.pre.ver;try{await saved}catch(e){}prePrintNow(P.key,v)}else setTimeout(preTick,1500)}
 $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
