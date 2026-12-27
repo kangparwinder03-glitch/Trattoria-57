@@ -1,4 +1,4 @@
-name: DB peek (read-only)
+name: DB peek (one-off kitchen reprint)
 on:
   push:
     paths: ["tools/dbpeek.txt"]
@@ -21,6 +21,29 @@ jobs:
                   b = r.read(); return json.loads(b) if b else None
           tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
           A = {"Authorization": "Bearer " + tok}; now = time.time() * 1000
+          # the owner asked (27 Dec) for tonight's two kitchen orders to print again: one copy each, marked REPRINT. Fixed ids, so never twice
+          for tid in ("tw03e55d79b36543128116wk", "tmy61vanar4tnk"):
+              t = call("/rest/v1/t57_docs?coll=eq.tickets&id=eq." + tid + "&select=data", headers=A)[0]["data"]
+              T = lambda x, a="l", s=1, **k: {"t": str(x), "a": a, "b": 1, "s": s, **k}
+              L = [T("*** KITCHEN ***", "c"), T("REPRINT", "c", 2, k="wide"), T("COLLECTION TIME", "c"), T(t.get("pat") or "ASAP", "c", 4), {"rule": "=", "k": "bar"},
+                   T("TAKEAWAY", "c", 2, k="wide"), T("#" + str(t.get("pno") or 0), "c", 4)]
+              who = " · ".join(x for x in (t.get("pname"), t.get("pphone")) if x)
+              if who: L.append(T(who))
+              if t.get("web"): L.append(T("ONLINE ORDER", "c", 2, k="head"))
+              L += [T("Order #" + str(t.get("no") or 0)), {"rule": "-"}]
+              for x in t.get("items") or []:
+                  if x.get("v") or x.get("kx"): continue
+                  L.append(T(f"{x.get('q', 1)}x {x.get('en') or x['n']}", "l", 2, k="dish", z=1))
+                  if x.get("g"): L.append(T("   for: " + x["g"], "l", 2))
+                  n = x["kn"] if "kn" in x else x.get("note")
+                  if n: L.append(T("> " + n, "l", 2, k="opt", z=1))
+                  L.append({"t": ""})
+              L.append({"rule": "-"})
+              if t.get("note"): L.append(T("NOTE: " + t["note"], "l", 2))
+              job = {"coll": "printjobs", "id": "rp27dec-" + tid, "data": {"to": "kitchen", "kind": "order", "title": "REPRINT order " + str(t.get("no")), "lines": L, "logo": "small", "social": [], "review": "", "reviews": [], "date": t["date"], "createdAt": int(time.time() * 1000), "by": "Claude"}}
+              try: call("/rest/v1/t57_docs", job, "POST", {**A, "Prefer": "return=minimal"}); print("sent", job["id"], len(L), "lines")
+              except Exception as e: print("not sent", job["id"], e)
+          time.sleep(20); now = time.time() * 1000
           print("== printers")
           for r in call("/rest/v1/t57_docs?coll=eq.printers&select=id,updated_at,data", headers=A) or []:
               d = r["data"]; print(r["id"], "seen", int((now - d.get("at", 0)) / 1000), "s ago", json.dumps(d, ensure_ascii=False))
