@@ -258,9 +258,9 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const depPP = depositAmount(main), depAmt = depPP * (+q.size || 0), link = depAmt && !q.dep && q.status === "confirmed" && deps.depLink ? await deps.depLink(id) : "";
   const payDep = link ? [
     p(`<b>A deposit of £${depAmt} is required to hold your table</b> (£${depPP} per person × ${+q.size} guests). It will be taken off your bill at the end of your meal.`),
-    p(`The deposit is <b>refundable if you cancel at least 72 hours before your booking</b>. Just call us on ${tel}.`),
+    p(`The deposit is <b>refundable if you cancel at least 72 hours before your booking</b>.`),
     p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${depAmt} deposit</a>`),
-    p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe. We'll email you to say it's paid.</span>`),
+    p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
   ] : depo;
   const details = box([["When", when], ["Party", party], ["Name", name]]);
   const once = (kind: string) => deps.claim("mailed", `enq-${id}-${kind}`, { kind: "enq-" + kind, at: Date.now(), live });
@@ -282,8 +282,8 @@ export async function enquiryMail(deps: MailDeps, id: string) {
         to: email, reply: owner, subject: `We've got your enquiry for ${party} at Trattoria 57`,
         html: page(`Grazie, ${first}!`, [
           p("We've received your enquiry for a larger table:"), details,
-          p("<b>This isn't a confirmed booking yet.</b> We'll call you to talk it through, and email you again once we've confirmed your table."),
-          ...(depPP ? [p(`<b>Deposit:</b> for parties of 7 or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. When we confirm your table, we'll email you a link to pay it by card. It's taken off your bill at the end of your meal, and refundable if you cancel at least 72 hours before.`)] : depo),
+          p("<b>This isn't a confirmed booking yet.</b> We'll get in contact with you."),
+          ...(depPP ? [p(`<b>Deposit:</b> for parties of 7 or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 72 hours before.`)] : depo),
           p(`Questions? Call us on ${tel} or reply to this email.`),
         ]),
       }) && sent++;
