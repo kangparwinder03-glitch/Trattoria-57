@@ -1,0 +1,64 @@
+name: Pre-order backup check (read-only, counts only)
+# Unlocks the newest nightly backup and compares its pre-orders with the live ones. Nothing is written to the database.
+# Only counts are printed (this repo's logs are public): no names, references, phones or food.
+on:
+  push:
+    branches: ["claude/project-thread-wzf653"]
+    paths: [".github/workflows/preorder-backup-check.yml"]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the newest nightly backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(gh run list -R "$GITHUB_REPOSITORY" --workflow nightly-backup.yml --status success -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -D bk
+      - name: Unlock it and compare with live
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$(ls bk/*/*.enc | head -1)" -out b.json.gz -pass env:T57_PASSWORD
+          python3 - <<'PY'
+          import json, os, gzip, urllib.request, datetime
+          from zoneinfo import ZoneInfo
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          today = datetime.datetime.now(ZoneInfo("Europe/London")).strftime("%Y-%m-%d")
+          def look(name, plans, apps):
+              pre, refs = [], {}
+              for r in plans:
+                  d = r["data"] or {}
+                  m = {"b:" + k: v for k, v in (d.get("bookings") or {}).items()}
+                  m.update({k: v for k, v in d.items() if k[:2] in ("b:", "q:")})
+                  for b in m.values():
+                      if not isinstance(b, dict): continue
+                      if b.get("ref"): refs[b["ref"]] = b
+                      if isinstance(b.get("pre"), dict): pre.append(b)
+              up = [r for r in apps if ((r["data"] or {}).get("date") or "") >= today]
+              app_refs = {r["id"] for r in up}
+              online = [b for b in pre if b["pre"].get("web") or b["pre"].get("by") == "App" or b.get("ref") in app_refs]
+              print(f"== {name}: bookings from {today} on with a pre-order: {len(pre)}")
+              print("   sent online:", len(online), "| of those with a second copy:", sum(1 for b in online if b.get("ref") in app_refs))
+              print("   second copies in total (any date):", len(apps), "| from today on:", len(up))
+              print("   second copy but no pre-order on the booking (removed or lost):", sum(1 for x in app_refs if x in refs and not refs[x].get("pre")))
+              print("   second copy but no booking found:", sum(1 for x in app_refs if x not in refs))
+              print("   second copies holding the food lines:", sum(1 for r in up if (r["data"] or {}).get("lines")))
+          bk = json.load(gzip.open("b.json.gz", "rt", encoding="utf-8"))
+          print("backup made", bk["made"], "records", len(bk["rows"]))
+          look("BACKUP", [r for r in bk["rows"] if r["coll"] == "plan23" and r["id"] >= today], [r for r in bk["rows"] if r["coll"] == "preapp"])
+          look("LIVE", call(f"/rest/v1/t57_docs?coll=eq.plan23&id=gte.{today}&select=id,data", headers=A) or [], call("/rest/v1/t57_docs?coll=eq.preapp&select=id,data&limit=1000", headers=A) or [])
+          s = call("/rest/v1/t57_docs?coll=eq.settings&id=eq.app&select=data", headers=A) or []
+          print("pre-order switch on:", not (s and ((s[0]["data"] or {}).get("feat") or {}).get("pre") is False))
+          PY
+          rm -f b.json.gz
