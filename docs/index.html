@@ -133,6 +133,12 @@ header{display:flex;align-items:center;gap:12px;padding:10px 14px;flex-wrap:wrap
 .tfront.tback{background:#4a2a12}
 .tbl.jl .ttop,.tbl.jl .tfront{border-top-left-radius:0;border-bottom-left-radius:0}
 .tbl.jr .ttop,.tbl.jr .tfront{border-top-right-radius:0;border-bottom-right-radius:0}
+/* joined tables drawn as one top (joinedLook): the wood runs on from table to table and the edges between them are cut away */
+.tbl.jt .ttop,.tbl.jt .tedge,.tbl.jt .shadow{border-top-left-radius:0;border-top-right-radius:0}.tbl.jb .ttop,.tbl.jb .tedge,.tbl.jb .shadow{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.tbl.one .ttop{inset:var(--oi);clip-path:inset(var(--oc));background-size:var(--oz)!important;background-position:var(--op)!important}
+html.skin-glass .tbl.one .ttop::before{background-size:var(--oz);background-position:var(--op)}
+.tbl.one .shadow{clip-path:inset(var(--os))}
+.glabel.tall .m,.glabel.tall .n{white-space:normal;line-height:1.1}
 .tbl.booked .ttop{background:linear-gradient(160deg,var(--wine-hi),var(--wine));box-shadow:inset 0 0 0 2px rgba(255,255,255,.12)}
 .tbl.booked .tfront{background:linear-gradient(180deg,#8a3622,#5e2415)}
 .tbl.target .ttop{box-shadow:inset 0 0 0 3px var(--pine),0 0 24px 4px rgba(122,140,63,.75)}
@@ -1550,6 +1556,8 @@ const T={};PLAN.forEach((p,i)=>T[i+1]=Object.assign({id:i+1},p));
 const ZONES=[{x:160,y:18,w:1808,h:582},{x:160,y:600,w:1808,h:648},{x:16,y:1060,w:304,h:380}];
 const WALLS=[[160,4,1822,14],[146,4,14,1056],[1968,4,14,380],[1968,560,14,702],[320,1248,1662,14],
   [2,1046,158,14],[2,1046,14,408],[2,1440,332,14],[320,1248,14,206],[224,600,800,16]];
+// where the bar counters and the till stand (their drawn shapes in the page, as plain boxes a few units inside the edge)
+const COUNTERS=[[968,40,49,250],[968,222,250,66],[1344,18,20,280],[1344,216,170,80],[1566,18,46,120],[1600,130,140,170],[1740,240,228,66]].map(([x,y,w,h])=>({x,y,w,h}));
 const tname=id=>T[id]?T[id].name:"?";
 const idOf=n=>{for(const k in T)if(T[k].name===n)return +k;return 0};
 // tables that are really one table made of two halves: joined every morning, and named as one when joined
@@ -1776,7 +1784,14 @@ function lPath(g,pos){
     for(let o=1;o<=N;o++){if(g.includes(o)||(isSpare(o)&&pos[o].x<0))continue;if(hit(c,{x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h}))return null}}
   return {pos:np,order};
 }
-function layoutFrom(groups){
+// how a joined party stands: 2 = one straight line, 1 = all touching, 0 = tables overlap or stand apart
+function joinShape(g,pos){const c=g.map(i=>({x:pos[i].x,y:pos[i].y,w:T[i].w,h:T[i].h}));
+  for(let i=0;i<c.length;i++)for(let j=i+1;j<c.length;j++)if(hit(c[i],c[j]))return 0;
+  const near=(a,b)=>hit({x:a.x-1,y:a.y-1,w:a.w+2,h:a.h+2},b),seen=[c[0]];for(let k=0;k<seen.length;k++)c.forEach(o=>{if(!seen.includes(o)&&near(seen[k],o))seen.push(o)});
+  if(seen.length<c.length)return 0;
+  const same=(p,d)=>c.every(o=>Math.abs(o[p]+o[d]/2-c[0][p]-c[0][d]/2)<2);return same("y","h")||same("x","w")?2:1}
+function layoutFrom(groups){const L=layoutTry(groups,true);return L.ok?L:layoutTry(groups,false)}   // tidying never stops a join that fits without it
+function layoutTry(groups,tidy){
   const pos={};for(let id=1;id<=N;id++)pos[id]=homePos(id);
   let ok=true;
   for(const g0 of groups){
@@ -1791,39 +1806,61 @@ function layoutFrom(groups){
         for(let o=1;o<=N&&!stays;o++){if(g.includes(o))continue;if(hit(box,fp(o,pos[o].x,pos[o].y))){ok=false;break}}
         pos[id]={x:p.x,y:p.y};if(!placed.includes(id))placed.push(id)}
       if(!ok)break}
-    for(let k=k0;k<g.length;k++){
-      const m=g[k],t=T[m],at=T[a];
-      const xs=placed.map(id=>pos[id].x),xe=placed.map(id=>pos[id].x+T[id].w);
-      const cy=pos[a].y+at.h/2,y=Math.round(cy-t.h/2);
-      // side by side first; if there's no room (e.g. 14 & 15 in the corner), stack above / below instead
-      const ys=placed.map(id=>pos[id].y),ye=placed.map(id=>pos[id].y+T[id].h),cx=Math.round(pos[a].x+at.w/2-t.w/2);
-      const cands=[{x:Math.max(...xe),y},{x:Math.min(...xs)-t.w,y},{x:cx,y:Math.max(...ye)},{x:cx,y:Math.min(...ys)-t.h}];
-      let got=null;
-      for(const c of cands){
-        // a spare table is squeezed in for one party: it only needs its own top clear of other tables (chairs can be shuffled)
-        const sp=isSpare(m),core={x:c.x,y:c.y,w:t.w,h:t.h},box=sp?core:fp(m,c.x,c.y);
-        if(!ZONES.some(z=>inside(box,z)))continue;
-        if(WALLS.some(w=>hit(box,{x:w[0],y:w[1],w:w[2],h:w[3]})))continue;
-        let clash=false;
-        for(let o=1;o<=N;o++){if(o===m||placed.includes(o))continue;
-          if(g.includes(o)&&g.indexOf(o)>k)continue;
-          const oc={x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h};
-          if(sp?hit(core,oc):hit(box,fp(o,pos[o].x,pos[o].y))||hit(core,fp(o,pos[o].x,pos[o].y))){clash=true;break}}
-        if(!clash){got=c;break}
+    const place=()=>{
+      for(let k=k0;k<g.length;k++){
+        const m=g[k],t=T[m],at=T[a];
+        const xs=placed.map(id=>pos[id].x),xe=placed.map(id=>pos[id].x+T[id].w);
+        const cy=pos[a].y+at.h/2,y=Math.round(cy-t.h/2);
+        // side by side first; if there's no room (e.g. 14 & 15 in the corner), stack above / below instead
+        const ys=placed.map(id=>pos[id].y),ye=placed.map(id=>pos[id].y+T[id].h),cx=Math.round(pos[a].x+at.w/2-t.w/2);
+        const cands=[{x:Math.max(...xe),y},{x:Math.min(...xs)-t.w,y},{x:cx,y:Math.max(...ye)},{x:cx,y:Math.min(...ys)-t.h}];
+        let got=null;
+        for(const c of cands){
+          // a spare table is squeezed in for one party: it only needs its own top clear of other tables (chairs can be shuffled)
+          const sp=isSpare(m),core={x:c.x,y:c.y,w:t.w,h:t.h},box=sp?core:fp(m,c.x,c.y);
+          if(!ZONES.some(z=>inside(box,z)))continue;
+          if(WALLS.some(w=>hit(box,{x:w[0],y:w[1],w:w[2],h:w[3]})))continue;
+          let clash=false;
+          for(let o=1;o<=N;o++){if(o===m||placed.includes(o))continue;
+            if(g.includes(o)&&g.indexOf(o)>k)continue;
+            const oc={x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h};
+            if(sp?hit(core,oc):hit(box,fp(o,pos[o].x,pos[o].y))||hit(core,fp(o,pos[o].x,pos[o].y))){clash=true;break}}
+          if(!clash){got=c;break}
+        }
+        // Dec 2026: no tidy spot left — staff can still join any tables they choose (they move them by hand).
+        // Next best: a spot where only the table tops must stay clear (chairs get shuffled round)…
+        if(!got&&!isSpare(m))for(const c of cands){const core={x:c.x,y:c.y,w:t.w,h:t.h};
+          if(!ZONES.some(z=>inside(core,z))||WALLS.some(w=>hit(core,{x:w[0],y:w[1],w:w[2],h:w[3]})))continue;
+          let clash=false;for(let o=1;o<=N;o++){if(o===m||(g.includes(o)&&g.indexOf(o)>k))continue;
+            if(hit(core,{x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h})){clash=true;break}}
+          if(!clash){got=c;break}}
+        // …otherwise it stays where it stands on the plan and is simply joined to the party
+        if(!got&&!isSpare(m))got={x:pos[m].x,y:pos[m].y};
+        if(!got)return false;
+        pos[m]=got;placed.push(m);
       }
-      // Dec 2026: no tidy spot left — staff can still join any tables they choose (they move them by hand).
-      // Next best: a spot where only the table tops must stay clear (chairs get shuffled round)…
-      if(!got&&!isSpare(m))for(const c of cands){const core={x:c.x,y:c.y,w:t.w,h:t.h};
-        if(!ZONES.some(z=>inside(core,z))||WALLS.some(w=>hit(core,{x:w[0],y:w[1],w:w[2],h:w[3]})))continue;
-        let clash=false;for(let o=1;o<=N;o++){if(o===m||(g.includes(o)&&g.indexOf(o)>k))continue;
-          if(hit(core,{x:pos[o].x,y:pos[o].y,w:T[o].w,h:T[o].h})){clash=true;break}}
-        if(!clash){got=c;break}}
-      // …otherwise it stays where it stands on the plan and is simply joined to the party
-      if(!got&&!isSpare(m))got={x:pos[m].x,y:pos[m].y};
-      if(!got){ok=false;break}
-      pos[m]=got;placed.push(m);
-    }
-    if(!ok)break;
+      return true};
+    ok=place();if(!ok)break;
+    // 27 Dec 2026: a join that ends up in a heap (tables on top of each other, or left apart) is tried from its other tables' spots;
+    // B4 to B9 make one straight line from Bar 8's spot, but not from Bar 4's
+    if(tidy&&!cb&&g.length>1&&joinShape(g,pos)===0){
+      const first=g.slice(),was={};first.forEach(i=>was[i]=pos[i]);let best=0,keep=was;
+      for(const s of first.filter(i=>i!==first[0]&&!isSpare(i))){
+        g=[s,...first.filter(i=>i!==s)];a=s;placed=[s];first.forEach(i=>pos[i]=homePos(i));
+        const q=place()?joinShape(g,pos):0;if(q>best){best=q;keep={};first.forEach(i=>keep[i]=pos[i])}if(best===2)break}
+      Object.assign(pos,keep)}
+    // a long line that would stand on a bar counter slides along until it's clear, if the floor there is free
+    if(tidy&&!cb&&g.length>1&&joinShape(g,pos)===2){
+      const R=(d=0)=>g.map(i=>({x:pos[i].x+d,y:pos[i].y,w:T[i].w,h:T[i].h})),on=COUNTERS.filter(c=>R().some(q=>hit(q,c)));
+      if(on.length){const L=Math.min(...R().map(q=>q.x)),E=Math.max(...R().map(q=>q.x+q.w));
+        const d=[Math.min(...on.map(c=>c.x))-2-E,Math.max(...on.map(c=>c.x+c.w))+2-L].sort((p,q)=>Math.abs(p)-Math.abs(q)).find(d=>R(d).every(q=>ZONES.some(z=>inside(q,z))&&![...COUNTERS,...WALLS.map(w=>({x:w[0],y:w[1],w:w[2],h:w[3]}))].some(c=>hit(q,c))&&
+          !PLAN.some((_,k)=>!g.includes(k+1)&&hit(q,{x:pos[k+1].x,y:pos[k+1].y,w:T[k+1].w,h:T[k+1].h}))));
+        if(d!=null)g.forEach(i=>pos[i]={x:Math.round(pos[i].x+d),y:pos[i].y});
+        else{   // too long for that row: use the row another of its tables stands in, if the slim line it's drawn as fits there
+          const dep=lineDepth(g.map(i=>T[i].h)),mid=i=>homePos(i).y+T[i].h/2,free=q=>ZONES.some(z=>inside(q,z))&&![...COUNTERS,...WALLS.map(w=>({x:w[0],y:w[1],w:w[2],h:w[3]}))].some(c=>hit(q,c))&&
+            !PLAN.some((_,k)=>!g.includes(k+1)&&hit(q,{x:pos[k+1].x,y:pos[k+1].y,w:T[k+1].w,h:T[k+1].h}));
+          out:for(const cy of [...new Set(g.filter(i=>!isSpare(i)).map(mid))])for(let x=170;x+E-L<1960;x+=20)if(R().every(q=>Math.abs(q.y+q.h/2-R()[0].y-R()[0].h/2)<2)&&free({x,y:cy-dep/2,w:E-L,h:dep})){
+            g.forEach(i=>pos[i]={x:Math.round(pos[i].x+x-L),y:Math.round(cy-T[i].h/2)});break out}}}}
   }
   return {tables:pos,ok};
 }
@@ -1946,16 +1983,88 @@ function chairSpots(t,n,away){
     for(let i=0;i<n;i++){const a=(360*i/n)*Math.PI/180;out.push([t.w/2+rx*Math.sin(a),t.h/2-ry*Math.cos(a),360*i/n])}}
   return out;
 }
-function tableHtml(id,p,cls,party,seatStart,g,nch){
-  const t=T[id];let ch="";
+// ---- joined tables drawn as one table (27 Dec 2026) ----
+// B4 to B9 pushed together showed as six tops of different sizes, with chairs standing on the neighbour's top. Tables that touch
+// in a straight line now draw as one even top, with the party's chairs spread evenly down the sides that are clear.
+// Drawing only: where the tables stand and what is saved still come from the groups (layoutFrom).
+// one depth for a whole line; when the tables' sizes differ a lot it takes the slim ones' depth
+function lineDepth(ds){const lo=Math.min(...ds),hi=Math.max(...ds);return hi-lo<=25?hi:Math.max(100,lo)}
+function joinedLook(g,seats){
+  if(g.length<2)return null;
+  const R={},box={},chairs={},runs=[];g.forEach(i=>{const p=state.tables[i];R[i]={x:p.x,y:p.y,w:T[i].w,h:T[i].h};box[i]=R[i];chairs[i]=[]});
+  // the longest straight line of touching tables, along x or along y, until none are left
+  const lineFrom=(ids,A,L,B,D)=>{let best=[];ids.forEach(a=>{const mid=i=>R[i][B]+R[i][D]/2,run=[a];let end=R[a][A]+R[a][L],n;
+      while((n=ids.find(i=>!run.includes(i)&&Math.abs(R[i][A]-end)<1.5&&Math.abs(mid(i)-mid(a))<2))){run.push(n);end=R[n][A]+R[n][L]}
+      if(run.length>best.length)best=run});return best};
+  let left=g.filter(i=>!isRoundT(i));
+  for(;;){const h=lineFrom(left,"x","w","y","h"),v=lineFrom(left,"y","h","x","w"),ids=v.length>h.length?v:h;if(ids.length<2)break;
+    runs.push({ids,up:v.length>h.length});left=left.filter(i=>!ids.includes(i))}
+  const lines=runs.slice();left.forEach(i=>runs.push({ids:[i],up:T[i].ch==="lr"}));
+  lines.forEach(r=>{const [A,L,B,D]=r.up?["y","h","x","w"]:["x","w","y","h"],ds=r.ids.map(i=>R[i][D]),hi=Math.max(...ds);
+    const b0=Math.min(...r.ids.map(i=>R[i][B])),b1=Math.max(...r.ids.map(i=>R[i][B]+R[i][D])),a0=R[r.ids[0]][A],z=R[r.ids[r.ids.length-1]],a1=z[A]+z[L];
+    const meets=e=>g.some(i=>!r.ids.includes(i)&&Math.abs((e===b0?R[i][B]+R[i][D]:R[i][B])-e)<1.5&&R[i][A]<a1&&R[i][A]+R[i][L]>a0),up=meets(b0),dn=meets(b1);
+    const d=up&&dn?hi:lineDepth(ds),b=up?b0:dn?b1-d:(b0+b1-d)/2;
+    r.ids.forEach((i,k)=>{box[i]=Object.assign({},R[i],{[B]:b,[D]:d,up:r.up,first:k===0,last:k===r.ids.length-1,len:a1-a0,off:R[i][A]-a0})})});
+  // chairs: only where nothing else stands (another table or a wall)
+  const others=ids=>{const o=[];for(let i=1;i<=N;i++)if(!ids.includes(i)&&state.tables[i].x>=0)o.push(box[i]||{x:state.tables[i].x,y:state.tables[i].y,w:T[i].w,h:T[i].h});
+    return o.concat(WALLS.map(w=>({x:w[0],y:w[1],w:w[2],h:w[3]})))};
+  const share=(gaps,n)=>{const k=gaps.map(()=>0);for(let c=0;c<n&&gaps.length;c++){let m=0;gaps.forEach((s,i)=>{if(s.len/(k[i]+1)>gaps[m].len/(k[m]+1)+.01)m=i});k[m]++}return k};
+  // round tables: chairs round the part that isn't against another table (6 + 7 on their own keep their set places)
+  let over=0;const rounds=[];
+  if(!(comboIn(g)&&g.length===2))g.filter(isRoundT).forEach(id=>{const b=R[id],cx=b.x+b.w/2,cy=b.y+b.h/2,rad=b.w/2+20,obs=others([id]),
+      rd=g.filter(i=>i!==id&&isRoundT(i)).map(i=>R[i]);
+    const clear=d=>{const a=d*Math.PI/180,px=cx+rad*Math.sin(a),py=cy-rad*Math.cos(a);
+      if(rd.some(o=>Math.hypot(px-o.x-o.w/2,py-o.y-o.h/2)<o.w/2+72))return false;
+      return !obs.some(o=>!rd.includes(o)&&px>o.x-22&&px<o.x+o.w+22&&py>o.y-22&&py<o.y+o.h+22)};
+    let n=seats[id]||0;const ok=[];for(let d=0;d<360;d+=5)ok.push(clear(d));const put=(d)=>{const a=d*Math.PI/180;return [cx+rad*Math.sin(a),cy-rad*Math.cos(a),d%360]};
+    let list=[];if(ok.every(Boolean)||!ok.some(Boolean))for(let i=0;i<n;i++)list.push(put(360*i/n));
+    else{const st=ok.findIndex((v,i)=>v&&!ok[(i+71)%72]),arcs=[];
+      for(let i=0;i<72;i++){const d=(st+i)%72;if(!ok[d])continue;if(i&&ok[(d+71)%72])arcs[arcs.length-1].len+=5;else arcs.push({from:d*5,len:5})}
+      const fit=arcs.reduce((a,s)=>a+Math.floor((s.len-5)*rad*Math.PI/180/38)+1,0);
+      if(n>fit&&lines.length){over+=n-fit;n=fit}   // no room round this one: those chairs go along the straight tables
+      const k=share(arcs,n);arcs.forEach((s,i)=>{for(let c=0;c<k[i];c++)list.push(put(s.from+(s.len-5)*(k[i]>1?c/(k[i]-1):.5)))})}
+    rounds.push({ids:[id],chairs:list})});
+  const rlen=r=>box[r.ids[0]].len||0,all=lines.reduce((a,r)=>a+rlen(r),0);let given=0,sum=0;const stood=[];
+  runs.filter(r=>!isRoundT(r.ids[0])).forEach(r=>{const f=box[r.ids[0]],x=f.x,y=f.y,w=r.up?f.w:f.len||f.w,h=r.up?f.len||f.h:f.h,off=20,obs=others(r.ids).concat(stood);
+    let n=r.ids.reduce((a,i)=>a+(seats[i]||0),0);if(over&&rlen(r)){sum+=rlen(r);const t=Math.round(over*sum/all);n+=t-given;given=t}
+    const side=(hor,edge,out,a0,len,ang)=>{let free=[[a0,a0+len]];
+      const s0=out<0?edge-34:edge+2,s1=out<0?edge-2:edge+34;
+      obs.forEach(o=>{const [p,q,u,v]=hor?[o.x,o.x+o.w,o.y,o.y+o.h]:[o.y,o.y+o.h,o.x,o.x+o.w];if(v<=s0||u>=s1)return;
+        free=free.flatMap(([c,d])=>q<=c||p>=d?[[c,d]]:[[c,p-2],[q+2,d]]).filter(([c,d])=>d-c>=34)});
+      return free.map(([c,d])=>({hor,at:edge+out*off,from:c,len:d-c,ang}))};
+    const tb=[...side(true,y,-1,x,w,0),...side(true,y+h,1,x,w,180)],lr=[...side(false,x,-1,y,h,-90),...side(false,x+w,1,y,h,90)];
+    let gaps=r.up?lr:tb;const room=q=>q.reduce((a,s)=>a+Math.floor(s.len/38),0);
+    if(room(gaps)<n)gaps=[...tb,...lr];   // more chairs than the long sides take: use the ends too
+    if(!gaps.length)gaps=r.up?[{hor:false,at:x-off,from:y,len:h,ang:-90}]:[{hor:true,at:y-off,from:x,len:w,ang:0}];   // boxed in all round
+    const k=share(gaps,n),put=[];
+    gaps.forEach((s,i)=>{for(let c=0;c<k[i];c++){const a=s.from+s.len*(c+.5)/k[i];put.push(s.hor?[a,s.at,s.ang]:[s.at,a,s.ang])}});
+    r.chairs=put.sort((a,b)=>r.up?a[1]-b[1]||a[0]-b[0]:a[0]-b[0]||a[1]-b[1]);put.forEach(q=>stood.push({x:q[0]-17,y:q[1]-17,w:34,h:34}))});
+  runs.push(...rounds);
+  // each chair belongs to the table it stands at, so it goes along when that table is dragged out
+  runs.forEach(r=>(r.chairs||[]).forEach(c=>{const near=i=>{const b=box[i];return Math.hypot(Math.max(b.x-c[0],0,c[0]-b.x-b.w),Math.max(b.y-c[1],0,c[1]-b.y-b.h))};
+    const id=r.ids.reduce((m,i)=>near(i)<near(m)-.01?i:m,r.ids[0]);chairs[id].push([c[0]-box[id].x,c[1]-box[id].y,c[2]])}));
+  const m=lines.sort((a,b)=>b.ids.length-a.ids.length)[0],f=m&&box[m.ids[0]];
+  return {box,chairs:comboIn(g)&&g.length===2?null:chairs,label:f?{x:f.x,y:f.y,w:m.up?f.w:f.len,h:m.up?f.len:f.h}:null};
+}
+// a joined party's tables in few words: B4 to B9 instead of B4+B5+B6+B7+B8+B9 (three or more in a row)
+function shortNames(g){const out=[];let run=[];const num=n=>{const m=/^(B?)(\d+)$/.exec(n);return m?[m[1],+m[2]]:null};
+  const end=()=>{if(run.length>2)out.push(run[0]+" to "+run[run.length-1]);else out.push(...run);run=[]};
+  groupNames(g).forEach(n=>{const a=num(n),b=run.length&&num(run[run.length-1]);if(!(a&&b&&a[0]===b[0]&&a[1]===b[1]+1))end();run.push(n)});end();
+  return out.join("+\u200b")}   // the hidden space lets a long name run on to a second line
+function tableHtml(id,p,cls,party,seatStart,g,nch,look){
+  const bx=look&&look.box[id],t=bx?Object.assign({},T[id],{w:bx.w,h:bx.h}):T[id];let ch="",one="";
+  if(bx){p=bx;if(bx.len){const j=(a,b)=>bx.up?[a,0,b,0]:[0,b,0,a],e=j(bx.first?0:3,bx.last?0:3),c=j(bx.first?-40:2,bx.last?-40:3).map(v=>v||-40),s=j(bx.first?-40:0,bx.last?-40:bx.up?5:0).map((v,i)=>(bx.up?i%2:!(i%2))?-40:v);
+    const px=a=>a.map(v=>v+"px").join(" "),o=-(bx.off-(bx.first?0:3));
+    cls+=" one"+(bx.up?(bx.first?"":" jt")+(bx.last?"":" jb"):(bx.first?"":" jl")+(bx.last?"":" jr"));
+    one=`;--oi:${px(e.map(v=>-v))};--oc:${px(c)};--os:${px(s)};--oz:${bx.up?`100% ${bx.len}px`:`${bx.len}px 100%`};--op:${bx.up?`0 ${o}px`:`${o}px 0`}`}}
   const cb=g&&comboIn(g),mate=cb&&cb.ids.includes(id)&&cb.ids.find(i=>i!==id),
     away=mate&&state.tables[mate]?(()=>{const q=state.tables[mate];return Math.atan2((q.x+T[mate].w/2)-(p.x+t.w/2),-((q.y+T[mate].h/2)-(p.y+t.h/2)))*180/Math.PI})():null;
-  chairSpots(t,nch!=null?nch:seatsAt(id,g),away).forEach(([cx,cy,a],i)=>{const on=party>seatStart+i?" on":"";
+  (look&&look.chairs?look.chairs[id]:chairSpots(t,nch!=null?nch:seatsAt(id,g),away)).forEach(([cx,cy,a],i)=>{const on=party>seatStart+i?" on":"";
     ch+=`<div class="chair${on}" style="left:${cx-17}px;top:${cy-13}px;transform:rotateZ(${a}deg)"><div class="seat"></div><div class="back"></div></div>`});
   let sofa="";
   if(t.ch==="sofa")sofa=`<div class="sofa" style="left:-82px;top:-38px;width:44px;height:${t.h+110}px"></div><div class="sofa" style="left:-82px;top:${t.h+28}px;width:${t.w+160}px;height:44px"></div>`;
   const round=t.ch==="round";
-  return `<div class="${cls}${round?" round":""}" data-id="${id}" style="left:${p.x}px;top:${p.y}px;width:${t.w}px;height:${t.h}px"><div class="lifter">
+  return `<div class="${cls}${round?" round":""}" data-id="${id}" style="left:${p.x}px;top:${p.y}px;width:${t.w}px;height:${t.h}px${one}"><div class="lifter">
     <div class="shadow"></div>${sofa}${ch}${round?`<div class="tfoot"></div><div class="tpost nr" style="left:${t.w/2-7}px;top:${t.h/2}px"></div><div class="tpost ro" style="left:${t.w/2}px;top:${t.h/2-7}px"></div>`:
       `<i class="tleg nr" style="left:6px;top:${t.h-8}px"></i><i class="tleg nr" style="left:${t.w-12}px;top:${t.h-8}px"></i>`+
       `<i class="tleg ro" style="left:${t.w-8}px;top:6px"></i><i class="tleg ro" style="left:${t.w-8}px;top:${t.h-12}px"></i>`+
@@ -1989,7 +2098,7 @@ function renderTiles(){
     const bill=act.length?money(billOf(act).total):"";
     const pre=b&&preDrafts.length&&preDraft(dateKey,b)?`<div class="nxt pre">📝 Food not saved</div>`:b&&b.pre&&!b.pre.sent?`<div class="nxt pre">📋 Pre-order · ${preCount(b.pre)} dishes</div>`:"";
     const nq=laterFor(state,g),nxl=pre+(nq.length?`<div class="nxt">⏭${nq.some(x=>x.pre&&!x.pre.sent)?"📋":""} Next ${esc(nq[0].time||"later")} · ${esc((nq[0].guests[0]&&nq[0].guests[0].name)||"Guest")}${nq.length>1?" +"+(nq.length-1):""}</div>`:"");
-    sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}${ordd?" ordd":""}${webBk(b)?" webta":""}" data-t="${g[0]}"><div class="tn${groupNames(g).join("+").length>5?" long":""}"><b>${esc(groupNames(g).join("+"))}</b>${ordd?`<div class="tnr">${webBkBadge(b," in")}<span class="ordb">● ORDERED</span></div>`:webBkBadge(b," in")||`<span>${cap} seats</span>`}</div>
+    sec[z].push({id:g[0],min:Math.min(...g),html:`<button class="tile ${cls}${ordd?" ordd":""}${webBk(b)?" webta":""}" data-t="${g[0]}"><div class="tn${shortNames(g).length>6?" long":""}"><b>${esc(shortNames(g))}</b>${ordd?`<div class="tnr">${webBkBadge(b," in")}<span class="ordb">● ORDERED</span></div>`:webBkBadge(b," in")||`<span>${cap} seats</span>`}</div>
       <div class="who">${esc(who)}</div><div class="meta">${esc(meta)}</div>${nxl}${(()=>{const tm=tableTimer(act);return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${tag||bill?`<div class="tt2">${tag?`<i>${esc(tag)}</i>`:"<span></span>"}<em>${bill}</em></div>`:""}</button>`});
   }
   const picks=typeof pickupRows==="function"?pickupRows():[];
@@ -2020,6 +2129,8 @@ function renderFloor(){
     if(b){nb++;guests+=party;usedSeats+=cap;if(b.status!=="confirmed")pend++}else freeTables+=g.length;
     let seat=0;const fl=flashFor(g),os=orderStatus(g);
     const ord=g.slice().sort((a,c)=>state.tables[a].x-state.tables[c].x);
+    const nchs={};g.forEach(id=>nchs[id]=seatsAt(id,g)+xShare(id));
+    const look=joinedLook(g,nchs);
     ord.forEach((id,ix)=>{
       const p=state.tables[id];
       // squared-off sides only where a joined table really touches it in the same row (a party can spread over rows)
@@ -2027,12 +2138,12 @@ function renderFloor(){
       const flushL=g.some(o=>o!==id&&sameRow(o)&&Math.abs(state.tables[o].x+T[o].w-p.x)<1);
       const flushR=g.some(o=>o!==id&&sameRow(o)&&Math.abs(p.x+T[id].w-state.tables[o].x)<1);
       const cls=["tbl",effArea()!=="all"&&T[id].zone!==effArea()?"dim":"",isBar(id)?"bart":"",fl?"fl-"+fl:"",b&&!os?"booked":"",os?"seated":"",b&&!os&&b.status!=="confirmed"?"pending":"",flushL?"jl":"",flushR?"jr":"",sheetGroup&&sheetGroup.includes(id)?"sel":""].join(" ");
-      const nch=seatsAt(id,g)+xShare(id);tHtml+=tableHtml(id,p,cls,b?party:0,seat,g,nch);seat+=nch;
+      const nch=look&&look.chairs?look.chairs[id].length:nchs[id];tHtml+=tableHtml(id,p,cls,b?party:0,seat,g,nch,look);seat+=nch;
     });
     const x0=Math.min(...g.map(id=>state.tables[id].x)),x1=Math.max(...g.map(id=>state.tables[id].x+T[id].w));
     const a=T[g[0]],p0=state.tables[g[0]];
     const lead=b&&b.guests[0]&&b.guests[0].name.trim();
-    const short=groupNames(g).join("+");
+    const short=shortNames(g);
     const main=b?(lead||"Booked"):(os?"Seated":short);
     const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
     const top=b||os?short:"";
@@ -2044,8 +2155,9 @@ function renderFloor(){
       if(rows.length>1){const r=rows.sort((p,q)=>q.ids.length-p.ids.length)[0].ids;
         lx=Math.min(...r.map(id=>state.tables[id].x));bw=Math.max(...r.map(id=>state.tables[id].x+T[id].w))-lx;
         ly=Math.min(...r.map(id=>state.tables[id].y));bh=Math.max(...r.map(id=>state.tables[id].y+T[id].h))-ly}}
+    if(look&&look.label)({x:lx,y:ly,w:bw,h:bh}=look.label);
     if(rot){const cx=lx+bw/2,cy=ly+bh/2;lx=cx-bh/2;ly=cy-bw/2;[bw,bh]=[bh,bw]}   // turned plan: same centre, label turned
-    lHtml+=`<div class="glabel${b&&!os?" booked":""}${os?" seated":""}${rot?" rot":""}${effArea()!=="all"&&a.zone!==effArea()?" dim":""}" data-g="${g.join(",")}" style="left:${lx}px;top:${ly}px;width:${bw}px;height:${bh}px">
+    lHtml+=`<div class="glabel${b&&!os?" booked":""}${os?" seated":""}${rot?" rot":""}${look&&look.label&&bh>bw?" tall":""}${effArea()!=="all"&&a.zone!==effArea()?" dim":""}" data-g="${g.join(",")}" style="left:${lx}px;top:${ly}px;width:${bw}px;height:${bh}px">
       ${top?`<div class="n">${esc(top)}</div>`:""}<div class="m${b||os?"":" big"}">${esc(main)}</div>${sub?`<div class="s">${sub}</div>`:""}${nx?`<div class="nx">Next ${esc(nx.time||"later")}${nxt.length>1?" +"+(nxt.length-1):""}</div>`:""}${(()=>{const tm=os&&tableTimer(activeFor(g));return tm?`<div class="tmr${tm.late?" late":""}">${tm.txt}</div>`:""})()}${os?`<div class="ord ${os.st}${fl?" flash":""}">${fl==="srv"?"🔔 Ready":fl==="qr"?"📱 QR order":fl==="call"?"🙋 Waiter":os.st==="new"||os.st==="received"?"● Ordered":ST_LABEL[os.st]}</div>`:b?`${webBk(b)?`<div class="wbk">ONLINE BOOKING</div>`:""}<div class="st${b.status==="confirmed"?" c":""}">${b.status==="confirmed"?"✓ Confirmed":"Pending"}</div>`:""}</div>`;
   }
   if(tablesEl._h!==tHtml){tablesEl.innerHTML=tHtml;tablesEl._h=tHtml}if(labelsEl._h!==lHtml){labelsEl.innerHTML=lHtml;labelsEl._h=lHtml}
@@ -2129,7 +2241,7 @@ function dragFrame1(e){
   const d=dragging;
   if(!d.moved){d.moved=true;d.el.classList.add("lift");d.el.style.pointerEvents="none";
     labelsEl.querySelectorAll(".glabel").forEach(l=>{if(l.dataset.g.split(",").includes(String(d.id)))l.style.display="none"});
-    groupFor(d.id).forEach(i=>{const el=tablesEl.querySelector(`.tbl[data-id="${i}"]`);el&&el.classList.remove("jl","jr")});
+    groupFor(d.id).forEach(i=>{const el=tablesEl.querySelector(`.tbl[data-id="${i}"]`);el&&el.classList.remove("jl","jr","jt","jb","one")});
     const lab=document.createElement("div");lab.className="glabel lift"+(d.el.classList.contains("booked")?" booked":"")+(d.el.classList.contains("seated")?" seated":"");
     const tt=T[d.id];lab.style.width=(rot?tt.h:tt.w)+"px";lab.style.height=(rot?tt.w:tt.h)+"px";if(rot)lab.classList.add("rot");d.lw=tt.w;d.lh=tt.h;
     lab.innerHTML=`<div class="m big">${esc(tname(d.id))}</div><div class="s">${tt.seats} seats</div>`;
