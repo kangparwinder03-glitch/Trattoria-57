@@ -1,0 +1,57 @@
+name: NYE bookings peek (read-only, encrypted)
+# Reads 31 Dec's bookings (times, tables, party sizes; no names, phones, emails or notes) and prints them ENCRYPTED
+# with tools/nye-peek-pub.pem, because this repo's logs are public. Read-only: nothing is written to the database.
+on:
+  push:
+    branches: ["claude/nye-bookings-peek"]
+    paths: ["tools/nye-peek.txt"]
+permissions:
+  contents: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, gzip, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"; DAY = "2026-12-31"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def bk(b):
+              if not isinstance(b, dict): return None
+              k = {f: b.get(f) for f in ("time", "size", "xc", "status", "walkin", "web", "table", "tb")}
+              k["named"] = len([g for g in b.get("guests") or [] if (g or {}).get("name", "").strip()])
+              return k
+          out = {"plan": []}
+          for r in call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{DAY}&select=updated_at,data", headers=A) or []:
+              d = r["data"] or {}
+              out["plan"].append({"updated_at": r["updated_at"], "groups": d.get("groups"),
+                  "bookings": {k: bk(v) for k, v in (d.get("bookings") or {}).items()},
+                  "later": {k: bk(v) for k, v in (d.get("later") or {}).items()},
+                  "keys": {k: bk(v) for k, v in d.items() if k[:2] in ("b:", "q:")},
+                  "done": len(d.get("done") or []) + len([k for k in d if k.startswith("d:")])})
+          out["web"] = [{k: (r["data"] or {}).get(k) for k in ("date", "time", "size", "status", "enq")}
+                        for r in call(f"/rest/v1/t57_docs?coll=eq.webbook&data->>date=eq.{DAY}&select=data", headers=A) or []]
+          s = {r["id"]: r["data"] or {} for r in call("/rest/v1/t57_docs?coll=eq.settings&id=in.(main,web)&select=id,data", headers=A) or []}
+          out["turn"] = s.get("main", {}).get("turn")
+          w = s.get("web", {})
+          out["webkeys"] = sorted(w)
+          out["day_settings"] = {k: [x for x in v if isinstance(x, dict) and x.get("d") == DAY] for k, v in w.items() if isinstance(v, list)}
+          out["hours"] = {k: w.get(k) for k in ("hours", "hrs", "open", "bkh")}
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/nye-peek-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          rm k.txt out.json.gz
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 out.enc | sed 's/^/OUTENC:/'
