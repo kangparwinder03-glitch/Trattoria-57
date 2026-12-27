@@ -260,7 +260,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const depPP = depositAmount(main, +q.size || 0), depAmt = depPP * (+q.size || 0), link = depAmt && !q.dep && q.status === "confirmed" && deps.depLink ? await deps.depLink(id) : "";
   const payDep = link ? [
     p(`<b>A deposit of £${depAmt} is required to hold your table</b> (£${depPP} per person × ${+q.size} guests). It will be taken off your bill at the end of your meal.`),
-    p(`The deposit is <b>refundable if you cancel at least 72 hours before your booking</b>.`),
+    p(`The deposit is <b>refundable if you cancel at least 48 hours before your booking</b>.`),
     p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${depAmt} deposit</a>`),
     p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
   ] : depo;
@@ -285,7 +285,7 @@ export async function enquiryMail(deps: MailDeps, id: string) {
         html: page(`Grazie, ${first}!`, [
           p("We've received your enquiry for a larger table:"), details,
           p("<b>This isn't a confirmed booking yet.</b> We'll get in contact with you."),
-          ...(depPP ? [p(`<b>Deposit:</b> for parties of ${depositFrom(main)} or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 72 hours before.`)] : depo),
+          ...(depPP ? [p(`<b>Deposit:</b> for parties of ${depositFrom(main)} or more we ask for £${depPP} per person, so <b>£${depPP * (+q.size || 0)} for ${party}</b>. It's taken off your bill at the end of your meal, and refundable if you cancel at least 48 hours before.`)] : depo),
           p(`Questions? Call us on ${tel} or reply to this email.`),
         ]),
       }) && sent++;
@@ -350,7 +350,7 @@ export async function depositMail(deps: MailDeps, id: string) {
       to: email, reply: owner, subject: `Deposit received: ${party}, ${when}`,
       html: page(`Thank you, ${first}`, [
         p(`We've received your <b>${amt} deposit</b>, so your table is held:`), box([["When", when], ["Party", party], ["Name", name]]),
-        p(`The ${amt} will be taken off your bill at the end of your meal. If you need to cancel, it's refundable up to 72 hours before your booking.`),
+        p(`The ${amt} will be taken off your bill at the end of your meal. If you need to cancel, it's refundable up to 48 hours before your booking.`),
         p(`If your numbers or plans change, please call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>.`),
       ]),
     }) && sent++;
@@ -363,7 +363,7 @@ export async function depositMail(deps: MailDeps, id: string) {
         p(test ? "This was a Stripe <b>test</b> payment: no money was taken, and it isn't put on the bill." :
           q.booked ? "The till puts it on the party's booking by itself, and it comes off their bill on the night." :
           "When you give the party a table on the till, the deposit goes on the booking by itself and comes off their bill on the night."),
-        ...(test ? [] : [p("If they cancel at least 72 hours before, refund it in Stripe (Payments → this payment → Refund) and take the deposit off their booking on the till (💷 Deposit).")]),
+        ...(test ? [] : [p("If they cancel at least 48 hours before, refund it in Stripe (Payments → this payment → Refund) and take the deposit off their booking on the till (💷 Deposit).")]),
       ]),
     }) && sent++;
   }
