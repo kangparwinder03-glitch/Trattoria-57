@@ -168,6 +168,14 @@ export async function bookingMail(deps: MailDeps, date: string) {
     const email = okEmail(b.email) ? String(b.email).trim() : "";
     const when = `${longDate(date)} at ${t12(b.time)}`;
     const details = box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name]]);
+    // a large party given a table from a confirmed enquiry: the enquiry already sent "We've got your enquiry" and "Your table
+    // is confirmed" (with the deposit and pre-order buttons), so no second confirmation and no owner alert here. Recorded as
+    // told, so a later cancellation on the floor plan still emails them. (Older ones: the till's "Large party (confirmed)" note.)
+    if ((b.enq || /^Large party \(confirmed\)/.test(String(b.notes || ""))) && x.active && st !== "cancelled" && st !== "noshow") {
+      await once(key, "new", { fresh: false, enq: true });
+      await once(key, "ok", { enq: true });
+      continue;
+    }
     if (x.active && st !== "cancelled" && st !== "noshow") {
       // new booking: tell the customer we've got it, and the owner too for a website booking
       // (a till booking with a reference: new if the reference was given out in the last few hours)

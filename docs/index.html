@@ -1692,7 +1692,7 @@ async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;con
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(b.enq?{enq:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
 }
 // ---- deposits (Dec 2026): money a party paid before the night (card, cash or bank transfer), kept on the booking.
 // On the night it goes on the bill as "Deposit paid" and only the rest is left to pay.
@@ -5817,7 +5817,8 @@ $("nbSave").onclick=async()=>{
   const st=k===dateKey?state:await loadDay(k);
   const g=nb.w.slice();const L=leadOf(g);
   const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
-  if(nb.enq&&enqStore.docs[nb.enq])nbk.web=true;   // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
+  if(nb.enq&&enqStore.docs[nb.enq]){nbk.web=true;nbk.enq=true}   // enq: its emails were sent by the enquiry, so the booking emails leave it alone (27 Dec 2026)
+    // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
   {const dq=nb.enq&&enqDepOf(enqStore.docs[nb.enq]);if(dq)nbk.dep=dq}
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
