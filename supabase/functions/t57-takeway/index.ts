@@ -55,7 +55,7 @@
 //                           account above). A sender name ("Trattoria57") or a Twilio number. Missing → no texts
 //   POST {a:"bk",d}         the database: that day's floor plan changed → send any booking emails due (mail.ts)
 //   POST {a:"enq",id}       the database: a large party enquiry was recorded → email the owner and the customer (mail.ts)
-//   GET  ?a=dep&id=…&k=…    the "Pay the deposit" button (£20 a person for 11 or more: 12 guests → £240) in a confirmed large party's email → a Stripe Checkout page.
+//   GET  ?a=dep&id=…&k=…    the "Pay the deposit" button (£20 a person for 10 or more: 12 guests → £240) in a confirmed large party's email → a Stripe Checkout page.
 //                           Paid (Stripe webhook, metadata "dep") → saved on the enquiry as "dep", emails to the customer
 //                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
@@ -634,7 +634,7 @@ async function saveGuest(o: Doc) {
 }
 
 // ---------- large party deposits (Dec 2026) ----------
-// The confirmed email for a party of 7+ links here (£20 a person for 11 or more, settings/main depOnline and depFrom). (a signed link, so nobody can make deposit pages for other bookings).
+// The confirmed email for a party of 7+ links here (£20 a person for 10 or more, settings/main depOnline and depFrom). (a signed link, so nobody can make deposit pages for other bookings).
 // Each click makes a fresh Stripe Checkout page, so an old email still works. Paying twice: the second payment is refunded.
 const FN_URL = (env("SUPABASE_URL") || "https://uzrkewizkqdnqpovwune.supabase.co").replace(/\/+$/, "") + "/functions/v1/t57-takeway";
 const ENQ_ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
