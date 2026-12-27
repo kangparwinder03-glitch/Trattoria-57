@@ -1474,8 +1474,8 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
         <div class="row3"><div class="fld"><label for="lvPct">% off</label><input id="lvPct" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="10"></div><div class="fld"><label for="lvTo">Last day</label><input id="lvTo" type="date"></div><div class="fld"><label for="lvName">Event name (optional)</label><input id="lvName" maxlength="30" placeholder="e.g. Christmas week"></div></div>
         <small style="display:block;color:#6b6257;font-size:12.5px;margin-top:6px">Cards get this % up to and including the last day, then go back to the normal % above. The customer app shows it too.</small></div>
       <div class="fld" style="margin-bottom:12px"><label for="sDep">Deposit policy for large parties (shown in the "we've got your enquiry" email · blank = none)</label><textarea id="sDep" maxlength="600" rows="3" placeholder="e.g. Parties of 7 or more: £10 a head deposit, taken when we confirm, refundable up to 48 hours before."></textarea></div>
-      <div class="row3" style="margin-bottom:12px"><div class="fld"><label for="sDepOn">Online deposit, £ per person (0 = no link)</label><input id="sDepOn" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="20"></div><div class="fld"><label for="sDepFrom">For parties of (guests or more)</label><input id="sDepFrom" type="number" min="7" max="20" step="1" inputmode="numeric" placeholder="10"></div></div>
-      <small style="display:block;color:#6b6257;font-size:12.5px;margin:-6px 0 12px">The "Your table is confirmed" email for a party that big has a "Pay the deposit" card link, e.g. 12 guests × £20 = £240, and asks them to pre-order their food. It comes off their bill on the night.</small>
+      <div class="row3" style="margin-bottom:12px"><div class="fld"><label for="sDepOn">Online deposit, £ per person (0 = no link)</label><input id="sDepOn" type="number" min="0" max="500" step="1" inputmode="numeric" placeholder="10"></div><div class="fld"><label for="sDepFrom">For parties of (guests or more)</label><input id="sDepFrom" type="number" min="7" max="20" step="1" inputmode="numeric" placeholder="10"></div></div>
+      <small style="display:block;color:#6b6257;font-size:12.5px;margin:-6px 0 12px">The "Your table is confirmed" email for a party that big has a "Pay the deposit" card link, e.g. 12 guests × £10 = £120, and asks them to pre-order their food. It comes off their bill on the night.</small>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sAutoRc" style="width:20px;height:20px"> Print a receipt automatically when a bill is paid</label>
       <div class="fld" style="margin-bottom:12px"><label for="sIg">Instagram link or @username (printed on bills)</label><input id="sIg" maxlength="200" placeholder="@trattoria57" autocomplete="off"></div>
       <div class="fld" style="margin-bottom:12px"><label for="sFb">Facebook link (printed on bills)</label><input id="sFb" maxlength="200" placeholder="https://www.facebook.com/…" autocomplete="off"></div>
@@ -1692,7 +1692,7 @@ async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;con
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(b.enq?{enq:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
 }
 // ---- deposits (Dec 2026): money a party paid before the night (card, cash or bank transfer), kept on the booking.
 // On the night it goes on the bill as "Deposit paid" and only the rest is left to pay.
@@ -2813,9 +2813,9 @@ const preAt=k=>(SITTINGS[k]||{}).pre||cleanPreAt(settings.preAt);   // k = the d
 function cleanDepFrom(v){v=Math.round(+v);return v>=7&&v<=20?v:10}
 // the online deposit a person for a party of this size (0 = none: smaller than "from", or switched off)
 const depFor=n=>(+n||0)>=cleanDepFrom(settings.depFrom)?cleanDepOn(settings.depOnline):0;
-function cleanDepOn(v){if(v===undefined||v===null||v==="")return 20;v=Math.round(+v);return v>0&&v<=500?v:0}
+function cleanDepOn(v){if(v===undefined||v===null||v==="")return 10;v=Math.round(+v);return v>0&&v<=500?v:0}
 function cleanTurn(v){v=Math.round(+v);return [60,90,120,150,180].includes(v)?v:90}
-let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,depositPolicy:"",depOnline:20,depFrom:10,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:90,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
+let settings={ownerEmail:"",auto:true,pickupPct:10,tkPct:15,loyPct:5,depositPolicy:"",depOnline:10,depFrom:10,review:"https://maps.app.goo.gl/sYsLiAabsE6TCct89",ta:"https://www.tripadvisor.co.uk/Restaurant_Review-g668053-d2211833-Reviews-Trattoria_57-Barnoldswick_Lancashire_England.html",autoRc:true,turn:90,ig:"https://www.instagram.com/trattoria_57/",fb:"https://www.facebook.com/share/1BcKcA1rHr/",hh:null};
 const cleanLink=u=>{u=str(u,300).trim();if(!u)return "";return /^https?:\/\//.test(u)?u:"https://"+u};
 const cleanUrl=u=>{u=str(u,200).trim();if(!u)return "";if(/^@?[A-Za-z0-9._]{2,30}$/.test(u))return "https://www.instagram.com/"+u.replace(/^@/,"")+"/";return /^https?:\/\//.test(u)?u:"https://"+u};
 const pickPct=v=>v===undefined||v===null||v===""?10:Math.max(0,Math.min(50,+v||0));
@@ -2899,7 +2899,7 @@ $("setSave").onclick=async()=>{
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast("That email doesn't look right");return}
   if($("lvOn").checked&&!readLoyEv()){toast("Special event: add a % and its last day");return}
   try{localStorage.setItem("t57-rcp",$("sRcp").value)}catch(_){}
-  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),loyEv:readLoyEv(),depositPolicy:str($("sDep").value,600),depOnline:cleanDepOn($("sDepOn").value===""?20:$("sDepOn").value),depFrom:cleanDepFrom($("sDepFrom").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
+  settings={ownerEmail:em,auto:$("sAuto").checked,pickupPct:settings.pickupPct,   /* old setting, unused */tkPct:cleanTk($("sTk").value),loyPct:cleanLoy($("sLoy").value),loyEv:readLoyEv(),depositPolicy:str($("sDep").value,600),depOnline:cleanDepOn($("sDepOn").value===""?10:$("sDepOn").value),depFrom:cleanDepFrom($("sDepFrom").value),review:cleanLink($("sReview").value),autoRc:$("sAutoRc").checked,ig:cleanUrl($("sIg").value),fb:cleanUrl($("sFb").value),ta:cleanLink($("sTa").value),hh:readHH(),turn:cleanTurn($("sTurn").value),preAt:cleanPreAt($("sPreAt").value)};
   try{localStorage.setItem("t57-3d-settings",JSON.stringify(settings))}catch(e){}
   $("setOv").classList.remove("show");toast("Settings saved");
   if(db&&!readOnly){try{await db.doc("settings/main").set({ownerEmail:settings.ownerEmail,auto:settings.auto,pickupPct:settings.pickupPct,tkPct:settings.tkPct,loyPct:settings.loyPct,loyEv:settings.loyEv||null,depositPolicy:settings.depositPolicy,depOnline:settings.depOnline,depFrom:settings.depFrom,review:settings.review,autoRc:settings.autoRc,ig:settings.ig,fb:settings.fb,ta:settings.ta,hh:settings.hh,turn:settings.turn,preAt:settings.preAt})}catch(e){}}
@@ -5817,7 +5817,8 @@ $("nbSave").onclick=async()=>{
   const st=k===dateKey?state:await loadDay(k);
   const g=nb.w.slice();const L=leadOf(g);
   const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
-  if(nb.enq&&enqStore.docs[nb.enq])nbk.web=true;   // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
+  if(nb.enq&&enqStore.docs[nb.enq]){nbk.web=true;nbk.enq=true}   // enq: its emails were sent by the enquiry, so the booking emails leave it alone (27 Dec 2026)
+    // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
   {const dq=nb.enq&&enqDepOf(enqStore.docs[nb.enq]);if(dq)nbk.dep=dq}
   const cl=clashesAt(st,g,nbk.time,"");
   if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
@@ -6708,7 +6709,7 @@ function enqBkHtml(){const L=enqList(),N=enqNeed();const tel=q=>`<a href="tel:${
   return h}
 function renderBkEnq(){const el=$("bkEnq");if(!el||!$("bkOv").classList.contains("show"))return;el.innerHTML=enqBkHtml();
   const e=$("bkBody").querySelector(".empty");if(e)e.hidden=!!el.innerHTML}
-// ---- online deposits for large parties (Dec 2026): the "Your table is confirmed" email has a "Pay the deposit" link (£20 a person for 10 or more, ⭐ Settings)
+// ---- online deposits for large parties (Dec 2026): the "Your table is confirmed" email has a "Pay the deposit" link (£10 a person for 10 or more, ⭐ Settings)
 // (Stripe, see depPay in the order service). Paid → the service saves it on the enquiry as dep {a, live, at}. Giving the party
 // a table puts it on the booking as a 💷 card deposit, so it comes off the bill on the night; if the party already has a
 // table, the first tablet that sees the payment puts it on that booking (matched by day, time and phone number).
@@ -8519,7 +8520,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261227200823";const APP_VER=171;   // both stamped by the publish script
+const APP_BUILD="20261227210800";const APP_VER=172;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
