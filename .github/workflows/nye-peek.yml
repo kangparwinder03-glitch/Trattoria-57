@@ -30,6 +30,13 @@ jobs:
               if not isinstance(b, dict): return None
               k = {f: b.get(f) for f in ("time", "size", "xc", "status", "walkin", "web", "table", "tb")}
               k["named"] = len([g for g in b.get("guests") or [] if (g or {}).get("name", "").strip()])
+              p = b.get("pre")
+              k["app"] = b.get("app")
+              if isinstance(p, dict):
+                  k["pre"] = {f: p.get(f) for f in ("by", "ver", "when", "printedAt", "sent")}
+                  k["pre"]["items"] = [[x.get("q"), x.get("n"), bool(x.get("of"))] for x in p.get("items") or []]
+                  a = call(f"/rest/v1/t57_docs?coll=eq.preapp&id=eq.{b['ref']}&select=data", headers=A) if b.get("ref") else []
+                  k["pre"]["app_saved"] = [(r["data"] or {}).get("ver") for r in a or []]
               return k
           out = {"plan": []}
           for r in call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{DAY}&select=updated_at,data", headers=A) or []:
