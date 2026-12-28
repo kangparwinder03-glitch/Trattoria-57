@@ -367,6 +367,7 @@ body.ch #stage,body.ch footer,body.ch .datenav,body.mode-chef .vsw{display:none!
 #chef .plrow{padding:13px 14px;gap:16px}#chef .plrow .tm{font-size:30px;min-width:74px}#chef .comain{flex:1;min-width:0}#chef .comain>b{font-size:19px}#chef .comain>small{display:block;font-size:16px;color:#5d5640}
 #chef .plnote{font-size:16px;margin:4px 0 0}#chef .plnote.alg{color:var(--wine);font-weight:800}
 #chef .plbody{font-size:19px}#chef .plbody h5{font-size:16px}#chef .plbody li small{font-size:16px}
+#chef .pweb{font-size:13px;padding:2px 10px}
 #chef .chn{display:inline-block;margin-left:4px;background:var(--olive-dk);color:#fff;font-size:13px;font-weight:800;border-radius:99px;padding:2px 10px;white-space:nowrap}
 .sbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .sbar h2{margin:0;font-family:Cinzel,Georgia,serif;font-size:16px;letter-spacing:3px;margin-right:auto}
@@ -6074,7 +6075,7 @@ function renderPreList(){if(xKind!=="prelist"||!plDays)return;
   $("xSub").textContent=tabs?`${tabs} booking${tabs===1?"":"s"} · ${dishes} dishes, from today on. Tap one to see the dishes.`:"Every table that has pre-ordered food, from today on.";
   $("xBody").innerHTML=(plBad?`<div class="note">⚠ Can't check for new pre-orders: no internet. This may be out of date.</div>`:"")+(html||(plBad?"":`<p class="trial">No pre-orders from today on. They show here as soon as a table has one.</p>`))}
 // the dishes the kitchen ticket has, under each guest's name when there are names (the table's shared ones last)
-function plDishes(p){const by=new Map();kitItems(p.items.filter(i=>!i.v)).forEach(i=>{const g=i.g||"";if(!by.has(g))by.set(g,[]);by.get(g).push(i)});
+function plDishes(p){const by=new Map();kitItems(p.items.filter(i=>!i.v).map(i=>String(i.note||"").length>=120?Object.assign({},i,{note:preSaid(i)}):i)).forEach(i=>{const g=i.g||"";if(!by.has(g))by.set(g,[]);by.get(g).push(i)});
   const named=[...by.keys()].some(Boolean),shared=by.get("");by.delete("");const L=[...by.entries()];if(shared)L.push([named?"🍽 Table (shared)":"",shared]);
   return L.map(([g,l])=>`${g?`<h5>${esc(g)}</h5>`:""}<ul>${l.map(i=>`<li>${i.q||1} × ${esc(i.n)}${i.note?`<small${isAlg(i.note)?` class="alg"`:""}>${esc(i.note)}</small>`:""}</li>`).join("")}</ul>`).join("")}
 
@@ -6097,8 +6098,8 @@ function renderChef(){if(view!=="chef")return;
   $("chNA").textContent=nA;$("chNP").textContent=nP;
   $("chList").innerHTML=(chBad?`<div class="note">⚠ No internet: this may be out of date.</div>`:"")+(html||(chBad?"":`<p class="trial">${chF==="pre"?"No pre-orders from today on.":"No bookings from today on."} New ones show here by themselves.</p>`))}
 function chCard(k,x){const b=x.b,p=b.pre,id=chF+"|"+k+"|"+x.ref,on=!!p&&(chF==="pre")!==chFlip.has(id),n=partyOf(b),st=p?plState(k,x):null;
-  const main=`<span class="tm">${esc(b.time||"—")}</span><span class="comain"><b>${esc(gnameLong(x.g))}${p?` <span class="chn">🍽 ${preCount(p)} dishes</span>`:""}</b>
-    <small>${esc((b.guests[0]&&b.guests[0].name)||"Guest")} · ${n} guest${n===1?"":"s"}</small>${b.notes?`<span class="plnote${isAlg(b.notes)?" alg":""}" style="display:block">${esc(b.notes)}</span>`:""}${b.status==="pending"||p?`<span class="coflags">${b.status==="pending"?`<em class="aost">Not confirmed yet</em> `:""}${p?`<em class="aost ${st[0]}">${esc(st[1])}</em>`:""}</span>`:""}</span>`;
+  const main=`<span class="tm">${esc(b.time||"—")}</span><span class="comain"><b>${esc(gnameLong(x.g))}${p?` <span class="chn">🍽 ${preCount(p)} dishes</span>${preWebTag(p)}`:""}</b>
+    <small>${esc((b.guests[0]&&b.guests[0].name)||"Guest")} · ${n} guest${n===1?"":"s"}${p&&p.by&&!p.web?" · taken by "+esc(p.by):""}</small>${b.notes?`<span class="plnote${isAlg(b.notes)?" alg":""}" style="display:block">${esc(b.notes)}</span>`:""}${b.status==="pending"||p?`<span class="coflags">${b.status==="pending"?`<em class="aost">Not confirmed yet</em> `:""}${p?`<em class="aost ${st[0]}">${esc(st[1])}</em>`:""}</span>`:""}</span>`;
   return `<div class="plcard${on?" on":""}">${p?`<button class="plrow" data-ch="${esc(id)}" aria-expanded="${on}">${main}<i class="plar">›</i></button>`:`<div class="plrow">${main}</div>`}${on?`<div class="plbody">${plDishes(p)}${p.note?`<p class="plnote${isAlg(p.note)?" alg":""}">Note: ${esc(p.note)}</p>`:""}</div>`:""}</div>`}
 $("chef").addEventListener("click",e=>{
   const f=e.target.closest("[data-chf]");if(f){chF=f.dataset.chf;renderChef();$("chef").scrollTop=0;return}
@@ -7918,6 +7919,7 @@ $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
     if(same)ask("This pre-order looks like it's already been sent",`Order ${same.no||""} at ${timeOf(same.createdAt)} already has these dishes. Send them all again?`,go);else go();return}
 });
 // the ticket: big and bold so it can't be mistaken for tonight's orders
+const preSaid=i=>{let kn=kitNote(i.note);if(String(i.note||"").length>=120)kn=sayOnce(kn.split(/,\s*/).slice(0,-1),[...(Array.isArray(i.pc)?i.pc:[]),i.px||""].join(", ")).join(", ");return kn};   // a dish's full note, for the ticket and the pre-order lists
 function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.filter(i=>!i.v&&!kitSkip(i,p.items)&&(!isDeal(i.n)||dealSaid(i)));
   const crs=i=>{const c=courseOf(i.n);return i.wm&&c==="s"?"m":i.ws&&c==="m"?"s":c};
@@ -7935,9 +7937,8 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   L.push(PL.rule());
   // the note already holds every tapped option and typed word (24 Dec 2026: they used to print again on their own lines).
   // Only a note cut off at its 120-letter limit gets the missing ones added back
-  const said=i=>{let kn=kitNote(i.note);if(String(i.note||"").length>=120)kn=sayOnce(kn.split(/,\s*/).slice(0,-1),[...(Array.isArray(i.pc)?i.pc:[]),i.px||""].join(", ")).join(", ");return kn};
   const bar=i=>!!ITEMS[i.n]&&ITEMS[i.n].station==="bar";
-  L.push(...kitDishes(items.map(i=>({q:i.q,name:bar(i)?barName(i):kitchenEn(i.n),g:i.g,note:said(i),c:bar(i)?"b":crs(i)||"m"}))));
+  L.push(...kitDishes(items.map(i=>({q:i.q,name:bar(i)?barName(i):kitchenEn(i.n),g:i.g,note:preSaid(i),c:bar(i)?"b":crs(i)||"m"}))));
   L.push(PL.rule());
   // named guests (from the app or the till's 👤 tabs): who's having what, so each plate goes to the right person
   const who=preWho(p);if(who.length){L.push(PL.head("WHO HAS WHAT"));
@@ -8608,7 +8609,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261228113500";const APP_VER=175;   // both stamped by the publish script
+const APP_BUILD="20261228114000";const APP_VER=176;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
