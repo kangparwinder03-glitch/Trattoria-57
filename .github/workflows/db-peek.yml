@@ -25,12 +25,20 @@ jobs:
           from zoneinfo import ZoneInfo
           day = (datetime.now(ZoneInfo("Europe/London")) - timedelta(hours=5)).strftime("%Y-%m-%d")
           hm = lambda ms: datetime.fromtimestamp((ms or 0) / 1000, ZoneInfo("Europe/London")).strftime("%H:%M")
-          print("== deals (read only)")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.menu&select=data", headers=A) or []:
-              for d in (r["data"] or {}).get("deals", []): print(json.dumps(d, ensure_ascii=False))
-          print("== table orders today (read only, no names)")
-          for r in call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) or []:
-              d = r["data"] or {}
-              if d.get("web"): continue
-              print(r["id"], "T", d.get("tables"), "pno", d.get("pno"), "sent", hm(d.get("createdAt")), "upd", hm(d.get("updatedAt")), "CLOSED" if d.get("closed") else "open", d.get("paid"), "discAmt", d.get("discAmt"), "discBy", d.get("discBy"), "pays", [p.get("a") for p in d.get("pays") or []], "dls", [x.get("n") for x in d.get("dls") or []])
-              for x in d.get("items") or []: print("    ", x.get("q"), x.get("n"), x.get("p"), "VOID" if x.get("v") else "", "dm" if x.get("dm") else "", "lid" if x.get("lid") else "", "of" if x.get("of") else "", "NOTPICKED " + x["note"][12:60] if str(x.get("note", "")).startswith("NOT PICKED") else "")
+          import urllib.parse
+          def show(r):
+              d = r["data"]; print(r["id"], d.get("label"), d.get("tables"), "sent", hm(d.get("createdAt")), "CLOSED" if d.get("closed") else "open", d.get("paid"), "pays", [p.get("a") for p in d.get("pays") or []], "dls", [(x["i"], x["p"]) for x in d.get("dls") or []])
+              for x in d["items"]: print("    ", x["q"], x["n"], x["p"], "VOID" if x.get("v") else "", x.get("dm") or "")
+          def get(): return [r for r in call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) if not r["data"].get("closed") and not r["data"].get("pickup")]
+          rows = get(); print("== open before"); [show(r) for r in rows]
+          # owner, 28 Dec 20:58: table 9 should have 3 Monday deals. The garlic pizza is the third starter.
+          hit = [r for r in rows if r["id"] == "tmy7rd6bc5bzgk" and r["data"].get("label") == "Table 9" and not r["data"].get("pays")]
+          if len(hit) != 1: raise SystemExit("not table 9 / not open: nothing changed")
+          r = hit[0]; items = r["data"]["items"]
+          g = [x for x in items if x["n"] == "Pizza all'Aglio e Pomodoro" and not x.get("v") and x["q"] == 1]
+          live = sum(x["q"] for x in items if not x.get("v") and (x.get("dm") or {}).get("monday") == 1); mains = sum(x["q"] for x in items if not x.get("v") and (x.get("dm") or {}).get("monday") == 2)
+          if len(g) != 1 or g[0].get("dm") or live != 2 or mains != 3: raise SystemExit(f"order is different now ({live} starters, {mains} mains): nothing changed")
+          g[0]["dm"] = {"monday": 1}; r["data"]["updatedAt"] = int(time.time() * 1000)
+          # only if nobody has touched this order since it was read
+          out = call("/rest/v1/t57_docs?coll=eq.tickets&id=eq." + r["id"] + "&updated_at=eq." + urllib.parse.quote(r["updated_at"]), {"data": r["data"], "updated_at": datetime.now(ZoneInfo("UTC")).isoformat()}, "PATCH", {**A, "Prefer": "return=representation"})
+          print("changed", len(out or [])); time.sleep(3); print("== open after"); [show(r) for r in get()]
