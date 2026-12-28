@@ -3047,6 +3047,8 @@ const keyOf=n=>(ITEMS[n]&&ITEMS[n].key)||n;
 function curName(n){const R=menuOv.ren||{},k=(menuOv.was||{})[n]||n;if(R[k])return R[k];
   const m=String(k).match(/^(.*) \(Starter\)$/);return m&&R[m[1]]?R[m[1]]+STARTER_SIZE:k}
 const enTag=n=>{const k=keyOf(n),e0=EN_SHOW[k]||(ITEMS[n]&&ITEMS[n].en),e=e0&&k!==n&&e0.toLowerCase()===String(n).toLowerCase()?"":e0;return e?` <i class="enn"># ${esc(e)}</i>`:""};
+// in a deal's choices (Monday Special…) there is no English line underneath, so every dish with an English name shows it, wings and ribs too
+const dealEnTag=n=>{const b=pastaStarterOf(n)||n,k=keyOf(b),e=KIT_EN[k]||(ITEMS[b]&&ITEMS[b].en)||"";return e&&e.toLowerCase()!==String(b).toLowerCase()?` <i class="enn"># ${esc(e)}</i>`:""};
 const IT_OF={};for(const k in EN_OF)IT_OF[EN_OF[k]]=k;          // English name → Italian (menu shows Italian, English underneath)
 const enName=n=>IT_OF[n]||n;                                  // English name saved by v15–v21 (prices, stock lists…) → today's Italian one
 function itName(n){const it=ITEMS[n];if(it&&it.half)return halfName(itName(it.half[0]),itName(it.half[1]));
@@ -3328,7 +3330,7 @@ function dealPopHtml(n){const P=ord.pop,L=P.cur,D=ITEMS[n].deal,dl=L&&L.dl||{},d
     const kid=pick&&L?c.find(x=>x.of===L.lid&&x.ds===i):null,have=new Set(kid&&kid.pc||[]);
     const sub=pick&&CHOICES[pick]?`<div class="pq choice dsub"><span>${esc(pick)}?</span>${CHOICES[pick].map(t=>`<button data-dsub="${i}" data-v="${esc(t)}" class="ch${have.has(t)?" on":""}">${esc(t)}</button>`).join("")}</div>`:"";
     const cus=kid?dealCusHtml(D,P,kid,i,pick):"";
-    return `<div class="pq choice dslot"><span>${esc(s.l||"Choice "+(i+1))}?</span>${ch.map(t=>{const out=outSet.has(t);return `<button data-dpk="${i}" data-v="${esc(t)}" class="ch${pick===t?" on":""}${out?" dout":""}"${out?" disabled":""}>${esc(t)}${out?" · OUT":""}</button>`}).join("")}${ch.length?"":`<em class="dnone">Nothing on the menu for this choice — check Deals &amp; offers</em>`}</div>`+sub+cus}).join("");
+    return `<div class="pq choice dslot"><span>${esc(s.l||"Choice "+(i+1))}?</span>${ch.map(t=>{const out=outSet.has(t);return `<button data-dpk="${i}" data-v="${esc(t)}" class="ch${pick===t?" on":""}${out?" dout":""}"${out?" disabled":""}>${esc(t)}${dealEnTag(t)}${out?" · OUT":""}</button>`}).join("")}${ch.length?"":`<em class="dnone">Nothing on the menu for this choice — check Deals &amp; offers</em>`}</div>`+sub+cus}).join("");
   const ad=(D.addons||[]).length?`<div class="pq mix"><span>Add-ons?</span>${D.addons.map(a=>{const an=dealAddonName(a,D);return `<button data-dad="${esc(an)}" class="mx${dx[an]?" on":""}">${esc(a.n)} <small>+${money(priceOf(an))}</small></button>`}).join("")}</div>`:"";
   return `<div class="mipop deal">${dealOn(D)?"":`<div class="dwarn">⚠ ${esc(D.n)} is for ${esc(dealWhen(D))} — it isn't on right now</div>`}${rows}${ad}
     <div class="pqrow"><input data-pn data-ac="note" placeholder="Anything else for this deal?" maxlength="80" value="${esc(L&&L.px||"")}"><button class="pdone" data-pdone>✓ Done</button></div></div>`}
@@ -8609,7 +8611,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261228114000";const APP_VER=176;   // both stamped by the publish script
+const APP_BUILD="20261228173213";const APP_VER=177;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
