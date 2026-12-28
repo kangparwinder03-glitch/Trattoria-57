@@ -9,9 +9,10 @@
 -- every other booking on it is at least one sitting away (Settings → sitting length, 1h30 unless changed).
 -- On a table that already has a booking, the website one goes in as a later booking ("Next 19:00" on the floor plan)
 -- and moves up by itself when the table frees, exactly as when staff add a later booking.
--- Today, a table with an open order counts as taken for one sitting from now. Bar tables 1 to 7 are kept for walk-ins.
+-- Today, a table with an open order counts as taken for one sitting from now. Bar 1, 2 and 3 are never booked online.
 -- Bar 8 and Bar 9 are offered online too (27 Dec 2026): each on its own for up to 4, or the two joined for 5 or 6. The join is
--- for that booking's time only, and a restaurant table of the same size goes first.
+-- for that booking's time only. The bar is the last resort (owner, 28 Dec 2026): it's used only when no restaurant table that
+-- fits is free at that time, whatever its size. Then Bar 8 and 9 go first, then Bar 7, 6, 5 and 4 in that order, for 1 or 2 people.
 -- If nothing fits, the website asks the customer to pick another time or call. It can never overbook.
 --
 -- The website can't read anything or change anything else. It only gets back the booking's reference (booked), "full" or "no".
@@ -157,7 +158,9 @@ declare
   ulist jsonb; u jsonb; ids int[]; used int[] := '{}'; i int; s int; lead int;
   busy int[] := '{}';                       -- tables with an open order today
   bar8 constant int := 8; bar9 constant int := 9;   -- Bar 8 and Bar 9
-  best_lead int := 0; best_seats int := 999; best_bar boolean := false; best_name text; best_ids int[]; is_bar boolean;
+  bar2s constant int[] := array[7,6,5,4];           -- the bar tables used after those, in this order, for 1 or 2 people only
+  rank int; best_rank int := 0;                     -- 0 = restaurant, 1 = Bar 8 / 9, 2 and up = the rest of the bar in order
+  best_lead int := 0; best_seats int := 999; best_name text; best_ids int[];
   booking jsonb; qid text; key text; code text := ''; dup text;
   refused constant jsonb := '{"r":"no"}';
   cap jsonb;
@@ -257,17 +260,24 @@ begin
     ulist := ulist || jsonb_build_array(jsonb_build_array(bar8), jsonb_build_array(bar9), jsonb_build_array(bar8, bar9));
   end if;
 
-  -- the smallest free unit that fits (ties: the restaurant before the bar, then the lowest table number)
+  -- then Bar 7, 6, 5 and 4, each on its own. One that staff joined to another table stays for staff.
+  foreach i in array bar2s loop
+    if not (i = any(used)) then ulist := ulist || jsonb_build_array(jsonb_build_array(i)); end if;
+  end loop;
+
+  -- the smallest free restaurant unit that fits (ties: the lowest table number); the bar only when no restaurant one is free (by rank)
   for u in select * from jsonb_array_elements(ulist) loop
     select array_agg(x::int order by x::int) into ids from jsonb_array_elements_text(u) as x;
     if ids is null then continue; end if;
-    is_bar := ids <@ array[bar8, bar9];
-    if not is_bar and not (ids <@ dining) then continue; end if;      -- a group with any other bar table in it stays for staff
+    rank := case when ids <@ dining then 0 when ids <@ array[bar8, bar9] then 1
+                 when array_length(ids, 1) = 1 then 1 + array_position(bar2s, ids[1]) end;
+    if rank is null then continue; end if;      -- a group with any other bar table in it stays for staff
     lead := ids[1];
     s := (select sum(seats[x]) from unnest(ids) as x);
-    if is_bar and array_length(ids, 1) = 2 then s := 6; end if;    -- Bar 8 + 9 joined: up to 6 online (owner, 27 Dec 2026)
+    if rank = 1 and array_length(ids, 1) = 2 then s := 6; end if;    -- Bar 8 + 9 joined: up to 6 online (owner, 27 Dec 2026)
+    if rank > 1 then s := 2; end if;                               -- Bar 7, 6, 5, 4: bookings of 2 only (Bar 4 has 4 seats)
     if 16 = any(ids) and 17 = any(ids) then s := s + 2; end if;   -- tables 6 + 7 pushed together seat 10, not 8
-    if s < n or s > best_seats or (best_lead > 0 and s = best_seats and (is_bar, lead) > (best_bar, best_lead)) then continue; end if;
+    if s < n or (best_lead > 0 and (rank, s, lead) > (best_rank, best_seats, best_lead)) then continue; end if;
     -- open order on it today: taken for one sitting from now
     if ids && busy and tm < now_m + turn then continue; end if;
     -- any booking on it (on the table now, or later on) less than one sitting away.
@@ -291,11 +301,11 @@ begin
              or (b ->> 'time') !~ '^\d\d:\d\d$'                          -- a booking with no time blocks the whole day
              or abs(substr(b ->> 'time', 1, 2)::int * 60 + substr(b ->> 'time', 4, 2)::int - tm) < turn)
     ) then continue; end if;
-    best_seats := s; best_lead := lead; best_bar := is_bar; best_ids := ids;
+    best_seats := s; best_lead := lead; best_rank := rank; best_ids := ids;
   end loop;
 
   if best_lead > 0 then
-    best_name := case when best_bar then 'Bar ' || (select string_agg(x::text, ' + ' order by x) from unnest(best_ids) as x) else 'Table ' || replace(replace(replace(
+    best_name := case when best_rank > 0 then 'Bar ' || (select string_agg(x::text, ' + ' order by x) from unnest(best_ids) as x) else 'Table ' || replace(replace(replace(
       (select string_agg(names[x], '+' order by x) from unnest(best_ids) as x), '4A+4B', '4'), '10A+10B', '10'), '11A+11B', '11') end;
   end if;
 
@@ -318,9 +328,9 @@ begin
     'status', 'confirmed', 'sentOwner', 0, 'sentCustomer', 0, 'reminded', 0, 'web', true)
     || case when code <> '' then jsonb_build_object('ref', code) else '{}'::jsonb end
     || case when r ->> 'from' = 'app' then '{"app": true}'::jsonb else '{}'::jsonb end;   -- booked in the app: it's already there
-  -- how Bar 8 and Bar 9 stand now: does this booking's table (or join) match it, with nobody on it yet?
-  if best_bar and (exists (select 1 from unnest(best_ids) as x where jsonb_typeof(bk -> x::text) = 'object')
-       or exists (select 1 from jsonb_array_elements(grp) as g where jsonb_typeof(g) = 'array' and (g @> to_jsonb(bar8) or g @> to_jsonb(bar9)))
+  -- how the bar tables stand now: does this booking's table (or join) match it, with nobody on it yet?
+  if best_rank > 0 and (exists (select 1 from unnest(best_ids) as x where jsonb_typeof(bk -> x::text) = 'object')
+       or exists (select 1 from jsonb_array_elements(grp) as g where jsonb_typeof(g) = 'array' and exists (select 1 from unnest(best_ids) as x where g @> to_jsonb(x)))
           <> (array_length(best_ids, 1) = 2)) then
     -- no: it goes in line with its own tables ("tb"), and the tablets join or split them when its turn comes
     qid := 'w' || to_hex((extract(epoch from now()) * 1000)::bigint) || substr(md5(random()::text), 1, 4);
