@@ -3114,7 +3114,7 @@ const limOn=()=>!!(menuOv.lim&&menuOv.lim.on);
 const limBase=k=>String(k).replace(/ \(Starter\)$/,"");   // a starter-size pasta follows its pasta; pizza & pasta extras follow whatever is left
 const limFixed=k=>isPizzaAddon(k);
 const showCat=k=>(!limOn()||BAR_CATS.has(k)||secList(k).some(([n])=>!limFixed(n)))&&showCat0(k);
-const showCat0=k=>isOwnSec(k)?!ownSec(k).off&&secList(k).length>0:(k!=="Specials"&&k!=="Deals")||catHas(k);
+const showCat0=k=>isOwnSec(k)?!ownSec(k).off&&secList(k).length>0:k!=="Deals"&&(k!=="Specials"||catHas(k));   // Deals: no tab, they go on by themselves
 const firstFood=()=>CATS.find(k=>!BAR_CATS.has(k)&&!isOwnSec(k)&&catHas(k)&&showCat(k))||CATS.find(k=>!BAR_CATS.has(k)&&showCat(k))||CATS.find(k=>!BAR_CATS.has(k));
 const ITEMS={};MENU.forEach(([cat,list])=>list.forEach(([n,p,d])=>{ITEMS[n]={n,p,d,cat,station:BAR_CATS.has(cat)?"bar":"kitchen"}}));
 // ---- half & half pizzas: "½ Margherita / ½ Diavola", charged at the dearer of the two ----
@@ -3185,13 +3185,13 @@ function acFix(inp){const v=inp.value,m=v.match(/^(.*?)([A-Za-zÀ-ÿ']{3,})([\s,
   const w=acNorm(m[2]),d=acDict();if(d.has(w))return;const max=w.length>=6?2:1;let best=null,bd=max+1;
   for(const [k,orig] of d){if(k.length<3)continue;const x=lev(w,k,max);if(x<bd||(x===bd&&best&&k.length===w.length&&best.length!==w.length)){bd=x;best=k}}
   if(best&&bd<=max){const fixed=/^[A-Z]/.test(m[2])?best[0].toUpperCase()+best.slice(1):best;inp.value=m[1]+fixed+m[3];try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}inp._fixed=m[2]+"→"+fixed}}
-function menuMatch(q){q=acNorm(q.trim());if(!q)return [];const rows=MENU.flatMap(([k,l])=>l.filter(x=>!setDish(x[0])).map(x=>[x[0],x[1],k+(x[2]?" · "+x[2]:"")]));
+function menuMatch(q){q=acNorm(q.trim());if(!q)return [];const rows=MENU.flatMap(([k,l])=>(k==="Deals"?[]:l).filter(x=>!setDish(x[0])).map(x=>[x[0],x[1],k+(x[2]?" · "+x[2]:"")]));
   const txt=r=>acNorm(r[0]+" "+r[2]+" "+(EN_OF[keyOf(r[0])]||""));let hit=rows.filter(r=>txt(r).includes(q));if(hit.length)return hit;
   // nothing exact: forgive typos word by word ("margarita" → Margherita, "lasagne" → Lasagna)
   const qw=q.split(/\s+/).filter(Boolean);return rows.filter(r=>{const ws=txt(r).split(/[\s,·&()\/']+/).filter(Boolean);
     return qw.every(a=>ws.some(b=>b.startsWith(a)||lev(a,b.slice(0,Math.max(a.length,b.length)),a.length>=6?2:1)<=(a.length>=6?2:1)||(a.length>=4&&lev(a,b.slice(0,a.length),1)<=1)))})}
 function acBest(v,kind){if(!v||/\s$/.test(v)&&kind!=="note")return "";
-  if(kind==="search"){const lv=acNorm(v),names=[...MENU.flatMap(c=>c[1].map(x=>x[0])),...Object.values(EN_OF)];
+  if(kind==="search"){const lv=acNorm(v),names=[...MENU.flatMap(c=>c[0]==="Deals"?[]:c[1].map(x=>x[0])),...Object.values(EN_OF)];
     const h=names.filter(n=>acNorm(n).startsWith(lv)&&n.length>v.length).sort((a,b)=>a.length-b.length)[0]||names.map(n=>n.split(/\s+/)).flat().filter(w=>acNorm(w).startsWith(acNorm(v.split(/\s+/).pop()))&&w.length>v.split(/\s+/).pop().length).sort((a,b)=>a.length-b.length).map(w=>v.replace(/\S+$/,"")+w)[0];
     return h&&acNorm(h).startsWith(lv)?v+h.slice(v.length):""}
   if(kind==="custom"){const lv=v.toLowerCase();return cuSuggest(v).find(x=>x.toLowerCase().startsWith(lv)&&x.length>v.length)||""}
@@ -3335,6 +3335,63 @@ function dealPopHtml(n){const P=ord.pop,L=P.cur,D=ITEMS[n].deal,dl=L&&L.dl||{},d
   const ad=(D.addons||[]).length?`<div class="pq mix"><span>Add-ons?</span>${D.addons.map(a=>{const an=dealAddonName(a,D);return `<button data-dad="${esc(an)}" class="mx${dx[an]?" on":""}">${esc(a.n)} <small>+${money(priceOf(an))}</small></button>`}).join("")}</div>`:"";
   return `<div class="mipop deal">${dealOn(D)?"":`<div class="dwarn">⚠ ${esc(D.n)} is for ${esc(dealWhen(D))} — it isn't on right now</div>`}${rows}${ad}
     <div class="pqrow"><input data-pn data-ac="note" placeholder="Anything else for this deal?" maxlength="80" value="${esc(L&&L.px||"")}"><button class="pdone" data-pdone>✓ Done</button></div></div>`}
+// ---- deals go on by themselves (owner, 28 Dec 2026): no Deals tab any more. When everything in a deal is on the same table (or takeaway),
+// in any round, the bill takes the difference off: 3 starters + 3 pastas/pizzas + 3 desserts on a £25 deal = £75. The dearest dishes go in the deal.
+// Each order is stamped when it's sent: t.dls = the deals on at that moment, x.dm = which choices of each deal a dish fits ({dealId:bits}).
+// So a dessert after the deal's closing time still counts, and changing or deleting a deal never changes an old bill.
+// Set menus whose dishes have no price of their own (Christmas) are still picked by hand.
+function dealAuto(D,t){if(!D.on||!D.n||!(D.p>0)||!D.slots.length||!dealOn(D,t))return false;
+  // a New Year deal is saved as "every Thursday": by itself it only goes on on 31 December and 1 January
+  if(/new\s*year/i.test(D.n)){const d=new Date(t.getTime()-5*3600e3),k=(d.getMonth()+1)*100+d.getDate();return k===1231||k===101}return true}
+function dealBits(D){const sets=D.slots.map(s=>new Set(dealChoices(s)));
+  return n=>{const it=ITEMS[n];if(!it||it.custom||it.deal||isPizzaAddon(limBase(n)))return 0;
+    return sets.reduce((a,S,i)=>a|((it.half?it.half.every(h=>S.has(h)):S.has(n))?1<<i:0),0)}}
+const sameOrder=t=>tickets.filter(x=>!x.closed&&!x.hold&&!x.rejected&&x.id!==t.id&&(t.pickup?x.pickup&&x.pno===t.pno&&!x.web:!x.pickup&&x.tables.some(i=>(t.tables||[]).includes(i))));
+function dealStamp(t,when,sib){const now=when||new Date(),dls=[],have=new Set();
+  (sib||sameOrder(t)).slice().sort((a,b)=>a.createdAt-b.createdAt).forEach(x=>(x.dls||[]).forEach(d=>{if(!have.has(d.i)){have.add(d.i);dls.push(d)}}));   // on when the table started = still on
+  dealsNow().forEach(D=>{if(!have.has(D.id)&&dealAuto(D,now)){have.add(D.id);dls.push({i:D.id,n:D.n,p:D.p,s:D.slots.length})}});
+  const fits=dls.map(d=>{const D=dealsNow().find(x=>x.id===d.i&&x.slots.length===d.s);return D?[d.i,dealBits(D)]:null}).filter(Boolean);
+  t.items=t.items.map(x=>{const y=Object.assign({},x);delete y.dm;if(y.v||!(y.p>0))return y;const m={};fits.forEach(([i,f])=>{const b=f(y.n);if(b)m[i]=b});if(Object.keys(m).length)y.dm=m;return y});
+  if(dls.length)t.dls=dls;else delete t.dls;return t}
+function cleanDls(a){if(!Array.isArray(a))return null;const o=a.slice(0,30).map(d=>d&&typeof d==="object"?{i:str(d.i,24),n:str(d.n,40),p:Math.max(0,Math.min(999,+d.p||0)),s:Math.max(0,Math.min(5,Math.floor(+d.s)||0))}:null).filter(d=>d&&d.i&&d.n&&d.p&&d.s);return o.length?o:null}
+function cleanDm(m){if(!m||typeof m!=="object"||Array.isArray(m))return null;const o={};Object.keys(m).slice(0,30).forEach(k=>{const b=Math.floor(+m[k])||0;if(k&&b>0&&b<32)o[str(k,24)]=b});return Object.keys(o).length?o:null}
+// the best way to fill k of one deal: dearest dishes first, each in one choice it fits (swapping round when a dish fits two)
+function dealFill(us,id,s,k){const slots=Array.from({length:s},()=>[]);
+  const put=(u,seen)=>{for(let j=0;j<s;j++){if(!(u.m[id]>>j&1)||seen.has(j))continue;seen.add(j);
+      if(slots[j].length<k){slots[j].push(u);return true}
+      for(let w=0;w<slots[j].length;w++){const o=slots[j][w];if(put(o,seen)){slots[j][w]=u;return true}}}return false};
+  let n=0;for(const u of us){if(n===k*s)break;if(put(u,new Set()))n++}
+  return n===k*s?slots:null}
+const dealMemo=new Map();
+// which deals are on these orders: rows [{n,k,off}] for the bill, and per dish what each deal takes off (a) and how much of a deal it is (u)
+function dealCalc(live,tko){const defs=[],seen=new Set();live.forEach(t=>(t.dls||[]).forEach(d=>{if(!seen.has(d.i)){seen.add(d.i);defs.push(d)}}));
+  if(!defs.length)return null;const its=[];live.forEach(t=>t.items.forEach(x=>{if(!x.v&&x.dm&&x.p>0&&x.q>=1)its.push(x)}));if(!its.length)return null;
+  const key=JSON.stringify([defs,tko,its.map(x=>[x.dm,x.p,x.q,x.g||"",tko?tkOk(x.n):0])]);let R=dealMemo.get(key);
+  if(!R){let us=[];its.forEach((x,i)=>{for(let q=0;q<x.q;q++)us.push({i,m:x.dm,p:x.p,v:tko&&tkOk(x.n)?x.p*(100-tko)/100:x.p,g:x.g||""})});   // a takeaway only gets the deal when it beats the takeaway discount
+    const rows=[],per=its.map(()=>({}));let left=defs.slice();
+    while(left.length){let best=null;
+      for(const d of left){const gb={};us.forEach(u=>{if(u.g&&u.m[d.i])gb[u.g]=(gb[u.g]||0)|u.m[d.i]});const full=u=>u.g&&gb[u.g]===(1<<d.s)-1?1:0;   // same price: the guest who had the whole deal comes first
+        const c=us.filter(u=>u.m[d.i]).sort((a,b)=>b.v-a.v||full(b)-full(a)||a.i-b.i);let top=null;
+        for(let k=1;k*d.s<=c.length;k++){const sl=dealFill(c,d.i,d.s,k);if(!sl)break;const off=sl.flat().reduce((a,u)=>a+u.v,0)-k*d.p;if(off<=(top?top.off:0)+0.001)break;top={d,k,sl,off}}
+        if(top&&(!best||top.off>best.off))best=top}
+      if(!best)break;const {d,k,sl}=best,sum=sl.flat().reduce((a,u)=>a+u.p,0),used=new Set(sl.flat());
+      rows.push({n:d.n,p:d.p,k,off:Math.round((sum-k*d.p)*100)/100});
+      // every starter in the deal costs the same share of it, every main the same…: separate bills with a whole deal each come to exactly its price
+      sl.forEach(l=>{const share=k*d.p*l.reduce((a,u)=>a+u.p,0)/sum/k;l.forEach(u=>{const o=per[u.i][d.n]||(per[u.i][d.n]={a:0,u:0,c:0});o.a+=u.p-share;o.u+=1/d.s;o.c++})});
+      us=us.filter(u=>!used.has(u));left=left.filter(x=>x!==d)}
+    R={rows,per};if(dealMemo.size>300)dealMemo.clear();dealMemo.set(key,R)}
+  if(!R.rows.length)return null;const by=new Map();its.forEach((x,i)=>{const o={};let any=false;for(const n in R.per[i]){const z=R.per[i][n];o[n]={a:z.a/x.q,u:z.u/x.q,c:z.c/x.q};any=true}if(any)by.set(x,o)});
+  return {rows:R.rows,by}}
+const dealLabel=r=>r.n+(r.k>1?" x"+r.k:"");
+// the order being typed in, together with what this table already sent
+function cartDeal(c){if(!c.length)return {off:0,rows:[]};
+  const act=ord.pre?[]:ordTickets().filter(t=>!t.hold&&!t.rejected),tb=ord.pickup?[]:curGroup();
+  const bt=ord.pre&&bkRef(state,ord.pre.ref),when=ord.pre?new Date(ord.pre.key+"T"+(/^\d\d:\d\d$/.test(bt&&bt.time||"")?bt.time:"18:00")):null;
+  const t={id:"cart",tables:tb,pickup:!!ord.pickup,walk:!!ord.walk,pno:ord.pno||0,createdAt:Date.now()+1e6,tko:ord.pickup&&!ord.walk?tkPct():0,items:c.map(x=>({n:x.n,q:x.q,p:linePrice(x),g:x.g||""}))};
+  dealStamp(t,when,act);if(!t.dls)return {off:0,rows:[]};
+  const A=billOf(act),B=billOf(act.concat(t));return {off:Math.round((B.dealDisc-A.dealDisc)*100)/100,rows:B.deals}}
+const dealRowsHtml=B=>B.deals.map(r=>`<div class="rc-l rc-disc rc-deal"><span>🏷 ${esc(r.n)}${r.k>1?" × "+r.k:""}${r.p?`<i>${r.k>1?r.k+" × ":""}${money(r.p)}</i>`:""}</span><span>−${money(r.off)}</span></div>`).join("");
+const cartDealHtml=X=>X.rows.map(r=>`<div class="hhbar dealbar">🏷 ${esc(r.n)}${r.k>1?" × "+r.k:""} = ${money(r.p*r.k)} · ${money(r.off)} off, goes on by itself</div>`).join("");
 // a later choice (e.g. the coffee): the waiter adds it from the Deals tab when the table asks, free
 function dealLaterRows(){const out=[];dealsNow().forEach(D=>{if(!ITEMS[D.n]||ITEMS[D.n].deal!==D)return;D.slots.forEach((s,i)=>{if(s.later)out.push([D,s,i])})});return out}
 // ---- where a new item goes (owner, 25 Dec 2026): next to the most similar one in its section, not at the bottom ----
@@ -3416,14 +3473,14 @@ let mgrUntil=0;const MGR_GRACE=5*60000;   // after the manager PIN, other manage
 const money=n=>"£"+n.toFixed(2);
 function cleanTicket(id,d){
   if(!d||typeof d!=="object")return null;
-  const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
+  const items=Array.isArray(d.items)?d.items.slice(0,80).map(x=>{const n=str(x&&x.n,80);if(n&&!ITEMS[n])regCustom(n,+(x&&x.p)||0,d.station,"");return Object.assign({n,q:Math.max(1,Math.min(99,Math.floor(+(x&&x.q))||1)),p:Math.max(0,+(x&&x.p)||0),note:str(x&&x.note,120),v:!!(x&&x.v),vr:str(x&&x.vr,40),vb:str(x&&x.vb,40),g:str(x&&x.g,20),c:/^[smd]$/.test(x&&x.c)?x.c:""},x&&x.wm?{wm:true}:{},x&&x.ws?{ws:true}:{},x&&x.en?{en:str(x.en,80)}:{},x&&x.lid?{lid:str(x.lid,40)}:{},x&&x.of?{of:str(x.of,40)}:{},(m=>m?{dm:m}:{})(cleanDm(x&&x.dm)),x&&Array.isArray(x.sh)&&x.sh.length?{sh:[...new Set(x.sh.slice(0,20).map(y=>str(y,20)).filter(Boolean))]}:{})}):[];
   const tables=Array.isArray(d.tables)?d.tables.map(Number).filter(i=>i>=1&&i<=N):[];
   // a takeaway paid on the website is saved with its 15% but not the £ taken off (the till works that out when it takes a payment),
   // so the reports counted it at full price. Same sum as the till's and the website's: food only, per line.
   if(d.web&&d.closed&&d.paid&&!(+d.discAmt>0)&&+d.tko>0){const by={};let off=0;items.forEach(x=>{if(!x.v&&tkOk(x.n)){const k=x.n+"|"+x.p;(by[k]=by[k]||{p:x.p,q:0}).q+=x.q}});
     Object.values(by).forEach(x=>off+=Math.round(x.q*x.p*d.tko+1e-6)/100);off=Math.round(off*100)/100;if(off)d=Object.assign({},d,{discAmt:off,discBy:{["Takeaway "+d.tko+"%"]:off}})}
   return {id,date:str(d.date,10),tables,label:str(d.label,30),items,note:str(d.note,200),
-    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),depSh:cleanDepSh(d.depSh),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web,dlv:str(d.dlv,160),dmi:Math.max(0,+d.dmi||0),dfee:Math.max(0,+d.dfee||0),placed:+d.placed||0};
+    status:FLOW.includes(d.status)?d.status:"new",createdAt:+d.createdAt||0,updatedAt:+d.updatedAt||0,closed:!!d.closed,no:+d.no||0,station:d.station==="bar"?"bar":"kitchen",hold:!!d.hold,qr:!!d.qr,rejected:!!d.rejected,disc:cleanDisc(d.disc),discAmt:Math.max(0,+d.discAmt||0),wait:!!d.wait,printed:+d.printed||0,pickup:!!d.pickup,walk:!!d.walk,pno:Math.max(0,Math.floor(+d.pno)||0),pname:str(d.pname,40),pphone:str(d.pphone,30),pat:/^\d\d:\d\d$/.test(d.pat||"")?d.pat:"",fireAt:+d.fireAt||0,covers:Math.max(0,Math.min(99,Math.floor(+d.covers)||0)),paid:['card','cash','split'].includes(d.paid)?d.paid:'',by:str(d.by,40),byName:str(d.byName,40),pays:cleanPays(d.pays),tips:cleanTips(d.tips),idisc:cleanIdisc(d.idisc),tko:Math.max(0,Math.min(50,+d.tko||0)),discBy:cleanNumMap(d.discBy),depSh:cleanDepSh(d.depSh),paidAt:+d.paidAt||0,collected:!!d.collected,tRec:+d.tRec||0,tPrep:+d.tPrep||0,tSrv:+d.tSrv||0,web:!!d.web,dlv:str(d.dlv,160),dmi:Math.max(0,+d.dmi||0),dfee:Math.max(0,+d.dfee||0),placed:+d.placed||0,...(l=>l?{dls:l}:{})(cleanDls(d.dls))};
 }
 function cleanTips(a){if(!Array.isArray(a))return [];return a.slice(0,40).filter(x=>x&&typeof x==="object"&&+x.a>0).map(x=>Object.assign({a:Math.min(999,Math.round(+x.a*100)/100),m:x.m==="cash"?"cash":"card",at:+x.at||0,who:str(x.who,40)},x.tab?{tab:str(x.tab,20)}:{}))}
 // how many people are on each guest's bill, when the deposit is shared per head ({"Mum and George":2, …}); null = off the whole bill
@@ -3542,7 +3599,7 @@ const idiscLabel=d=>(d.t==="pct"?d.v+"% off":money(d.v)+" off")+(d.r?" · "+d.r:
 function cleanDisc(x){if(!x||typeof x!=="object")return null;const type=["pct","amt","none"].includes(x.type)?x.type:null;if(!type)return null;
   return {type,value:Math.max(0,Math.min(type==="pct"?100:9999,+x.value||0)),reason:str(x.reason,40),note:str(x.note,80),by:str(x.by,40)}}
 // one bill = all live tickets for a table group or a pickup number. Discount lives on the oldest ticket.
-function billOf(list){
+function billOf(list,shared){
   const live=list.filter(t=>!t.hold&&!t.rejected).sort((a,b)=>a.createdAt-b.createdAt);
   const lines={};live.forEach(t=>t.items.forEach(x=>{if(x.v)return;const k=x.n+"|"+x.p;const l=lines[k]||(lines[k]={k,n:x.n,p:x.p,q:0});l.q+=x.q}));
   const sub=live.reduce((a,t)=>a+t.items.reduce((s2,x)=>s2+lv(x),0),0);
@@ -3550,23 +3607,30 @@ function billOf(list){
   if(disc&&disc.type==="none")disc=null;
   // per-item discounts (e.g. pickup deal on pizzas only)
   const idisc=anchor&&anchor.idisc||{};let itemDisc=0;const discBy={};
-  Object.values(lines).forEach(l=>{const g=l.q*l.p,d=idisc[l.k];l.dAmt=0;
+  const tko=live.reduce((m,t)=>t.pickup&&!t.walk?Math.max(m,t.tko||0):m,0);
+  // automatic deals first (shared = one guest's part of a bill: x.mu holds its part of the whole table's deals)
+  const DC=shared?null:dealCalc(live,tko),mu=x=>shared?x.mu:DC&&DC.by.get(x),dr={};
+  Object.values(lines).forEach(l=>{l.mAmt=0;l.mq=0});
+  live.forEach(t=>t.items.forEach(x=>{const m=x.v?null:mu(x);if(!m)return;const l=lines[x.n+"|"+x.p];for(const n in m){const z=m[n];l.mAmt+=z.a*x.q;l.mq+=z.c*x.q;const o=dr[n]||(dr[n]={n,k:0,off:0});o.off+=z.a*x.q;o.k+=z.u*x.q}}));
+  const deals=DC?DC.rows:Object.values(dr).map(o=>({n:o.n,k:Math.abs(o.k-Math.round(o.k))<0.01?Math.round(o.k):0,off:Math.round(o.off*100)/100})).filter(o=>Math.abs(o.off)>0.004);
+  const dealDisc=Math.round(deals.reduce((a,o)=>a+o.off,0)*100)/100;deals.forEach(o=>discBy[o.n]=(discBy[o.n]||0)+o.off);
+  Object.values(lines).forEach(l=>{const g=l.q*l.p-l.mAmt,d=idisc[l.k];l.dAmt=0;
     if(d){l.d=d;l.dAmt=Math.round((d.t==="pct"?g*d.v/100:Math.min(g,d.v))*100)/100;itemDisc+=l.dAmt;const r=d.r||"Item discount";discBy[r]=(discBy[r]||0)+l.dAmt}
     l.net=g-l.dAmt});
   itemDisc=Math.round(itemDisc*100)/100;
   // automatic takeaway discount: off food lines only (not drinks, sauces, sides or deals) (and lines that already have their own discount)
-  const tko=live.reduce((m,t)=>t.pickup&&!t.walk?Math.max(m,t.tko||0):m,0);let autoDisc=0;
-  Object.values(lines).forEach(l=>{l.aAmt=0;if(tko&&!l.d&&tkOk(l.n)){l.aAmt=Math.round(l.q*l.p*tko+1e-6)/100;l.net-=l.aAmt;autoDisc+=l.aAmt}});
+  let autoDisc=0;
+  Object.values(lines).forEach(l=>{l.aAmt=0;if(tko&&!l.d&&tkOk(l.n)){l.aAmt=Math.round(Math.max(0,l.q-l.mq)*l.p*tko+1e-6)/100;l.net-=l.aAmt;autoDisc+=l.aAmt}});
   autoDisc=Math.round(autoDisc*100)/100;if(autoDisc){const r="Takeaway "+tko+"%";discBy[r]=(discBy[r]||0)+autoDisc}
-  const base=sub-itemDisc-autoDisc;
+  const base=Math.round((sub-dealDisc-itemDisc-autoDisc)*100)/100;
   let orderDiscAmt=0;if(disc)orderDiscAmt=disc.type==="pct"?Math.round(base*disc.value)/100:Math.min(base,disc.value);
   orderDiscAmt=Math.round(orderDiscAmt*100)/100;if(orderDiscAmt){const r=disc.reason||"Discount";discBy[r]=(discBy[r]||0)+orderDiscAmt}
-  const discAmt=Math.round((itemDisc+autoDisc+orderDiscAmt)*100)/100;
+  const discAmt=Math.round((dealDisc+itemDisc+autoDisc+orderDiscAmt)*100)/100;
   const total=Math.max(0,Math.round((sub-discAmt)*100)/100);
   const pays=anchor?anchor.pays||[]:[];const paidSoFar=Math.round(pays.reduce((a,x)=>a+x.a,0)*100)/100;
   const itPaid={};pays.forEach(x=>Object.entries(x.it||{}).forEach(([k,q])=>itPaid[k]=(itPaid[k]||0)+q));
   const tips=anchor?anchor.tips||[]:[];
-  return {live,tips,lines:Object.values(lines),sub,disc,discAmt,itemDisc,autoDisc,tko,orderDiscAmt,discBy,idisc,total,anchor,pays,paidSoFar,itPaid,left:Math.max(0,Math.round((total-paidSoFar)*100)/100)};
+  return {live,tips,lines:Object.values(lines),sub,base,deals,dealDisc,dealBy:DC&&DC.by,disc,discAmt,itemDisc,autoDisc,tko,orderDiscAmt,discBy,idisc,total,anchor,pays,paidSoFar,itPaid,left:Math.max(0,Math.round((total-paidSoFar)*100)/100)};
 }
 const discLabel=d=>d?(d.type==="pct"?d.value+"% off":money(d.value)+" off")+(d.reason?" · "+d.reason:""):"";
 function activeFor(g){if(typeof tickets==="undefined")return [];return tickets.filter(t=>!t.closed&&t.tables.some(i=>g.includes(i)))}
@@ -3714,6 +3778,7 @@ function updOutbox(){const el=$("status");if(!el)return;let w=$("obx");
 setTimeout(updOutbox,0);
 async function putTicket(t){
   if(trainNoPrint()&&!t.printed){t.printed=Date.now();t.printedBy="training: printing off"}   // printers skip it
+  if(!t.hold&&!t.web)dealStamp(t);
   t.items=withEn(t.station,t.items);
   if(!db){const i=tickets.findIndex(x=>x.id===t.id);if(i>=0)tickets[i]=t;else tickets.push(t);storeLocal();ticketsChanged();return}
   if(outbox.length){queueWrite("set",t.id,t);flushOutbox();return}   // keep the order of things
@@ -4081,14 +4146,14 @@ function renderOrder(){
   document.querySelector('#ordOv .otabs [data-t="sent"]').style.display=ord.pre?"none":"";
   document.querySelectorAll("#ordOv .otabs button").forEach(x=>x.classList.toggle("on",x.dataset.t===ord.tab));
   const act=ordTickets();document.querySelector('#ordOv .otabs [data-t="sent"]').textContent=act.length?`Orders & bill (${act.length})`:"Orders & bill";
-  const c=cart(),count=c.reduce((a,x)=>a+x.q,0),sum=c.reduce((a,x)=>a+x.q*linePrice(x),0);
+  const c=cart(),count=c.reduce((a,x)=>a+x.q,0),CD=cartDeal(c),sum=c.reduce((a,x)=>a+x.q*linePrice(x),0)-CD.off;
   const cats=$("oCats"),body=$("oBody"),foot=$("oFoot");
   if(ord.tab==="menu"&&!ord.review){
     if(limOn()&&!showCat(ord.cat))ord.cat=firstFood();
     cats.style.display="";
     const drinks=BAR_CATS.has(ord.cat),forTab=x=>ord.pickup||(x.g||"")===(((ITEMS[x.n]&&BAR_CATS.has(ITEMS[x.n].cat))?ord.gDrink:ord.gFood)||""),mineC=c.filter(forTab),
       cnt=d=>mineC.filter(x=>BAR_CATS.has(ITEMS[x.n].cat)===d).reduce((a,x)=>a+x.q,0);
-    cats.typingHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+(limOn()&&!drinks?`<div class="hhbar">🍽 Limited menu is on: only the dishes the kitchen is doing</div>`:"")+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
+    cats.typingHTML=`<div class="msearch"><input id="mSearch" data-ac="search" type="search" placeholder="🔎 Search the menu, e.g. peroni, diavola" value="${esc(ord.q||"")}" autocomplete="off">${ord.q?`<button data-mq>✕</button>`:""}</div>`+(hhActive()?`<div class="hhbar">🍹 Happy hour until ${settings.hh.to} · ${settings.hh.pct}% off ${settings.hh.cats.length>3?"drinks":settings.hh.cats.join(", ")}</div>`:"")+(limOn()&&!drinks?`<div class="hhbar">🍽 Limited menu is on: only the dishes the kitchen is doing</div>`:"")+cartDealHtml(CD)+tabChips(drinks)+`<div class="sidetog">${ord.barMode?"":`<button data-side="food" class="${drinks?"":"on"}">🍝 Food${cnt(false)?` <b>${cnt(false)}</b>`:""}</button>`}<button data-side="drinks" class="${drinks?"on":""}">🍸 Drinks${cnt(true)?` <b>${cnt(true)}</b>`:""}</button></div>
       <div class="catrow">${CATS.filter(k=>BAR_CATS.has(k)===drinks&&showCat(k)).map(k=>{const n=mineC.filter(x=>ITEMS[x.n].cat===k&&!(x.of&&isSetSec(k))).reduce((a,x)=>a+x.q,0);
       return `<button data-c="${esc(k)}" class="${k===ord.cat?"on":""}${k==="Specials"||isOwnSec(k)?" spc":""}">${k==="Specials"?"⭐ ":/christmas|xmas/i.test(k)?"🎄 ":""}${esc(k)}${n?" · "+n:""}</button>`}).join("")}<button data-cujump class="cujump">✏️ Custom</button></div>`;
     const qq=(ord.q||"").trim().toLowerCase();
@@ -4116,7 +4181,7 @@ function renderOrder(){
     cats.style.display="none";
     if(ord.covers==null)ord.covers=b?Math.max(1,partyOf(b)):2;
     const firstOrder=!act.length&&!ord.pickup&&!ord.pre;
-    body.typingHTML=(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>inDish(x,c)?"":`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(dishAdds(x,c).reduce((a,y)=>a+linePrice(y)*y.q,linePrice(x)*x.q))}</span>
+    body.typingHTML=cartDealHtml(CD)+(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>inDish(x,c)?"":`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(dishAdds(x,c).reduce((a,y)=>a+linePrice(y)*y.q,linePrice(x)*x.q))}</span>
       <div class="step">${x.g?`<span class="gtag">👤 ${esc(x.g)}</span>`:""}${x.ds!=null?`<span title="Part of the deal above — change it from the Deals tab">${x.q}</span>`:`<button data-a="dec">−</button><span>${x.q}</span><button class="add" data-a="inc">+</button>`}</div></div>
       ${dishAdds(x,c).map(y=>`<div class="wmrow"><button class="wmbtn" data-dropadd="${c.indexOf(y)}" aria-label="Remove ${esc(y.n)}">✕ ${esc(exLabel(mixLabel(y.n)))}</button><span>+${money(linePrice(y)*y.q)}, in the price above · tap to take it off</span></div>`).join("")}
       ${!ord.pickup&&courseOf(x.n)==="s"?`<div class="wmrow"><button class="wmbtn${x.wm?" on":""}" data-wm>${x.wm?"🍝 With main course":"🥗 Starter"}</button><span>${x.wm?"Goes out with the mains · tap to make it a starter again":"Tap if they want it with their main"}</span></div>`:""}
@@ -4174,7 +4239,7 @@ function receiptHtml(B){
     <div class="rc-hint">Tap an item to give it a discount</div>
     ${B.lines.map(l=>`<div class="rc-l rc-it${l.d?" has":""}" data-ld="${esc(l.k)}"><span>${l.q} × ${esc(l.n)} <em>${XL_ON&&ITEMS[xlName(l.n)]?"⬆ ":""}🏷</em></span><span>${money(l.q*l.p)}</span></div>${l.d?`<div class="rc-l rc-idisc" data-ld="${esc(l.k)}"><span>↳ ${esc(idiscLabel(l.d))}</span><span>−${money(l.dAmt)}</span></div>`:""}`).join("")}
     <div class="rc-l rc-sub"><span>Subtotal</span><span>${money(B.sub)}</span></div>
-    ${B.itemDisc?`<div class="rc-l rc-disc"><span>Item discounts</span><span>−${money(B.itemDisc)}</span></div>`:""}
+    ${dealRowsHtml(B)}${B.itemDisc?`<div class="rc-l rc-disc"><span>Item discounts</span><span>−${money(B.itemDisc)}</span></div>`:""}
     ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}<i>Food only · not sides, sauces or deals</i></span><span>−${money(B.autoDisc)}</span></div>`:""}
     ${B.disc?`<div class="rc-l rc-disc"><span>Discount (${esc(discLabel(B.disc))})${B.disc.note?`<i>${esc(B.disc.note)}</i>`:""}</span><span>−${money(B.orderDiscAmt)}</span></div>`:""}
     <div class="rc-l rc-tot"><span>TOTAL</span><span>${money(B.total)}</span></div>
@@ -4187,7 +4252,7 @@ function timeOf(ms){if(!ms)return "";const d=new Date(ms);return String(d.getHou
 function ago(ms){const m=Math.max(0,Math.round((Date.now()-ms)/60000));return m<1?"just now":m+" min ago"}
 // a QR order is priced from the menu when staff approve it (never from what the customer's phone sent)
 function qrFix(t){const items=t.items.filter(x=>x.v||(ITEMS[x.n]&&!ITEMS[x.n].custom)).map(x=>x.v?x:Object.assign({},x,{p:priceOf(x.n)}));return {items,dropped:t.items.length-items.length}}
-async function qrApprove(list){let dropped=0;for(const t of list){const f=qrFix(t);dropped+=f.dropped;await patchTicket(t,{hold:false,createdAt:Date.now(),items:f.items})}
+async function qrApprove(list){let dropped=0;for(const t of list){const f=qrFix(t);dropped+=f.dropped;const s=dealStamp(Object.assign({},t,{items:f.items}));await patchTicket(t,Object.assign({hold:false,createdAt:Date.now(),items:s.items},s.dls?{dls:s.dls}:{}))}
   if(dropped)toast(`⚠ ${dropped} item${dropped===1?"":"s"} not on the menu taken off the QR order`,4500);return dropped}
 async function qrDecision(bt){
   const t=tickets.find(x=>x.id===bt.dataset.id);if(!t)return;
@@ -4208,7 +4273,7 @@ function openDisc(){
 }
 function discPreview(){
   const B=billOf(ordTickets()),t=$("dType").value,v=Math.max(0,+$("dVal").value||0);
-  const base=B.sub-B.itemDisc-B.autoDisc;let a=t==="pct"?Math.round(base*Math.min(v,100))/100:Math.min(base,v);
+  const base=B.base;let a=t==="pct"?Math.round(base*Math.min(v,100))/100:Math.min(base,v);
   $("discPrev").textContent=v?`Takes off ${money(a)} → total ${money(Math.max(0,base-a))}${B.autoDisc?` (${tkLabel(B)} already off)`:""}`:"Pick a quick option or type an amount.";
   document.querySelectorAll("#discQuick button").forEach(b=>b.classList.toggle("on",b.dataset.t===t&&+b.dataset.v===v));
 }
@@ -4592,7 +4657,7 @@ $("oBody").addEventListener("input",e=>{if(!ord)return;
   if(e.target.id==="cuN"){ord.cu=Object.assign(ord.cu||{},{n:e.target.value});$("cuS").innerHTML=cuChips(e.target.value);return}
   if(e.target.id==="cuP"){ord.cu=Object.assign(ord.cu||{},{p:e.target.value});return}
   if(e.target.matches("[data-pxa]")&&ord.pop){const L=popLine();if(!L)return;const v=Math.round(+e.target.value*100)/100;if(e.target.value!==""&&isFinite(v)&&v>=0&&v<100)L.xa=v;{const h=e.target.closest(".pq")&&e.target.closest(".pq").querySelector("[data-pxh]");if(h&&ITEMS[L.n])h.classList.toggle("on",Math.abs((+L.xa||0)-xlHalf(ITEMS[L.n].xl))<0.005)}
-    const f=$("oFoot").querySelector('[data-f="review"]'),c=cart();if(f)f.textContent=`Review order · ${c.reduce((a,x)=>a+x.q,0)} · ${money(c.reduce((a,x)=>a+x.q*linePrice(x),0))}`;return}
+    const f=$("oFoot").querySelector('[data-f="review"]'),c=cart();if(f)f.textContent=`Review order · ${c.reduce((a,x)=>a+x.q,0)} · ${money(c.reduce((a,x)=>a+x.q*linePrice(x),0)-cartDeal(c).off)}`;return}
   if(e.target.matches("[data-dkexn],[data-dkn]")&&ord.pop){const L=popLine();if(!L)return;const t=e.target,i=+(t.dataset.dkexn!=null?t.dataset.dkexn:t.dataset.dkn),c=cart(),kid=c.find(x=>x.of===L.lid&&x.ds===i);if(!kid)return;
     kid.pc=kid.pc||[];kid.px=kid.px||"";
     if(t.dataset.dkn!=null)kid.px=t.value;else{const k=t.dataset.v;if(!kid.ex||!(k in kid.ex))return;kid.ex[k]=t.value.slice(0,40);const x=c.find(y=>y.of===kid.lid&&y.n===k);if(x)x.note=exLineNote(kid,k)}
@@ -5129,6 +5194,7 @@ function receiptPdf(B,cx){cx=cx||{};const at=cx.at||Date.now();
     if(l.d){P.text(60,y,"> "+idiscLabel(l.d),{size:9.5,color:PDFC.olive});P.text(W-48,y,"-"+money(l.dAmt),{size:9.5,align:"right",color:PDFC.olive});y+=15}});
   y+=4;P.line(40,y,W-40,y,0.6,PDFC.line,true);y+=18;
   P.text(48,y,"Subtotal",{size:11});P.text(W-48,y,money(B.sub),{size:11,align:"right"});y+=18;
+  B.deals.forEach(r=>{P.text(48,y,dealLabel(r),{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(r.off),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=18});
   if(B.itemDisc){P.text(48,y,"Item discounts",{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.itemDisc),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=18}
   if(B.autoDisc){P.text(48,y,tkLabel(B),{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.autoDisc),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=14;P.text(48,y,"(food only · not sides, sauces or deals)",{size:9,color:PDFC.muted});y+=16}
   if(B.disc){P.text(48,y,`Discount (${discLabel(B.disc)})`,{size:11,color:PDFC.olive,font:"HB"});P.text(W-48,y,"-"+money(B.orderDiscAmt),{size:11,align:"right",color:PDFC.olive,font:"HB"});y+=18}
@@ -6007,7 +6073,7 @@ function aoReceiptHtml(R,ro){const B=R.B,tip=Math.round(B.tips.reduce((a,x)=>a+x
     ${B.lines.map(l=>`<div class="rc-l"><span>${l.q} × ${esc(l.n)}${(R.cx.notes[l.k]||[]).map(n=>`<i>${esc(n)}</i>`).join("")}</span><span>${money(l.q*l.p)}</span></div>${l.d?`<div class="rc-l rc-disc"><span>↳ ${esc(idiscLabel(l.d))}</span><span>−${money(l.dAmt)}</span></div>`:""}`).join("")}
     ${R.cx.tnotes.map(n=>`<div class="rc-l"><span><i>Note: ${esc(n)}</i></span></div>`).join("")}
     <div class="rc-l rc-sub"><span>Subtotal</span><span>${money(B.sub)}</span></div>
-    ${B.itemDisc?`<div class="rc-l rc-disc"><span>Item discounts</span><span>−${money(B.itemDisc)}</span></div>`:""}
+    ${dealRowsHtml(B)}${B.itemDisc?`<div class="rc-l rc-disc"><span>Item discounts</span><span>−${money(B.itemDisc)}</span></div>`:""}
     ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}</span><span>−${money(B.autoDisc)}</span></div>`:""}
     ${B.disc?`<div class="rc-l rc-disc"><span>Discount (${esc(discLabel(B.disc))})</span><span>−${money(B.orderDiscAmt)}</span></div>`:""}
     ${!B.discAmt?`<div class="rc-l"><span><i>No discount</i></span></div>`:""}
@@ -6189,6 +6255,7 @@ function coEvents(C){const ev=[],B=C.B,payAt=C.R?Math.min(...C.R.pays.map(p=>p.a
     t.items.filter(i=>i.v).forEach(i=>{const del=/^Deleted · /.test(i.vr||"");
       ev.push({at:mid,nt:1,ic:del?"🗑":"✕",tx:`${del?"Deleted":"Voided"} ${i.q}× ${i.n} · ${money(i.q*i.p)}`,sub:(del?i.vr.slice(10):i.vr||"No reason")+(i.vb?" · by "+i.vb:""),cls:"ev-x"})})});
   if(C.R){B.lines.filter(l=>l.d).forEach(l=>ev.push({at:mid,nt:1,ic:"🏷",tx:`Item discount: ${l.n} · ${idiscLabel(l.d)} · −${money(l.dAmt)}`,sub:l.d.by?"by "+l.d.by:"",cls:"ev-d"}));
+    B.deals.forEach(r=>ev.push({at:mid,nt:1,ic:"🏷",tx:`${r.n}${r.k>1?" × "+r.k:""} · −${money(r.off)}`,sub:"Deal · went on by itself",cls:"ev-d"}));
     if(B.autoDisc)ev.push({at:mid,nt:1,ic:"🏷",tx:`${tkLabel(B)} · −${money(B.autoDisc)}`,sub:"Automatic · food only",cls:"ev-d"});
     if(B.disc)ev.push({at:mid,nt:1,ic:"🏷",tx:`Whole-bill discount: ${discLabel(B.disc)} · −${money(B.orderDiscAmt)}`,sub:[B.disc.note,B.disc.by?"by "+B.disc.by:""].filter(Boolean).join(" · "),cls:"ev-d"});
     C.R.pays.forEach(p=>ev.push({at:p.at||C.at,ic:/cash/.test(p.l)?"💵":/card/.test(p.l)?"💳":"💷",tx:`${p.l.replace(/^PAID/,"Paid")} · ${money(p.a)}`,sub:p.who?"by "+p.who:"",cls:"ev-p"}));
@@ -6207,7 +6274,7 @@ function renderClosedOne(C){
       ${t.note?`<div class="ln"><i>Note: ${esc(t.note)}</i></div>`:""}</div>`).join("");
   const ev=coEvents(C);
   const tl=`<div class="cotl">${ev.map(x=>`<div class="ev ${x.cls||""}"><span class="t">${x.nt?"":timeOf(x.at)}</span><span class="i">${x.ic}</span><span class="d"><b>${esc(x.tx)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:""}</span></div>`).join("")}</div>`;
-  const nv=C.voids.length,nd=C.R?C.B.lines.filter(l=>l.d).length+(C.B.autoDisc?1:0)+(C.B.disc?1:0):0;
+  const nv=C.voids.length,nd=C.R?C.B.lines.filter(l=>l.d).length+(C.B.autoDisc?1:0)+C.B.deals.length+(C.B.disc?1:0):0;
   $("xBody").innerHTML=`<div class="ostrip coro"><b>🔒 Closed order · read only</b><span>${C.state==="paid"?`Paid ${money(C.B.total)}${C.tip?" + "+money(C.tip)+" tip":""} at ${timeOf(C.R.cx.at)}`:esc(C.label)}${(()=>{const dl=C.voids.filter(v=>/^Deleted · /.test(v.vr||"")).length,vd=nv-dl;return (vd?` · ${vd} voided`:"")+(dl&&C.state==="paid"?` · ${dl} deleted`:"")})()}</span></div>
     <div class="cotabs"><button data-cotab="bill" class="${coTab==="bill"?"on":""}">Orders &amp; bill (${C.list.length})</button><button data-cotab="hist" class="${coTab==="hist"?"on":""}">What happened (${ev.length})</button></div>
     <div class="sent co">${coTab==="bill"?orders+coReceiptHtml(C):tl+(nv||nd?"":`<p class="trial">No voids, deletions or discounts on this bill.</p>`)}</div>`;
@@ -6399,7 +6466,7 @@ const DL_MAX_SLOTS=5;
 const CRS_PL={s:"starters",m:"mains",d:"desserts"};
 function dlSrcLabel(f){if(!f.startsWith("cat:"))return curName(f.slice(5));const [k,c]=f.slice(4).split("#");return "All "+k+(c?" "+(CRS_PL[c]||""):"")}
 function openDealsEd(){dlDraft=JSON.parse(JSON.stringify(dealsNow()));dlDirty=false;
-  openX("dealsed","🏷 Deals & offers","Make a deal: its name and price, when it's on, then the choices staff pick from underneath. Saves to every tablet.",e=>{
+  openX("dealsed","🏷 Deals & offers","Make a deal: its name and price, when it's on, then its choices. When a table orders one of each choice, the deal goes on the bill by itself. Saves to every tablet.",e=>{
     const b=e.target.closest("button");if(!b)return;const d=b.dataset,D=d.di!=null?dlDraft[+d.di]:null;
     if(d.dlnew!=null){dlDraft.push({id:"d"+Date.now().toString(36),n:"",p:0,d:"",on:true,days:[],from:"",to:"",slots:[{l:"",from:[],later:false}],addons:[]});dlDirty=true;renderDealsEd();
       requestAnimationFrame(()=>{const i=[...$("xBody").querySelectorAll('[data-dlf="n"]')].pop();if(i){i.scrollIntoView({block:"center"});try{i.focus()}catch(_){}}});return}
@@ -6429,7 +6496,7 @@ function renderDealsEd(){if(xKind!=="dealsed")return;const opts=dlAddOptions();
   $("xBody").innerHTML=(dlDraft.length?"":`<p class="trial">No deals yet. Tap <b>＋ New deal</b>.</p>`)+dlDraft.map((D,i)=>`<div class="dlcard${D.on?"":" off"}">
     <div class="dlhead"><input data-di="${i}" data-dlf="n" maxlength="40" placeholder="Deal name, e.g. Monday Special" value="${esc(D.n)}"><label class="mep">£<input data-di="${i}" data-dlf="p" type="number" step="0.05" min="0" max="999" inputmode="decimal" value="${(+D.p||0).toFixed(2)}"></label></div>
     <input class="dldesc" data-di="${i}" data-dlf="d" maxlength="80" placeholder="What's included (shows on the tablets), e.g. Any starter, pizza or pasta and a coffee" value="${esc(D.d)}">
-    ${(menuOv.secs||[]).length?`<div class="dlwhen"><span>Show in</span><select data-di="${i}" data-dlf="sec"><option value="">🏷 Deals tab</option>${menuOv.secs.map(x=>`<option value="${esc(x.n)}"${D.sec===x.n?" selected":""}>${esc(x.n)} tab</option>`).join("")}</select></div>`:""}
+    ${(menuOv.secs||[]).length?`<div class="dlwhen"><span>Show in</span><select data-di="${i}" data-dlf="sec"><option value="">🏷 On the bill by itself</option>${menuOv.secs.map(x=>`<option value="${esc(x.n)}"${D.sec===x.n?" selected":""}>${esc(x.n)} tab</option>`).join("")}</select></div>`:""}
     <div class="dlwhen"><span>When?</span>${days.map(v=>`<button data-di="${i}" data-dlday="${v}" class="${D.days.includes(v)?"on":""}">${DAY_NAMES[v]}</button>`).join("")}
       <label>from <input data-di="${i}" data-dlf="from" type="time" value="${esc(D.from)}"></label><label>to <input data-di="${i}" data-dlf="to" type="time" value="${esc(D.to)}"></label>${D.from||D.to?`<button data-di="${i}" data-dlallday class="lnk">All day</button>`:""}
       <small>${D.days.length?"":"No days ticked = every day. "}Staff are warned if they ring it in outside these times.</small></div>
@@ -7477,13 +7544,13 @@ function renderDepShare(){
   $("xFoot").innerHTML=`${dsh.was?`<button class="btn sec" data-doff>Don't share</button>`:""}<button class="btn pri" data-dsave style="max-width:none"${ok?"":" disabled"}>${ok?"Take it off each bill":gap>0?`Add ${gap} more ${gap===1?"person":"people"} to a name`:`${-gap} too many`}</button>`}
 function tabBillBy(all,keep){
   const B=billOf(all),live=B.live;if(!live.length)return Object.assign(billOf([]),{live:[]});
-  const copies=live.map((t,i)=>Object.assign({},t,{items:t.items.map(x=>{const w=+keep(x)||0;return w<=0?null:w>=1?x:Object.assign({},x,{q:x.q*w})}).filter(Boolean),pays:[]}));
-  let disc=B.disc;if(disc&&disc.type==="amt"){const base=B.sub-B.itemDisc-B.autoDisc;disc=Object.assign({},disc,{type:"pct",value:base>0?B.orderDiscAmt/base*100:0})}
+  const copies=live.map((t,i)=>Object.assign({},t,{items:t.items.map(x=>{const w=+keep(x)||0;const m=B.dealBy&&B.dealBy.get(x);return w<=0?null:w>=1&&!m?x:Object.assign({},x,{q:x.q*Math.min(1,w)},m?{mu:m}:{})}).filter(Boolean),pays:[]}));
+  let disc=B.disc;if(disc&&disc.type==="amt"){const base=B.base;disc=Object.assign({},disc,{type:"pct",value:base>0?B.orderDiscAmt/base*100:0})}
   // a £ off on one dish is shared by how much of that dish is on this bill
   const qIn={};copies.forEach(t=>t.items.forEach(x=>{if(!x.v)qIn[x.n+"|"+x.p]=(qIn[x.n+"|"+x.p]||0)+x.q}));const idisc={};
   Object.entries(B.idisc||{}).forEach(([k,d])=>{if(!qIn[k])return;const l=B.lines.find(y=>y.k===k);idisc[k]=d.t==="pct"||!l?d:Object.assign({},d,{v:d.v*qIn[k]/l.q})});
   copies[0].disc=disc;copies[0].idisc=idisc;
-  const TB=billOf(copies);
+  const TB=billOf(copies,true);
   TB.live=copies.filter(t=>t.items.length);return TB}
 const depAmt=TB=>TB.pays.length?`${money(TB.left)}<small>${money(TB.total)} − ${money(TB.paidSoFar)} deposit</small>`:money(TB.total);
 const tabPaid=(B,n)=>B.pays.find(p=>p.tab===n);
@@ -7500,7 +7567,7 @@ function guestSplitLines(all){
   const names=tabNames(all).filter(n=>all.some(t=>!t.hold&&t.items.some(x=>!x.v&&shareOf(x,n)>0))),B=billOf(all);
   const L=[PL.lr(gnameLong(curGroup()),new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})),PL.rule()];
   const part=(title,TB)=>{if(!TB.lines.length)return;L.push(PL.t(title,"l",1));TB.lines.forEach(l=>L.push(PL.lr(`${qf(l.q,1)} x ${itName(l.n)}`,money(l.q*l.p))));
-    if(TB.itemDisc||TB.disc)L.push(PL.lr("  Discount","-"+money(Math.round((TB.sub-TB.total)*100)/100)));if(TB.pays.length)L.push(PL.lr("  Deposit paid","-"+money(TB.paidSoFar)));L.push(PL.lr("  Totale "+title,money(TB.left),1),PL.rule())};
+    TB.deals.forEach(r=>L.push(PL.lr("  "+dealLabel(r),"-"+money(r.off))));if(TB.itemDisc||TB.disc)L.push(PL.lr("  Discount","-"+money(Math.round((TB.sub-TB.dealDisc-TB.total)*100)/100)));if(TB.pays.length)L.push(PL.lr("  Deposit paid","-"+money(TB.paidSoFar)));L.push(PL.lr("  Totale "+title,money(TB.left),1),PL.rule())};
   names.forEach(n=>part(n,tabBill(all,n)));part("Tavolo (shared)",tabBill(all,""));
   const dp=Math.min(B.total,depPaid(B));if(dp>0)L.push(PL.lr("Total",money(B.total)),PL.lr("Deposit already paid","-"+money(dp)));
   L.push(PL.rule("="),dp>0?PL.lr(...depBig(B,dp),1,2):PL.lr("TOTAL",money(B.total),1,2),PL.rule("="));
@@ -7564,7 +7631,7 @@ function openSplit(){
 function splitNums(){
   const B=billOf(ordTickets()),ratio=B.sub>0?B.total/B.sub:1;
   const share=Math.round((B.total-depPaid(B))/spl.n*100)/100,each=B.left-share<0.05?B.left:share;
-  const oRatio=(B.sub-B.itemDisc-B.autoDisc)>0?B.total/(B.sub-B.itemDisc-B.autoDisc):1;
+  const oRatio=B.base>0?B.total/B.base:1;
   const selAmt=Math.min(B.left,Math.round(B.lines.reduce((a,l)=>a+(spl.sel[l.k]||0)*(l.net/l.q),0)*oRatio*100)/100);
   return {B,each,selAmt};
 }
@@ -7996,6 +8063,7 @@ function billLines(B,tab,cx){cx=cx||{};
   (cx.tnotes||[]).forEach(n=>L.push(PL.t("Note: "+n)));
   const dep=Math.min(B.total,cx.dep!=null?cx.dep:cx.noPays?0:sumDep(B.pays));
   L.push(PL.rule());if(!dep||B.sub!==B.total)L.push(PL.lr("Subtotal",money(B.sub)));
+  B.deals.forEach(r=>L.push(PL.lr(dealLabel(r),"-"+money(r.off))));
   if(B.itemDisc)L.push(PL.lr("Item discounts","-"+money(B.itemDisc)));
   if(B.autoDisc)L.push(PL.lr(tkLabel(B),"-"+money(B.autoDisc)),PL.t("Food only: no sides/sauces/deals"));
   if(B.disc)L.push(PL.lr(`Discount ${B.disc.type==="pct"?B.disc.value+"%":""}${B.disc.reason?" ("+B.disc.reason+")":""}`,"-"+money(B.orderDiscAmt)));
@@ -8042,7 +8110,7 @@ function openItemDisc(k){
   const B=billOf(ordTickets()),l=B.lines.find(x=>x.k===k);if(!l||!B.anchor)return;
   const canXL=XL_ON&&!!ITEMS[xlName(l.n)],xr=(menuOv.xl||{})[l.n],xlDef=xr?xlAdd(l.p,xr):Math.round(l.p*50)/100;
   const cur=B.idisc[k];let sel={t:cur?cur.t:"pct",v:cur?cur.v:0,r:cur?cur.r:(ord.pickup?"Takeaway deal":"Promo")};
-  const draw=()=>{const g=l.q*l.p,amt=sel.v?Math.round((sel.t==="pct"?g*sel.v/100:Math.min(g,sel.v))*100)/100:0;
+  const draw=()=>{const g=l.q*l.p-l.mAmt,amt=sel.v?Math.round((sel.t==="pct"?g*sel.v/100:Math.min(g,sel.v))*100)/100:0;
     $("xBody").innerHTML=(canXL?`<div class="xlbox"><div class="gl-title"><span>⬆ Extra large</span></div><div class="xlmk"><button class="btn sec" data-xlhalf style="flex:0 0 auto">+50% · ${money(Math.round(l.p*50)/100)}</button><label class="xla">or +£<input id="xlVal" type="number" inputmode="decimal" min="0" max="99" step="0.10" value="${(Math.round(xlDef*100)/100).toFixed(2)}"></label><button class="btn pri" data-xlmake>Make ${l.q>1?"1 of "+l.q:"it"} extra large</button></div></div><div class="gl-title" style="margin-top:12px"><span>🏷 Or discount</span></div>`:"")+`<div class="spsum"><div><span>Item</span><b>${money(g)}</b></div><div><span>Discount</span><b>−${money(amt)}</b></div><div class="lft"><span>Now</span><b>${money(g-amt)}</b></div></div>
       <div class="gl-title"><span>Percent off</span></div><div class="dchips">${[10,15,20,25,30,50].map(v=>`<button data-ip="${v}" class="${sel.t==="pct"&&sel.v===v?"on":""}">${v}%</button>`).join("")}</div>
       <div class="gl-title"><span>Or pounds off</span></div><div class="dchips">${[1,2,3,5].map(v=>`<button data-ia="${v}" class="${sel.t==="amt"&&sel.v===v?"on":""}">£${v}</button>`).join("")}</div>
@@ -8051,7 +8119,7 @@ function openItemDisc(k){
       <div class="gl-title"><span>Reason</span></div><div class="dchips">${IDISC_REASONS.map(r=>`<button data-ir="${r}" class="${sel.r===r?"on":""}">${r}</button>`).join("")}</div>`;
     $("xFoot").innerHTML=`${cur?`<button class="btn dng" data-irm>Remove</button>`:`<button class="btn sec" data-xdone>Cancel</button>`}<button class="btn pri" data-iok${sel.v?"":" disabled"}>Apply to ${l.q} × ${esc(l.n)}</button>`;
     const iv=$("idVal"),it=$("idType");iv.oninput=it.onchange=()=>{sel.v=Math.max(0,+iv.value||0);sel.t=it.value;
-      const g=l.q*l.p,a=sel.v?Math.round((sel.t==="pct"?g*sel.v/100:Math.min(g,sel.v))*100)/100:0,bx=$("xBody").querySelectorAll(".spsum b");
+      const g=l.q*l.p-l.mAmt,a=sel.v?Math.round((sel.t==="pct"?g*sel.v/100:Math.min(g,sel.v))*100)/100:0,bx=$("xBody").querySelectorAll(".spsum b");
       bx[1].textContent="−"+money(a);bx[2].textContent=money(g-a);$("xBody").querySelectorAll("[data-ip].on,[data-ia].on").forEach(c=>c.classList.remove("on"));
       const ok=$("xFoot").querySelector("[data-iok]");if(ok)ok.disabled=!sel.v};
   };
@@ -8298,7 +8366,7 @@ function askCollected(pno){const r=pickupRows().find(x=>x.pno===pno);if(!r)retur
     const tn=[...new Set(r.list.map(x=>x.note).filter(Boolean))];
     rc=`<div class="rcpt">${B.lines.map(l=>`<div class="rc-l"><span>${l.q} × ${esc(l.n)}${(notes[l.k]||[]).map(n=>`<i>${esc(n)}</i>`).join("")}</span><span>${money(l.q*l.p)}</span></div>`).join("")}
       ${tn.map(n=>`<div class="rc-l"><span><i>Note: ${esc(n)}</i></span></div>`).join("")}
-      ${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}</span><span>−${money(B.autoDisc)}</span></div>`:""}
+      ${dealRowsHtml(B)}${B.autoDisc?`<div class="rc-l rc-disc"><span>${tkLabel(B)}</span><span>−${money(B.autoDisc)}</span></div>`:""}
       <div class="rc-l rc-tot"><span>TO PAY${r.web?" (cash)":""}</span><span>${money(B.total)}</span></div></div>`}
   $("collTitle").innerHTML=`Takeaway #${pno} ${webBadge(r,"")||(r.paid?`<span class="tpaid">PAID</span>`:"")}`;
   $("collSub").textContent=[r.name||"No name given",r.pat?"collection "+r.pat:"no time picked",r.items+" items",...(r.paid?[]:[stTxt])].join(" · ");
@@ -8606,7 +8674,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261228185706";const APP_VER=178;   // both stamped by the publish script
+const APP_BUILD="20261228204011";const APP_VER=179;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
