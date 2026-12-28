@@ -53,7 +53,14 @@ export function bookingText(b: Doc, date: string) {
   return `Trattoria 57: thanks${f}! Your booking for ${+b.size || 0} on ${shortDay(date)} at ${t12(b.time)}. Ref ${b.ref}. ` +
     `Pre-order your food in our app: ${preLink(b.ref)}`;
 }
-const refRows = (b: Doc) => !b.ref ? [] : !PRE_PUBLIC ? [box([["Booking reference", String(b.ref)]])] : [
+// Pre-order link in booking emails (Dec 2026): every online booking's emails show its reference and a "Pre-order your food"
+// button to the website's pre-order page (preorder.html?ref=…). Texts stay off until PRE_PUBLIC is switched on.
+export const PRE_EMAIL = true;
+const refRows = (b: Doc) => !b.ref ? [] : !PRE_PUBLIC ? (!PRE_EMAIL ? [box([["Booking reference", String(b.ref)]])] : [
+  box([["Booking reference", String(b.ref)]]),
+  p(`<b>Pre-order your food</b> online, so it's ready to go when you arrive. You pay at the table as usual. Use the button, or type your reference <b>${esc(b.ref)}</b> on our website's pre-order page, up to an hour before your booking.`),
+  p(`<a href="${preLink(b.ref)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px">Pre-order your food</a>`),
+]) : [
   box([["Booking reference", String(b.ref)]]),
   p(`<b>Pre-order your food</b> in the Trattoria 57 app, so it's ready to go when you arrive. Open the app, tap <b>Book</b>, then <b>Pre-order food</b> and type <b>${esc(b.ref)}</b>.`),
   p(`<a href="${preLink(b.ref)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px">Pre-order in the app</a>`),
