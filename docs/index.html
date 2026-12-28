@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
+<script>/* the chef's own link (…/?chef): put on a phone's home screen it always opens as the Chef app */
+if(/[?&]chef\b/.test(location.search))document.querySelector('link[rel=manifest]').href="chef.webmanifest"</script>
 <meta name="theme-color" content="#3e4a22">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -8078,23 +8080,57 @@ function openItemDisc(k){
 let view="floor";
 // ---- tablet modes: what this device is for (set once, manager PIN to change) ----
 let devMode="";try{devMode=localStorage.getItem("t57-devmode")||""}catch(e){}
+// 🔒 Chef lock (owner, 28 Dec 2026): the chef's phone has its own PIN, kept on that phone only. While it's set, the phone shows the Chef
+// screen and nothing else, and only that PIN lets it out: the manager PIN doesn't, because all the staff know it.
+const CHEF_SITE="https://kangparwinder03-glitch.github.io/Trattoria-57/?chef";
+const CHEF_LK="t57-cheflock",CHEF_LINK=/[?&]chef\b/.test(location.search),CHEF_TRIES=5,CHEF_WAIT=15*60000;
+function chefLock(){try{const v=localStorage.getItem(CHEF_LK);if(!v)return null;let o=null;try{o=JSON.parse(v)}catch(_){}return o&&o.pin?o:{pin:"-",salt:""}}catch(e){return null}}
+const chefSave=o=>{try{o?localStorage.setItem(CHEF_LK,JSON.stringify(o)):localStorage.removeItem(CHEF_LK);return true}catch(_){return false}};
+if((chefLock()||CHEF_LINK)&&devMode!=="chef"){devMode="chef";try{localStorage.setItem("t57-devmode","chef")}catch(_){}}
+// locked in one tab: any other tab open on the same phone follows
+addEventListener("storage",e=>{if(e.key===CHEF_LK&&e.newValue&&!e.oldValue)location.reload()});
+function chefSetPin(done){
+  const first=()=>askPin("Set the chef PIN","Only this PIN can take this phone off the Chef screen. Don't tell the chef.",async v1=>{padVal="";padRender("Same PIN again","Type it once more to be sure",4);
+    padCb=async v2=>{if(v2!==v1){toast("The two PINs didn't match. Start again");first();return true}
+      const salt=Math.random().toString(36).slice(2,12);if(!chefSave({pin:await hashPin(v1,"chef"+salt),salt,n:0,until:0})){closePad();toast("This phone won't save the lock. Turn off private browsing and try again");return true}
+      closePad();mgrUntil=0;repUnlockUntil=0;done();return true};
+    return true});
+  first()}
+function chefUnlock(){const L=chefLock();
+  const wait=()=>{const o=chefLock(),ms=o?Math.min(CHEF_WAIT,(+o.until||0)-Date.now()):0;if(ms>0){closePad();toast(`Too many wrong PINs. Try again in ${Math.ceil(ms/60000)} min`,4000);return true}return false};
+  if(!L||wait())return;
+  askPin("Locked to the Chef screen","Enter the chef PIN to change this phone",async v=>{
+    if(wait())return true;
+    const o=chefLock();if(!o)return true;
+    if(!await pinOk(v,"chef"+o.salt,o.pin)){o.n=(+o.n||0)+1;if(o.n>=CHEF_TRIES){o.n=0;o.until=Date.now()+CHEF_WAIT}chefSave(o);return wait()?true:false}
+    o.n=0;o.until=0;chefSave(o);closePad();openModePicker();return true})}
+// the chef's link on a phone with no PIN yet: ask for one as soon as it's signed in, and keep asking until it's set
+let chefAskT=0;
+function chefFirstPin(){if(!CHEF_LINK||chefAskT)return;
+  const ask1=()=>{if(chefLock()){clearInterval(chefAskT);return}if(!$("padOv").classList.contains("show"))chefSetPin(()=>{applyMode();route();toast("🔒 Locked to the Chef screen")})};
+  chefAskT=setInterval(ask1,1500);ask1()}
 const MODES={kitchen:{name:"Kitchen",icon:"🍝",views:["kitchen"],desc:"Kitchen orders screen only"},
   bar:{name:"Bar",icon:"🍸",views:["bar"],desc:"Bar orders, drinks orders & walk-up payments"},
-  chef:{name:"Chef",icon:"👨‍🍳",views:["chef"],desc:"Bookings & pre-orders only"},
+  chef:{name:"Chef",icon:"👨‍🍳",views:["chef"],desc:"Bookings & pre-orders only, locked with its own PIN"},
   waiter:{name:"Waiter",icon:"🧑‍🍳",views:["floor","staff"],desc:"Floor, Takeaway, Bookings, Staff"},
   manager:{name:"Manager",icon:"⭐",views:null,desc:"Everything"}};
-const allowedView=v=>{const m=MODES[devMode];return v==="guest"||!m||!m.views||m.views.includes(v)};
+const allowedView=v=>{const m=MODES[devMode];return v==="guest"&&!chefLock()||!m||!m.views||m.views.includes(v)};
 function applyMode(){
   Object.keys(MODES).forEach(k=>document.body.classList.toggle("mode-"+k,devMode===k));
   let c=$("modeChip");const m=MODES[devMode]||MODES.manager,locked=!!m.views;
   if(!c){c=document.createElement("button");c.id="modeChip";c.className="modechip";c.onclick=()=>openHubGated();$("status").before(c)}
-  c.classList.toggle("mgr",!locked);c.textContent=locked?`🔒 ${m.name} tablet`:"⭐ Manager tablet"}
+  c.classList.toggle("mgr",!locked);c.textContent=chefLock()?"🔒 Locked":locked?`🔒 ${m.name} tablet`:"⭐ Manager tablet"}
 function openModePicker(){
   openX("devmode","This tablet is for…","Each tablet only shows what that job needs. Changing it later needs the manager PIN.",e=>{
-    const b=e.target.closest("[data-dm]");if(!b)return;devMode=b.dataset.dm;try{localStorage.setItem("t57-devmode",devMode)}catch(_){}
-    closeX();applyMode();const m=MODES[devMode];
-    if(m&&m.views&&!m.views.includes(view))location.hash="#"+m.views[0];else route();
-    toast(`${m?m.icon+" "+m.name:"⭐ Manager"} tablet`)});
+    const b=e.target.closest("[data-dm]");if(!b)return;const to=b.dataset.dm;closeX();
+    const set=()=>{devMode=to;try{localStorage.setItem("t57-devmode",devMode)}catch(_){}
+      applyMode();const m=MODES[devMode];
+      if(m&&m.views&&!m.views.includes(view))location.hash="#"+m.views[0];else route();
+      toast(`${m?m.icon+" "+m.name:"⭐ Manager"} tablet`)};
+    if(to!=="chef"){chefSave(null);set();if(CHEF_LINK)location.replace(location.pathname+location.hash);return}
+    // on a phone that's running from the till computer, lock the website instead: that's what its icon opens
+    if(window.T57_HUB&&!window.T57_HUB.token){location.href=CHEF_SITE;return}
+    chefSetPin(set)});
   $("xBody").innerHTML=`<div class="dmgrid">${Object.entries(MODES).map(([k,m])=>`<button data-dm="${k}" class="${devMode===k||(!devMode&&k==="manager")?"on":""}"><b>${m.icon} ${m.name}</b><small>${m.desc}</small></button>`).join("")}</div>`;
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone style="max-width:none">Cancel</button>`}
 // ---------- Manager hub: everything a manager does, in one place ----------
@@ -8175,7 +8211,7 @@ async function openAlexa(){
   $("xFoot").innerHTML=`<button class="btn sec" data-axtest>🔊 Test</button><button class="btn pri" data-axsave>Save</button>`;
   $("xBody").scrollTop=0;
 }
-const openHubGated=()=>mgrCheck(openHub,"The manager area needs the manager PIN");
+const openHubGated=()=>chefLock()?chefUnlock():mgrCheck(openHub,"The manager area needs the manager PIN");
 $("sHubBtn").onclick=openHubGated;
 function route(){
   guestId=guestFromHash(location.hash);
@@ -8572,7 +8608,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261227232500";const APP_VER=174;   // both stamped by the publish script
+const APP_BUILD="20261228113500";const APP_VER=175;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
@@ -8690,7 +8726,7 @@ async function publicIp(){if(myIp&&Date.now()-myIpAt<1800000)return myIp;
   try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),4000);const r=await fetch("https://api.ipify.org?format=json",{signal:ac.signal,cache:"no-store"});clearTimeout(tm);myIp=(await r.json()).ip||null;myIpAt=Date.now()}catch(_){myIp=null}
   return myIp}
 async function findTill(){
-  try{if(window.T57_HUB||window.claude||view==="guest"||/Android|Electron/i.test(navigator.userAgent)||/[?&]online\b/.test(location.search))return false;
+  try{if(window.T57_HUB||window.claude||view==="guest"||devMode==="chef"||/Android|Electron/i.test(navigator.userAgent)||/[?&]online\b/.test(location.search))return false;
     let g=0;try{g=+sessionStorage.getItem("t57-hubtry")||0}catch(_){}if(Date.now()-g<600000)return false;
     const {data,error}=await sbc.from("t57_docs").select("data").eq("coll","hub").eq("id","main").maybeSingle();
     const h=!error&&data&&data.data;if(!h||!h.url||!h.pub||Date.now()-(+h.at||0)>330000)return false;
@@ -8741,7 +8777,7 @@ async function bootHub(){
     else if(up&&flex.now!==hubDb){try{await hubDb.api({op:"pullnow"},20000)}catch(_){}
       flex.switchTo(hubDb);hubBadge("till");toast("🖥 Back on the till computer",3000)}});
 }
-function startDb(d){db=TRAIN?nsDb(d):d;subscribeLive();subscribePrinters();subscribeAlexa();subscribe();subscribeSettings();subscribeTickets();startStaffStores();gIdx=null}
+function startDb(d){db=TRAIN?nsDb(d):d;subscribeLive();subscribePrinters();subscribeAlexa();subscribe();subscribeSettings();subscribeTickets();startStaffStores();gIdx=null;if(!d.guest)setTimeout(chefFirstPin,500)}
 if(window.claude&&typeof window.claude.use==="function"){
   window.claude.use("db").then(d=>{if(!d){setStatus("local","This device");return}startDb(d)}).catch(()=>setStatus("local","This device"));
 }else if(window.T57_HUB&&view!=="guest"){
