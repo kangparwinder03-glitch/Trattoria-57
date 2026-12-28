@@ -987,6 +987,7 @@ body.training{padding-top:30px}
 .bigtext .tk button{font-size:22px!important;padding:16px!important}
 .bigtext .pg{font-size:13px}.bigtext .pg i{height:8px}
 [data-big].on{background:var(--olive-dk)!important;color:#fff!important;border-color:var(--olive-dk)!important}
+.obx.late{background:#b3261e!important;border-color:#8c1d18!important;color:#fff!important}
 .obx{order:6;width:100%;background:#fff3d6;border:1px solid #e0b850;color:#6a4a00;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;text-align:center}
 body[data-hub=online] .status::after{content:" · Till off";color:#a6452b;font-weight:700}
 .prnl{display:flex;gap:8px;align-items:center;border:1px solid var(--parch2);background:#fffaf0;border-radius:12px;padding:5px 10px;font-size:12px;font-weight:700;color:#5d5640}
@@ -3777,27 +3778,39 @@ setInterval(krTick,4000);
 
 // ---- offline safety: if the Wi-Fi drops, orders and changes wait on this tablet and send themselves when it's back ----
 let outbox=[];try{outbox=JSON.parse(localStorage.getItem(LK+"outbox")||"[]")||[]}catch(e){outbox=[]}
-const saveOutbox=()=>{try{localStorage.setItem(LK+"outbox",JSON.stringify(outbox))}catch(e){}updOutbox()};
+let obUnsaved=false;   // this tablet's storage is full: the waiting orders are only on the open page, so it mustn't be refreshed
+const saveOutbox=()=>{try{localStorage.setItem(LK+"outbox",JSON.stringify(outbox));obUnsaved=false}catch(e){obUnsaved=outbox.length>0}updOutbox()};
+let obSending=null;    // the one on its way right now: later changes to that order wait as their own entry, or they'd be dropped when it arrives
+const obGone=q=>{const i=outbox.indexOf(q);if(i>=0)outbox.splice(i,1);saveOutbox()};
+// a change the database itself keeps refusing (stuck) must not make every other order wait or say "no internet"
+const mustQueue=id=>outbox.some(q=>!q.stuck||q.id===id);
 const hardErr=e=>e&&e.code==="invalid_argument";
-function queueWrite(op,id,data){
-  if(op==="update"){const q=outbox.find(x=>x.id===id&&(x.op==="update"||x.op==="set"));
-    if(q){if(q.op==="set")Object.assign(q.data,data);else Object.assign(q.data,data);saveOutbox();return}}
-  outbox.push({op,coll:"tickets",id,data:JSON.parse(JSON.stringify(data)),at:Date.now()});saveOutbox()}
+function queueWrite(op,id,data,tried){   // tried: already sent once without an answer, so it may have arrived
+  if(op==="update"){const q=outbox.findLast?outbox.findLast(x=>x.id===id):outbox.filter(x=>x.id===id).pop();
+    if(q&&q!==obSending&&!(q.op==="set"&&q.tries)){Object.assign(q.data,data);saveOutbox();return}}
+  outbox.push({op,coll:"tickets",id,data:JSON.parse(JSON.stringify(data)),at:Date.now(),...(tried?{tries:1}:{})});saveOutbox()}
 let flushing=false;
+// A waiting order or change is NEVER thrown away: it stays here, tried every 5 seconds, until it has been saved.
+// (Before 29 Dec it was deleted after 20 tries, so a few minutes without Wi-Fi could lose an order.)
 async function flushOutbox(){
   if(flushing||!db||!outbox.length)return;flushing=true;
-  try{while(outbox.length){const q=outbox[0];
-      try{const ref=db.collection(q.coll).doc(q.id);await Promise.race([q.op==="set"?ref.set(q.data):ref.update(q.data),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable"}),10000))])}
-      catch(e){if(hardErr(e)){outbox.shift();saveOutbox();continue}
-        // one change that keeps failing must never hold up the orders behind it
+  const skip=new Set();   // orders whose change was refused this time round: the rest still go, but never out of order for the same order
+  try{for(;;){const q=outbox.find(x=>!skip.has(x.id));if(!q)break;obSending=q;
+      try{const ref=db.collection(q.coll).doc(q.id);
+        // sent before but the answer never came: if it did arrive, don't send it again (that would print it twice)
+        if(q.op==="set"&&q.tries){const sn=await Promise.race([ref.get(),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable"}),10000))]);
+          if(sn.exists&&(+(sn.data()||{}).updatedAt||0)>=(+q.data.updatedAt||0)){obSending=null;obGone(q);continue}}
+        await Promise.race([q.op==="set"?ref.set(q.data):ref.update(q.data),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable"}),10000))])}
+      catch(e){obSending=null;if(hardErr(e)){obGone(q);continue}
         q.tries=(q.tries||0)+1;
-        if(q.tries>=20){outbox.shift();saveOutbox();toast("⚠ One change to an order couldn't be saved — please check the bill",5000);continue}
-        if(q.tries%3===0&&outbox.length>1){outbox.push(outbox.shift());saveOutbox();continue}
-        break}
-      outbox.shift();saveOutbox()}
+        if(e&&e.code!=="unavailable"){if(q.tries>=20)q.stuck=1;skip.add(q.id);saveOutbox();continue}   // the database answered "no": carry on with the others
+        // no answer: one that keeps timing out goes to the back (with anything else for that order, still in turn)
+        if(q.tries%3===0)outbox=outbox.filter(x=>x.id!==q.id).concat(outbox.filter(x=>x.id===q.id));
+        saveOutbox();break}
+      obSending=null;obGone(q)}
     if(!outbox.length){toast("✅ Back online — everything sent");ticketsChanged()}}
-  finally{flushing=false}}
-setInterval(flushOutbox,5000);addEventListener("online",()=>setTimeout(flushOutbox,500));
+  finally{obSending=null;flushing=false}}
+setInterval(()=>{if(obUnsaved)saveOutbox();else if(outbox.length)updOutbox();flushOutbox()},5000);addEventListener("online",()=>setTimeout(flushOutbox,500));
 function withOutbox(list){   // show waiting orders/changes on screen even though the server hasn't got them yet
   if(typeof tkPend!=="undefined"&&Object.keys(tkPend).length)list=list.map(t=>tkPend[t.id]?(cleanTicket(t.id,Object.assign({},t,tkPend[t.id]))||t):t);   // changes still on their way
   if(!outbox.length)return list;const by=new Map(list.map(t=>[t.id,t]));
@@ -3809,16 +3822,21 @@ function updOutbox(){const el=$("status");if(!el)return;let w=$("obx");
   if(!outbox.length){if(w)w.remove();return}
   if(!w){w=document.createElement("div");w.id="obx";w.className="obx";el.after(w)}
   const n=outbox.filter(q=>q.op==="set").length,m=outbox.length-n;
-  w.textContent=`⏳ No connection — ${n?n+" order"+(n===1?"":"s"):""}${n&&m?" + ":""}${m?m+" change"+(m===1?"":"s"):""} waiting, will send automatically`}
+  const what=`${n?n+" order"+(n===1?"":"s"):""}${n&&m?" + ":""}${m?m+" change"+(m===1?"":"s"):""}`;
+  const mins=Math.floor((Date.now()-Math.min(...outbox.map(q=>+q.at||Date.now())))/60000),late=mins>=1;
+  const who=[...new Set(outbox.map(q=>q.data.label||(tickets.find(t=>t.id===q.id)||{}).label).filter(Boolean))];
+  w.classList.toggle("late",late||obUnsaved);
+  w.textContent=(late?`⚠ NOT SENT for ${mins} min: ${what}${who.length?" ("+who.slice(0,4).join(", ")+(who.length>4?"…":"")+")":""}. ${n?"Tell the kitchen and bar.":"Check the bill."} Still trying, nothing is lost`
+    :`⏳ No connection — ${what} waiting, will send automatically`)+(obUnsaved?". ⚠ This tablet's storage is full: don't close or refresh this page until it's sent":"")}
 setTimeout(updOutbox,0);
 async function putTicket(t){
   if(trainNoPrint()&&!t.printed){t.printed=Date.now();t.printedBy="training: printing off"}   // printers skip it
   if(!t.hold&&!t.web)dealStamp(t);
   t.items=withEn(t.station,t.items);
   if(!db){const i=tickets.findIndex(x=>x.id===t.id);if(i>=0)tickets[i]=t;else tickets.push(t);storeLocal();ticketsChanged();return}
-  if(outbox.length){queueWrite("set",t.id,t);flushOutbox();return}   // keep the order of things
+  if(mustQueue(t.id)){queueWrite("set",t.id,t);flushOutbox();return}   // keep the order of things
   try{await Promise.race([db.collection("tickets").doc(t.id).set(t),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable",message:"timeout"}),10000))])}
-  catch(e){if(hardErr(e))throw e;queueWrite("set",t.id,t);toast("⏳ Slow connection — order saved on this tablet, it'll send by itself")}
+  catch(e){if(hardErr(e))throw e;queueWrite("set",t.id,t,true);toast("⏳ Slow connection — order saved on this tablet, it'll send by itself")}
 }
 // the tablet's own copy changes at once; the cloud save happens in the background (in order, per ticket),
 // so paying or changing an order never waits on a slow or hung connection
@@ -3831,7 +3849,7 @@ const payKey=x=>[x.at,x.m,x.a,x.tab||""].join("|");
 function merge3(server,base,mine){const k=payKey,b=new Set((base||[]).map(k)),m=new Set((mine||[]).map(k));
   const out=(server||[]).filter(x=>!(b.has(k(x))&&!m.has(k(x))));const have=new Set(out.map(k));
   (mine||[]).forEach(x=>{if(!b.has(k(x))&&!have.has(k(x))){out.push(x);have.add(k(x))}});return out.sort((a,c)=>(a.at||0)-(c.at||0))}
-async function freshRaw(id){if(!db||outbox.length)return null;
+async function freshRaw(id){if(!db||mustQueue(id))return null;
   try{const sn=await Promise.race([db.collection("tickets").doc(id).get(),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),4000))]);return sn&&sn.exists?sn.data():null}catch(e){return null}}
 const LISTS=["pays","tips"];
 // every live update swaps the tickets on this tablet for new copies, so the one a payment started with can be an old one by the time
@@ -3853,7 +3871,7 @@ async function patchTicket(t,fields){
   setTk(t,fields);
   if(!db){storeLocal();ticketsChanged();return}
   const f={...fields,updatedAt:t.updatedAt};
-  if(outbox.length){queueWrite("update",t.id,f);flushOutbox();return}
+  if(mustQueue(t.id)){queueWrite("update",t.id,f);flushOutbox();return}
   tkBusy.add(t.id);tkPend[t.id]=Object.assign(tkPend[t.id]||{},f);
   const run=async()=>{try{await Promise.race([db.collection("tickets").doc(t.id).update(f),new Promise((_,no)=>setTimeout(()=>no({code:"unavailable",message:"timeout"}),10000))])}
     catch(e){if(hardErr(e)){toast("View only — can't update");return}queueWrite("update",t.id,f);toast("⏳ No connection — saved here, will send when the Wi-Fi is back")}};
@@ -6582,8 +6600,9 @@ function showUndo(ids,cartCopy,note,lead){
     const list=tickets.filter(t=>ids.includes(t.id));
     if(list.some(t=>t.status!=="new"&&!t.wait)){toast("Too late — the kitchen/bar has already started it");return}
     for(const t of list){
-      const q=outbox.findIndex(x=>x.id===t.id&&x.op==="set");
-      if(q>=0){outbox.splice(q,1);saveOutbox()}                                   // never left this tablet
+      const q=outbox.some(x=>x.id===t.id&&x.op==="set"),fly=!!(obSending&&obSending.id===t.id);
+      if(q){outbox=outbox.filter(x=>x.id!==t.id);saveOutbox()}
+      if(q&&!fly){}                                                               // never left this tablet
       else if(!db){}
       else if(t.printed){await delCore([t],"Undone by waiter",true)}               // already printed: CANCELLED slip
       else{try{await db.collection("tickets").doc(t.id).delete()}catch(e){await delCore([t],"Undone by waiter",true)}}
@@ -8475,7 +8494,7 @@ async function save(){
   catch(err){
     if(err&&err.code==="invalid_argument"){readOnly=true;markDirty(key,false);setStatus("local","View only");toast("You have view-only access")}
     else if(err&&err.code==="quota_exceeded"){setStatus("local","Storage full");toast("Storage is full — couldn't save")}
-    else setStatus("local","Not saved — retrying");
+    else{setStatus("local","Not saved — retrying");if(!err||err.code!=="unavailable"){writing=false;again=false;setTimeout(save,5000);return}}
     if(err&&err.code==="unavailable"){writing=false;setTimeout(save,800+Math.random()*800);return}
   }
   writing=false;if(again){again=false;save()}
@@ -8712,7 +8731,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261228233150";const APP_VER=181;   // both stamped by the publish script
+const APP_BUILD="20261228235314";const APP_VER=182;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
@@ -8736,6 +8755,7 @@ function goNewVersion(v,tries){
   try{sessionStorage.setItem(UPD_KEY,JSON.stringify({b:v,at:Date.now()}))}catch(_){}
   location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash)}
 function newVersion(v){
+  if(obUnsaved)return;   // orders waiting that only this open page has: never refresh now
   if(updSnoozed(v)){const b=document.getElementById("updBtn");if(b)b.remove();return}
   if(!appBusy()){goNewVersion(v);return}
   let b=document.getElementById("updBtn");
@@ -8836,6 +8856,7 @@ async function findTill(){
     const h=!error&&data&&data.data;if(!h||!h.url||!h.pub||Date.now()-(+h.at||0)>330000)return false;
     if(await publicIp()!==h.pub)return false;   // not in the restaurant (e.g. checking from home): stay online
     try{sessionStorage.setItem("t57-hubtry",String(Date.now()))}catch(_){}
+    if(outbox.length)return false;   // orders still waiting to send are kept with this page's address: send them before moving to the till's
     try{keepCarts()}catch(_){}
     location.replace(h.url+(devId?"?dev="+devId:"")+location.hash);return true}catch(_){return false}}
 // ---- opened from the till computer ----
@@ -8881,6 +8902,11 @@ async function bootHub(){
     else if(up&&flex.now!==hubDb){try{await hubDb.api({op:"pullnow"},20000)}catch(_){}
       flex.switchTo(hubDb);hubBadge("till");toast("🖥 Back on the till computer",3000)}});
 }
+// the till computer's disk is full: orders still save (online), but someone has to free up space
+if(window.T57_HUB)setInterval(async()=>{let p=null;try{p=await (await fetch("/hub/ping",{cache:"no-store"})).json()}catch(_){return}
+  let w=$("diskBx");if(p.disk!==false){if(w)w.remove();return}
+  if(!w){w=document.createElement("div");w.id="diskBx";w.className="obx late";$("status").after(w)}
+  w.textContent="⚠ The till computer can't save to its disk (probably full). Orders are being saved online instead. Free up space on it"},20000);
 function startDb(d){db=TRAIN?nsDb(d):d;subscribeLive();subscribePrinters();subscribeAlexa();subscribe();subscribeSettings();subscribeTickets();startStaffStores();gIdx=null;if(!d.guest)setTimeout(chefFirstPin,500)}
 if(window.claude&&typeof window.claude.use==="function"){
   window.claude.use("db").then(d=>{if(!d){setStatus("local","This device");return}startDb(d)}).catch(()=>setStatus("local","This device"));

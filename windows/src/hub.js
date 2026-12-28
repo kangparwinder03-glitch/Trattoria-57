@@ -83,20 +83,31 @@ class Store {
     else if (j.o === "k") { for (const [kk, t] of j.keys) if (this.dirty.get(kk) === t) { this.dirty.delete(kk); this.pend.delete(kk); } }
     else if (j.o === "m") Object.assign(this.meta, j.m);
   }
-  journal(j) {
-    try { fs.appendFileSync(this.file("journal.jsonl"), JSON.stringify(j) + "\n"); } catch (e) {}
-    if (++this.writes >= 3000) this.compact();
+  /** true = safely on the disk. false = the disk refused (full, usually) */
+  journal(j, tidy = true) {
+    try { fs.appendFileSync(this.file("journal.jsonl"), (this.torn ? "\n" : "") + JSON.stringify(j) + "\n"); this.torn = false; }
+    catch (e) { this.torn = true; this.diskBad = e.code || e.message || "error"; return false; }   // (half a line may have been written: the next one starts on its own line)
+    this.writes++; if (tidy) this.tidy();
+    return true;
+  }
+  /** only ever after the change is in memory too: compact() writes what's in memory and empties the journal */
+  tidy() {
+    // the disk works again: save everything that was only in memory meanwhile
+    if (this.diskBad && Date.now() - (this.triedAt || 0) > 30000) { this.triedAt = Date.now(); this.compact(); }
+    if (this.writes >= 3000) this.compact();
   }
   compact() {
     try {
       const rows = [];
       for (const [c, m] of this.colls) for (const [i, r] of m) rows.push([c, i, r.data, r.t]);
       const tmp = this.file("data.json.gz.part");
-      fs.writeFileSync(tmp, zlib.gzipSync(JSON.stringify({ saved: new Date().toISOString(), meta: this.meta, rows, dirty: [...this.dirty], pend: [...this.pend].map(([k, f]) => [k, [...f]]) })));
+      const fd = fs.openSync(tmp, "w");
+      try { fs.writeFileSync(fd, zlib.gzipSync(JSON.stringify({ saved: new Date().toISOString(), meta: this.meta, rows, dirty: [...this.dirty], pend: [...this.pend].map(([k, f]) => [k, [...f]]) }))); fs.fsyncSync(fd); }   // really on the disk before the old copy goes (power cut)
+      finally { fs.closeSync(fd); }
       fs.renameSync(tmp, this.file("data.json.gz"));
       fs.writeFileSync(this.file("journal.jsonl"), "");
-      this.writes = 0;
-    } catch (e) {}
+      this.writes = 0; this.torn = false; this.diskBad = "";
+    } catch (e) { this.writes = 0; this.diskBad = e.code || e.message || "error"; try { fs.unlinkSync(this.file("data.json.gz.part")); } catch (x) {} }   // the old copy and the journal are still there
   }
   setMeta(m) { Object.assign(this.meta, m); this.journal({ o: "m", m }); }
   emit(ev) { for (const f of this.listeners) { try { f(ev); } catch (e) {} } }
@@ -115,23 +126,29 @@ class Store {
   all() { const out = []; for (const [c, m] of this.colls) for (const [i, r] of m) out.push({ coll: c, id: i, data: r.data, updated_at: r.t }); return out; }
 
   // ---- writing (local = made on this computer or a tablet connected to it, so it still has to go online) ----
-  put(c, i, data, { local = true, t = null, fields = null } = {}) {
+  put(c, i, data, { local = true, t = null, fields = null, must = false } = {}) {
     t = t || this.stamp(); const k = c + "/" + i;
+    if (must) this.mustSave({ o: "w", c, i, d: data, t, l: 1, ...this.pendAfter(k, fields) });   // on the disk first, or not at all
     this.coll(c).set(i, { data, t });
     if (local && fields && (!this.dirty.has(k) || this.pend.has(k))) this.pend.set(k, new Set([...(this.pend.get(k) || []), ...fields])); else this.pend.delete(k);
     if (local) this.dirty.set(k, t); else this.dirty.delete(k);
-    this.journal({ o: "w", c, i, d: data, t, l: local ? 1 : 0, ...(this.pend.has(k) ? { p: [...this.pend.get(k)] } : {}) });
+    if (must) this.tidy(); else this.journal({ o: "w", c, i, d: data, t, l: local ? 1 : 0, ...(this.pend.has(k) ? { p: [...this.pend.get(k)] } : {}) });
     this.emit({ coll: c, id: i, data, updated_at: t, local });
     return t;
   }
   merge(c, i, patch, opts) { const r = this.colls.get(c)?.get(i); return this.put(c, i, Object.assign({}, r ? r.data : {}, patch || {}), Object.assign({ fields: Object.keys(patch || {}) }, opts)); }
+  pendAfter(k, fields) { return fields && (!this.dirty.has(k) || this.pend.has(k)) ? { p: [...new Set([...(this.pend.get(k) || []), ...fields])] } : {}; }
+  mustSave(j) { if (!this.journal(j, false)) { const e = new Error("The till computer couldn't save to its disk"); e.disk = true; throw e; } }
+  /** already saved online because the disk here refused: show it here too (what still waits to go online stays waiting) */
+  show(c, i, data) { const t = this.stamp(); if (data === null) this.coll(c).delete(i); else this.coll(c).set(i, { data, t }); this.emit({ coll: c, id: i, data, updated_at: t, local: false }); return t; }
   /** just the fields changed here that still have to go online */
   waitingFields(c, i) { const f = this.pend.get(c + "/" + i), r = this.colls.get(c)?.get(i); if (!f || !r) return null;
     const o = {}; for (const x of f) if (x in r.data) o[x] = r.data[x]; return o; }
-  remove(c, i, { local = true } = {}) {
+  remove(c, i, { local = true, must = false } = {}) {
+    if (must) this.mustSave({ o: "x", c, i, l: 1 });
     const had = this.coll(c).delete(i); this.pend.delete(c + "/" + i);
     if (local) this.dirty.set(c + "/" + i, ""); else this.dirty.delete(c + "/" + i);
-    this.journal({ o: "x", c, i, l: local ? 1 : 0 });
+    if (must) this.tidy(); else this.journal({ o: "x", c, i, l: local ? 1 : 0 });
     if (had || local) this.emit({ coll: c, id: i, data: null, updated_at: this.stamp(), local });
   }
   claim(c, i, data) { if (this.coll(c).has(i)) return false; this.put(c, i, data || {}); return true; }
@@ -303,7 +320,7 @@ class Hub {
   status() { this.onStatus(this.info()); }
   info() {
     return { running: this.ready, port: this.port, urls: this.urls(), tablets: this.clients.size, records: this.store.size,
-      waiting: this.store.dirty.size, onlineOk: this.online.ok, onlineMsg: this.online.msg, lastPull: this.online.lastPull, lastPush: this.online.lastPush,
+      diskBad: this.store.diskBad || "", waiting: this.store.dirty.size, onlineOk: this.online.ok, onlineMsg: this.online.msg, lastPull: this.online.lastPull, lastPush: this.online.lastPush,
       linked: Object.keys(this.devs).length };
   }
   /** this computer's addresses on the restaurant network, best first */
@@ -344,6 +361,24 @@ class Hub {
 
   /** what the tablets (and the printers on this computer) ask for */
   op(q) {
+    try { return this.doOp(q); } catch (e) { if (!e.disk) throw e; this.diskWarn(); return this.saveOnline(q); }
+  }
+  diskWarn() { if (Date.now() - (this.warned || 0) < 60000) return; this.warned = Date.now(); this.log("⚠ This computer can't save to its disk (" + this.store.diskBad + "). Free up space. Orders are being saved online meanwhile"); this.status(); }
+  /** the disk here refused a save: put it straight into the online database, and only then say it's saved.
+   *  If that fails too the tablet is told "not saved", keeps it, and tries again by itself. */
+  async saveOnline(q) {
+    const S = this.store, on = this.online, c = q.coll, i = q.id; let tm;
+    const send = q.op === "set" ? on.call("/rest/v1/t57_docs?on_conflict=coll,id", "POST", [{ coll: c, id: i, data: q.data || {}, updated_at: new Date().toISOString() }], "resolution=merge-duplicates,return=minimal")
+      : q.op === "merge" ? on.call("/rest/v1/rpc/t57_merge", "POST", { c, i, patch: q.patch || {} })
+      : on.call(`/rest/v1/t57_docs?coll=eq.${encodeURIComponent(c)}&id=eq.${encodeURIComponent(i)}`, "DELETE", null, "return=minimal");
+    try { await Promise.race([send, new Promise((_, no) => { tm = setTimeout(() => no(new Error("timed out")), 6000); })]); }
+    catch (x) { const e = new Error("The till computer couldn't save this: its disk is full and the internet isn't answering"); e.status = 503; throw e; }
+    finally { clearTimeout(tm); }
+    const r = S.colls.get(c)?.get(i);
+    const t = S.show(c, i, q.op === "set" ? q.data || {} : q.op === "merge" ? Object.assign({}, r ? r.data : {}, q.patch || {}) : null);
+    return q.op === "del" ? {} : { t };
+  }
+  doOp(q) {
     const S = this.store;
     // nothing may be saved here until the first copy from online has finished: a save into the empty store
     // would otherwise go up later and overwrite that day's (or that item's) online copy
@@ -351,9 +386,9 @@ class Hub {
     switch (q.op) {
       case "list": return S.list(q.coll, q.where);
       case "get": return S.get(q.coll, q.id);
-      case "set": return { t: S.put(q.coll, q.id, q.data || {}) };
-      case "merge": return { t: S.merge(q.coll, q.id, q.patch || {}) };
-      case "del": S.remove(q.coll, q.id); return {};
+      case "set": return { t: S.put(q.coll, q.id, q.data || {}, { must: true }) };
+      case "merge": return { t: S.merge(q.coll, q.id, q.patch || {}, { must: true }) };
+      case "del": S.remove(q.coll, q.id, { must: true }); return {};
       case "claim": return this.claim(q.coll, q.id, q.data);
       case "since": return S.since(q.coll, q.since);
       case "newest": return { t: S.newest() };
@@ -412,7 +447,7 @@ class Hub {
       req.on("end", () => { try { ok(JSON.parse(Buffer.concat(parts).toString("utf8") || "{}")); } catch (e) { bad(e); } }); req.on("error", bad); });
     const tok = (req.headers.authorization || "").replace(/^Bearer\s+/i, "") || u.searchParams.get("t") || "";
 
-    if (p === "/hub/ping") return json(200, { ok: true, ready: this.ready && !!this.store.meta.imported, name: os.hostname(), linked: this.authed(tok) });
+    if (p === "/hub/ping") return json(200, { ok: true, ready: this.ready && !!this.store.meta.imported, name: os.hostname(), linked: this.authed(tok), disk: !this.store.diskBad });
 
     if (p === "/hub/pair" && req.method === "POST") {
       const b = await body();

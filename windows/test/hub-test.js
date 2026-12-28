@@ -8,7 +8,7 @@ const out = path.join(__dirname, "out-hub"); fs.rmSync(out, { recursive: true, f
 process.env.T57_SUPA_BASE = "http://127.0.0.1:54331";
 process.env.T57_IPIFY = "http://127.0.0.1:54331/ipify";
 process.env.T57_HUB_PORT = "57571";
-const { Hub } = require("../src/hub");
+const { Hub, Store } = require("../src/hub");
 const mock = spawn(process.execPath, [path.join(__dirname, "mock.js"), out, "54331"], { stdio: "inherit" });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -120,6 +120,29 @@ const mockCall = (method, p, body) => new Promise((ok, bad) => {
   { const d = await plan("2031-02-01"); d["b:9"] = { time: "21:00", web: true }; await mockCall("POST", "/__put", { coll: "plan23", id: "2031-02-01", data: d }); }
   await wait(3500);
   check("change waits on this computer while offline", hub.store.dirty.has("tickets/off1"));
+
+  // the disk is full: an order is only called saved once it really is (online), and refused if that fails too
+  hub.online.setCreds({ email: "test@t57.local", pass: "pw" });
+  for (let k = 0; k < 40 && (hub.store.dirty.size || !hub.online.ok); k++) await wait(250);
+  { const real = { a: fs.appendFileSync, w: fs.writeFileSync }, full = () => { throw Object.assign(new Error("no space left"), { code: "ENOSPC" }); };
+    fs.appendFileSync = (f, ...x) => /journal/.test(f) ? full() : real.a(f, ...x); const op = fs.openSync; fs.openSync = (f, ...x) => /data\.json\.gz/.test(f) ? full() : op(f, ...x);
+    r = await call("POST", "/hub/api", { op: "set", coll: "tickets", id: "full1", data: { label: "disk full" } }, tok);
+    online = await mockCall("GET", "/__all");
+    check("disk full: the order is online before the tablet hears 'saved'", r.status === 200 && r.j.t && !!online["tickets/full1"] && !!hub.store.get("tickets", "full1"));
+    r = await call("POST", "/hub/api", { op: "merge", coll: "tickets", id: "full1", patch: { paid: true } }, tok);
+    online = await mockCall("GET", "/__all");
+    check("disk full: a payment too, the rest of the order kept", r.status === 200 && online["tickets/full1"].data.paid === true && online["tickets/full1"].data.label === "disk full");
+    r = await call("GET", "/hub/ping"); check("disk full: the tablets are told", r.j.disk === false && r.j.ready === true);
+    const c = hub.online.creds; hub.online.creds = null; hub.online.token = null;
+    r = await call("POST", "/hub/api", { op: "set", coll: "tickets", id: "full2", data: { label: "disk full, no internet" } }, tok);
+    check("disk full and no internet: never called saved", r.status === 503 && !hub.store.get("tickets", "full2"), "HTTP " + r.status);
+    hub.online.creds = c; fs.appendFileSync = real.a; fs.openSync = op;
+    r = await call("POST", "/hub/api", { op: "set", coll: "tickets", id: "full3", data: { label: "space again" } }, tok);
+    const again = new Store(dir + "/data-copy-" + (fs.cpSync(path.join(dir, "data"), dir + "/data-copy-1", { recursive: true }), 1));
+    check("space again: saved here as before, with what came in meanwhile", r.status === 200 && !!again.get("tickets", "full1") && !!again.get("tickets", "full3") && !hub.store.diskBad);
+  }
+  hub.online.setCreds(null);
+  await call("POST", "/hub/api", { op: "set", coll: "tickets", id: "off1", data: { label: "while offline" } }, tok);
 
   // restart: everything still there, waiting changes still go up
   es.destroy();

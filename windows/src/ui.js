@@ -62,7 +62,7 @@ function showHub(h) {
   if (!h.running) { $("hubInfo").innerHTML = "<span class='bad'>⚠ Tablets can't connect to this computer right now. They carry on online.</span>"; $("hubOnline").textContent = h.onlineMsg || ""; return; }
   $("hubInfo").innerHTML = `<span class="ok">🟢 Running</span> · <b>${h.tablets}</b> screen${h.tablets === 1 ? "" : "s"} connected now · ${h.linked} tablet${h.linked === 1 ? "" : "s"} linked · ${h.records} records kept here` +
     `<br><span class="mute">Address on the restaurant Wi-Fi: <b>${esc((h.urls || [])[0] || "no network")}</b></span>`;
-  $("hubOnline").innerHTML = (h.onlineOk ? "☁ " : "<span class='bad'>☁ </span>") + esc(h.onlineMsg || "") +
+  $("hubOnline").innerHTML = (h.diskBad ? "<span class='bad'>⚠ This computer can't save to its disk (probably full). Free up space now. Orders are being saved online meanwhile.</span><br>" : "") + (h.onlineOk ? "☁ " : "<span class='bad'>☁ </span>") + esc(h.onlineMsg || "") +
     ` · last sent ${ago(h.lastPush)} · last checked ${ago(h.lastPull)}` + (h.waiting ? ` · <b>${h.waiting}</b> change${h.waiting === 1 ? "" : "s"} waiting to go online` : "");
 }
 ipcRenderer.on("hub-status", (_e, h) => showHub(h));
