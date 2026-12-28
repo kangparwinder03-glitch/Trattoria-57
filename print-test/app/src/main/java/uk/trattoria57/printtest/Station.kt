@@ -155,10 +155,16 @@ object Format {
             }
         }
         var lastC: String? = null
-        for (i in order) {
-            val x = items.getJSONObject(i)
+        val rows = sameDishes(order.map { i ->
+            val x = items.getJSONObject(i); val q = x.optInt("q", 1)
+            // kitchen prints the English name the website saves as "en" (older orders: the Italian "n").
+            // Bar drinks keep their menu name, except the few the website gives an "en" (Acqua Frizzante -> Sparkling Water)
+            Row(q, q * x.optDouble("p", 0.0) + (addOn[i] ?: 0.0), x.optString("c").ifBlank { "m" }, x.optString("en").ifBlank { x.optString("n") },
+                x.optString("g"), if (!bar && x.has("kn")) x.optString("kn") else x.optString("note"))   // kitchen: the note without the deal name
+        })
+        for (r in rows) {
             if (grouped) {
-                val c = x.optString("c").ifBlank { "m" }
+                val c = r.c
                 if (c != lastC) {
                     if (lastC != null) { feed(1); bar(12); feed(1) }
                     align(1).bold(true).reverse(true).size(2, 2)
@@ -167,13 +173,9 @@ object Format {
                     lastC = c
                 }
             }
-            val q = x.optInt("q", 1); val amt = q * x.optDouble("p", 0.0) + (addOn[i] ?: 0.0); total += amt
-            // kitchen prints the English name the website saves as "en" (older orders: the Italian "n").
-            // Bar drinks keep their menu name, except the few the website gives an "en" (Acqua Frizzante -> Sparkling Water)
-            val dish = x.optString("en").ifBlank { x.optString("n") }
-            val name = "$q x $dish"; val price = money(amt)
-            val guest = x.optString("g")
-            val note = if (!bar && x.has("kn")) x.optString("kn") else x.optString("note")   // kitchen: the note without the deal name
+            total += r.amt
+            val q = r.q; val dish = r.dish; val guest = r.guest; val note = r.note
+            val name = "$q x $dish"; val price = money(r.amt)
             val isAlg = note.isNotBlank() && ALG.containsMatchIn(note)
             if (isAlg) alg = true
             if (!bar) {
@@ -182,20 +184,21 @@ object Format {
                 // takeaways (owner, Dec 2026): dishes and options bigger again
                 val tk = if (t.optBoolean("pickup")) 1.12f else 1f
                 image(TextPic.make("${q}x $dish", paper, (if (big) 64f else 52f) * tk, 40))
-                if (guest.isNotBlank()) bold(true).size(1, 2).line("   for: $guest").size(1, 1).bold(false)
+                if (guest.isNotBlank()) bold(true).size(1, 2).wline("   for: $guest", "     ").size(1, 1).bold(false)
                 if (note.isNotBlank()) image(TextPic.make((if (isAlg) "> !! " else "> ") + note, paper, (if (big) 52f else 42f) * tk, 32))
                 feed(1)
             } else if (big) {
                 // extra-large: dish name double width + double height (the printer wraps long names), price small underneath
                 bold(true).size(2, 2).wline(name).size(1, 1).bold(false)
-                lr(if (guest.isNotBlank()) "   for: $guest" else "", price)
+                val w = if (guest.isNotBlank()) "   for: $guest" else ""
+                if (w.length + price.length + 1 > cols) wline(w, "     ").lr("", price) else lr(w, price)
                 if (note.isNotBlank()) bold(true).size(1, 2).wline((if (isAlg) " > !! " else " > ") + note, "   ").size(1, 1).bold(false)
                 feed(1)
             } else {
                 bold(true).size(1, 2)
                 if (name.length + price.length + 1 > cols) wline(name).lr("", price) else lr(name, price)
                 size(1, 1).bold(false)
-                if (guest.isNotBlank()) line("   for: $guest")
+                if (guest.isNotBlank()) wline("   for: $guest", "     ")
                 if (note.isNotBlank()) {
                     if (isAlg) bold(true).wline("   > !! $note", "     ").bold(false) else wline("   > $note", "     ")
                 }
@@ -275,6 +278,34 @@ object Format {
             .filter { it.optString("u").isNotBlank() }.map { Triple(it.optString("n"), it.optString("h"), it.optString("u")) })
         feed(4); cut()
     }.bytes()
+}
+
+/** One line on an order slip. */
+class Row(val q: Int, val amt: Double, val c: String, val dish: String, val guest: String, val note: String)
+
+private fun noteKey(t: String): String {
+    val l = t.lowercase(Locale.UK).split(",").map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+    return (if (l.any { it.contains(":") }) l else l.sorted()).joinToString(", ")
+}
+
+private fun whoFor(l: List<Pair<String, Int>>): String = if (l.size < 2) l.firstOrNull()?.first ?: "" else
+    (l.filter { it.first.isNotEmpty() } + l.filter { it.first.isEmpty() }).joinToString(", ") { (n, q) -> n.ifEmpty { "Table" } + if (q > 1) " x$q" else "" }
+
+/**
+ * Owner, 28 Dec 2026: four of the same dish print as one line, "4x GARLIC MUSH.", with everyone's name under it. One with a change
+ * ("no mushrooms") has its own line right after the plain ones. Same rules as the website (sameDishes) and the Windows app (format.js).
+ */
+fun sameDishes(rows: List<Row>): List<Row> {
+    val groups = LinkedHashMap<String, MutableList<Row>>()
+    for (r in rows) groups.getOrPut(r.c + "|" + r.dish + "|" + noteKey(r.note)) { mutableListOf() }.add(r)
+    val out = groups.values.map { g ->
+        val who = LinkedHashMap<String, Int>()
+        g.forEach { who[it.guest.trim()] = (who[it.guest.trim()] ?: 0) + it.q }
+        Row(g.sumOf { it.q }, g.sumOf { it.amt }, g[0].c, g[0].dish, whoFor(who.toList()), g[0].note)
+    }
+    val at = HashMap<String, Int>()
+    out.forEachIndexed { i, r -> at.putIfAbsent(r.c + "|" + r.dish, i) }
+    return out.sortedWith(compareBy({ at[it.c + "|" + it.dish] }, { if (it.note.isBlank()) 0 else 1 }))   // a stable sort: otherwise as ordered
 }
 
 private fun money(v: Double) = "£" + String.format(Locale.UK, "%.2f", v)

@@ -11,6 +11,25 @@ const hhmm = ms => { const d = new Date(ms); return two(d.getHours()) + ":" + tw
 const str = v => (v === undefined || v === null) ? "" : String(v);
 const int = v => { const n = parseInt(v, 10); return isNaN(n) ? 0 : n; };
 
+// owner, 28 Dec 2026: four of the same dish print as one line, "4x GARLIC MUSH.", with everyone's name under it. One with a change
+// ("no mushrooms") has its own line right after the plain ones. Same rules as the website (sameDishes) and the Android app (Station.kt).
+const noteKey = t => { const l = str(t).toLowerCase().split(",").map(x => x.trim().replace(/\s+/g, " ")).filter(Boolean); return (l.some(x => x.includes(":")) ? l : l.sort()).join(", "); };
+function whoFor(m) {
+  const l = [...m.entries()]; if (l.length < 2) return l.length ? l[0][0] : "";
+  return l.filter(e => e[0]).concat(l.filter(e => !e[0])).map(([n, q]) => (n || "Table") + (q > 1 ? " x" + q : "")).join(", ");
+}
+function sameDishes(rows) {   // rows = [{ q, amt, dish, guest, note, c }]
+  const out = [];
+  for (const x of rows) {
+    const a = x.c + "|" + x.dish, k = a + "|" + noteKey(x.note);
+    let g = out.find(o => o.k === k); if (!g) out.push(g = { a, k, x: Object.assign({}, x, { q: 0, amt: 0 }), who: new Map() });
+    g.x.q += x.q; g.x.amt += x.amt; g.who.set(x.guest.trim(), (g.who.get(x.guest.trim()) || 0) + x.q);
+  }
+  const at = new Map(); out.forEach((o, i) => { if (!at.has(o.a)) at.set(o.a, i); });
+  return out.map((o, i) => [at.get(o.a), o.x.note.trim() ? 1 : 0, i, o]).sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2])
+    .map(([, , , o]) => Object.assign(o.x, { guest: whoFor(o.who) }));
+}
+
 function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = false, buzz = false, cutter = true } = {}) {
   const p = new EscPos(cols, cutter);
   const bar = t.station === "bar";
@@ -73,10 +92,14 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
   let lastC = null;
   const paper = cols >= 48 ? 576 : 384;
   const tk = t.pickup ? 1.12 : 1;   // takeaways (owner, Dec 2026): dishes and options bigger again
-  for (const i of order) {
-    const x = items[i];
+  const rows = sameDishes(order.map(i => {
+    const x = items[i], q = x.q === undefined ? 1 : int(x.q);
+    return { q, amt: q * (Number(x.p) || 0) + (addOn[i] || 0), c: str(x.c).trim() ? str(x.c) : "m",
+      dish: str(x.en).trim() ? str(x.en) : str(x.n),   // bar drinks only have an "en" when the website gives one (the waters)
+      guest: str(x.g), note: (!bar && x.kn !== undefined) ? str(x.kn) : str(x.note) };   // kitchen: the note without the deal name
+  }));
+  for (const { q, amt, c, dish, guest, note } of rows) {
     if (grouped) {
-      const c = str(x.c).trim() ? str(x.c) : "m";
       if (c !== lastC) {
         if (lastC !== null) { p.feed(1); p.bar(12); p.feed(1); }
         p.align(1).bold(true).reverse(true).size(2, 2)
@@ -85,27 +108,26 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
         lastC = c;
       }
     }
-    const q = x.q === undefined ? 1 : int(x.q); const amt = q * (Number(x.p) || 0) + (addOn[i] || 0); total += amt;
-    const dish = str(x.en).trim() ? str(x.en) : str(x.n);   // bar drinks only have an "en" when the website gives one (the waters)
+    total += amt;
     const name = `${q} x ${dish}`, price = money(amt);
-    const guest = str(x.g), note = (!bar && x.kn !== undefined) ? str(x.kn) : str(x.note);   // kitchen: the note without the deal name
     const isAlg = note.trim() !== "" && ALG.test(note);
     if (isAlg) alg = true;
     if (!bar) {
       p.image(pics.textPic(`${q}x ${dish}`, paper, (big ? 64 : 52) * tk, 40));
-      if (guest.trim()) p.bold(true).size(1, 2).line("   for: " + guest).size(1, 1).bold(false);
+      if (guest.trim()) p.bold(true).size(1, 2).wline("   for: " + guest, "     ").size(1, 1).bold(false);
       if (note.trim()) p.image(pics.textPic((isAlg ? "> !! " : "> ") + note, paper, (big ? 52 : 42) * tk, 32));
       p.feed(1);
     } else if (big) {
       p.bold(true).size(2, 2).wline(name).size(1, 1).bold(false);
-      p.lr(guest.trim() ? "   for: " + guest : "", price);
+      const w = guest.trim() ? "   for: " + guest : "";
+      if (w.length + price.length + 1 > cols) p.wline(w, "     ").lr("", price); else p.lr(w, price);
       if (note.trim()) p.bold(true).size(1, 2).wline((isAlg ? " > !! " : " > ") + note, "   ").size(1, 1).bold(false);
       p.feed(1);
     } else {
       p.bold(true).size(1, 2);
       if (name.length + price.length + 1 > cols) p.wline(name).lr("", price); else p.lr(name, price);
       p.size(1, 1).bold(false);
-      if (guest.trim()) p.line("   for: " + guest);
+      if (guest.trim()) p.wline("   for: " + guest, "     ");
       if (note.trim()) { if (isAlg) p.bold(true).wline("   > !! " + note, "     ").bold(false); else p.wline("   > " + note, "     "); }
     }
   }
@@ -228,4 +250,4 @@ const samples = {
   },
 };
 
-module.exports = { ticket, job, labels, samples };
+module.exports = { ticket, sameDishes, job, labels, samples };

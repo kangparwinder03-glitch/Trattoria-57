@@ -3102,6 +3102,31 @@ function dealTell(items){const l=items||[];if(!l.some(x=>x&&!x.v&&x.lid&&isDeal(
     kids.forEach(j=>{const own=kitNote(l[j].note);if(!own.split(", ").includes(said))out[j]=Object.assign({},l[j],{note:[own,t].filter(Boolean).join(", "),told:t})})});
   return out}
 const kitItems=raw=>(items=>items.filter(x=>!kitSkip(x,items)))(dealTell(raw)).map(x=>{const k=kitNote(x.note);return k===(x.note||"")?x:Object.assign({},x,{note:k})});
+// owner, 28 Dec 2026: four of the same dish are one line, "4x GARLIC MUSH.", not four lines. One with a change ("no mushrooms") has its own line
+// right under the plain ones: 3x, then 1x with the change. Everyone's name stays on the line ("for: Anna, Ben").
+// Only how tickets and screens are written: each guest's own dish is still its own item underneath, so bills and splits don't change.
+// The T57 Printer apps group live tickets the same way (Station.kt / format.js sameDishes): change all three together.
+const noteKey=t=>{const l=String(t||"").toLowerCase().split(",").map(x=>x.trim().replace(/\s+/g," ")).filter(Boolean);return (l.some(x=>x.includes(":"))?l:l.sort()).join(", ")};
+function whoFor(m){const l=[...m.entries()];if(l.length<2)return l.length?l[0][0]:"";
+  return l.filter(e=>e[0]).concat(l.filter(e=>!e[0])).map(([n,q])=>(n||"Table")+(q>1?" x"+q:"")).join(", ")}
+function sameDishes(its,name){const out=[],nm=name||(x=>x.name||x.n);
+  (its||[]).forEach(x=>{const a=[nm(x),x.c||"",!!x.wm,!!x.ws,!!x.v].join("|"),k=a+"|"+noteKey(x.note),q=x.q||1;
+    let G=out.find(o=>o.k===k);if(!G)out.push(G={a,k,x:Object.assign({},x,{q:0}),amt:0,who:new Map()});
+    G.x.q+=q;G.amt+=q*(x.p||0);G.who.set(x.g||"",(G.who.get(x.g||"")||0)+q)});
+  // the same dish stays together, plain ones first
+  const at=new Map();out.forEach((o,i)=>{if(!at.has(o.a))at.set(o.a,i)});
+  return out.map((o,i)=>[at.get(o.a),o.x.note?1:0,i,o]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]||p[2]-q[2]).map(([,,,o])=>Object.assign(o.x,{g:whoFor(o.who),amt:Math.round(o.amt*100)/100}))}
+// the basket: the same dish for the same person with the same changes is one line. Deals and their dishes are left alone.
+function mergeCart(c){const kids=x=>x.lid?c.filter(y=>y.of===x.lid):[],ex=x=>Object.keys(x.ex||{}).sort().map(k=>[k,noteKey(x.ex[k])]),
+    sig=x=>JSON.stringify([x.n,noteKey(x.note),x.g||"",linePrice(x),!!x.wm,!!x.ws,x.fp||0,x.dn||"",x.mx||"",ex(x),kids(x).map(y=>[y.n,noteKey(y.note),linePrice(y),y.g||""]).sort()]),
+    can=x=>!x.of&&x.ds==null&&!x.da&&!x.dl&&!x.dx&&!isDeal(x.n)&&kids(x).every(y=>y.q===x.q&&!y.lid),seen=new Map();
+  c.slice().forEach(x=>{if(!can(x))return;const k=sig(x),P=seen.get(k);if(!P){seen.set(k,x);return}
+    const mine=kids(x);P.q+=x.q;kids(P).forEach(y=>y.q=P.q);[x,...mine].forEach(y=>c.splice(c.indexOf(y),1))})}
+function tidyCart(){const c=cart(),P=ord.pre,same=P&&P.who&&c.length&&!preUnsaved();mergeCart(c);if(same)P.base=preSig(c,ord.note,P.when)}   // tidying alone isn't a change to save
+// "Change one": one of the 4 gets its own line, with its own extras, ready for its note
+function splitOne(x){const c=cart(),i=c.indexOf(x);if(i<0||x.q<2)return null;const cp=y=>JSON.parse(JSON.stringify(y)),L=Object.assign(cp(x),{q:1}),kids=x.lid?c.filter(y=>y.of===x.lid):[];
+  if(x.lid)L.lid=newLid();x.q--;c.splice(i+1,0,L);kids.forEach(y=>{y.q=x.q;c.push(Object.assign(cp(y),{q:1,of:L.lid}))});return L}
+const canSplit=x=>x.q>1&&x.ds==null&&!x.of&&!isDeal(x.n);
 // kitchen lines also carry "kx" (skip this line) and "kn" (the note without the deal name) for the T57 Printer app
 // owner, 25 Dec 2026: the bar's ticket and screen say the waters in plain English; the menu, bill and receipt keep the Italian name
 const BAR_EN={"Acqua del Rubinetto":"Tap Water","Acqua Frizzante":"Sparkling Water"};
@@ -4194,6 +4219,7 @@ function renderOrder(){
     body.typingHTML=cartDealHtml(CD)+(ord.pickup&&!ord.walk&&c.length?patChips():"")+(ord.pickup&&c.length?`<div class="guests" style="gap:8px"><input id="pName" placeholder="Name (optional)" maxlength="40" value="${esc(ord.pname||"")}" style="flex:1.2"><input id="pPhone" type="tel" inputmode="tel" placeholder="Phone (optional)" maxlength="30" value="${esc(ord.pphone||"")}" style="flex:1"></div>`:"")+(firstOrder&&c.length?`<div class="guests"><b>Guests at table</b><div class="step"><button data-g="-1">−</button><span>${ord.covers}</span><button class="add" data-g="1">+</button></div></div>`:"")+(c.length?c.map((x,i)=>inDish(x,c)?"":`<div class="cl" data-i="${i}"><div class="r1"><b>${esc(x.n)}</b><span class="pr">${money(dishAdds(x,c).reduce((a,y)=>a+linePrice(y)*y.q,linePrice(x)*x.q))}</span>
       <div class="step">${x.g?`<span class="gtag">👤 ${esc(x.g)}</span>`:""}${x.ds!=null?`<span title="Part of the deal above — change it from the Deals tab">${x.q}</span>`:`<button data-a="dec">−</button><span>${x.q}</span><button class="add" data-a="inc">+</button>`}</div></div>
       ${dishAdds(x,c).map(y=>`<div class="wmrow"><button class="wmbtn" data-dropadd="${c.indexOf(y)}" aria-label="Remove ${esc(y.n)}">✕ ${esc(exLabel(mixLabel(y.n)))}</button><span>+${money(linePrice(y)*y.q)}, in the price above · tap to take it off</span></div>`).join("")}
+      ${canSplit(x)?`<div class="wmrow"><button class="wmbtn" data-one>✂ Change one</button><span>Something different on just one of these ${x.q}? Tap to give it its own line</span></div>`:""}
       ${!ord.pickup&&courseOf(x.n)==="s"?`<div class="wmrow"><button class="wmbtn${x.wm?" on":""}" data-wm>${x.wm?"🍝 With main course":"🥗 Starter"}</button><span>${x.wm?"Goes out with the mains · tap to make it a starter again":"Tap if they want it with their main"}</span></div>`:""}
       ${!ord.pickup&&courseOf(x.n)==="m"?`<div class="wmrow"><button class="wmbtn${x.ws?" on":""}" data-ws>${x.ws?"🥗 As a starter":"🍝 Main course"}</button><span>${x.ws?"Goes out with the starters · tap to make it a main again":"Tap if they want it as a starter"}</span></div>`:""}
       ${outSet.has(x.n)?`<div class="note" style="margin:4px 0">⛔ Out of stock — remove this</div>`:""}
@@ -4627,6 +4653,8 @@ $("oBody").addEventListener("click",e=>{if(ord&&ord.openedAt&&Date.now()-ord.ope
     if(i>=0)L.pc.splice(i,1);else{const ex=[DONENESS,CHOICES[L.n]||[]].find(g=>g.includes(t));if(ex)L.pc=L.pc.filter(x=>!ex.includes(x));L.pc.push(t)}L.note=popNote(L);renderOrder();return}
   if(e.target.closest("[data-pdone]")){ord.pop=null;renderOrder();return}
   const da=e.target.closest("[data-dropadd]");if(da){const x=c[+da.dataset.dropadd];if(x&&x.of){dropAdd(x,c);renderOrder()}return}
+  const ob=e.target.closest("[data-one]");if(ob){const row=ob.closest(".cl[data-i]"),x=row&&c[+row.dataset.i],L=x&&splitOne(x);if(!L)return;renderOrder();
+    const el=$("oBody").querySelector(`.cl[data-i="${c.indexOf(L)}"] .ln`);if(el){el.scrollIntoView({block:"center"});try{el.focus({preventScroll:true})}catch(_){}}return}
   const wb=e.target.closest("[data-wm]");if(wb){const row=wb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.wm)delete x.wm;else x.wm=true;renderOrder();return}
   const sb=e.target.closest("[data-ws]");if(sb){const row=sb.closest(".cl[data-i]"),x=row&&c[+row.dataset.i];if(!x)return;if(x.ws)delete x.ws;else x.ws=true;renderOrder();return}
   const gb=e.target.closest("[data-g]");if(gb){ord.covers=Math.max(1,Math.min(MAXPARTY,(ord.covers||2)+(+gb.dataset.g)));renderOrder();return}
@@ -4686,7 +4714,7 @@ let footLockUntil=0;
 let sendBusy=false;
 $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.stopPropagation();return}
   const bt=e.target.closest("button");if(!bt||!ord)return;const f=bt.dataset.f;
-  if(f==="review"){ord.pop=null;ord.review=true;renderOrder();$("oBody").scrollTop=0}
+  if(f==="review"){ord.pop=null;tidyCart();ord.review=true;renderOrder();$("oBody").scrollTop=0}
   else if(f==="back"){ord.review=false;renderOrder()}
   else if(f==="tomenu"){ord.tab="menu";ord.review=false;renderOrder()}
   else if(f==="clear"){if(ord.pre)ord.pre.cart.length=0;else carts[ord.lead]=[];renderOrder()}
@@ -4695,7 +4723,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     if(sendBusy){toast("Still sending the last order. One moment…",2000);return}
     const c=cart();if(!c.length)return;
     const oos=c.find(x=>outSet.has(x.n));if(oos){toast(oos.n+" is out of stock — remove it");return}
-    if(ord.pre){savePre(ord.pre.now);return}
+    tidyCart();if(ord.pre){savePre(ord.pre.now);return}
     if(dateKey!==todayKey()){toast("You're looking at another day — tap “Back to today” to send orders",4000);return}
     if(ord.pickup&&!ord.walk&&!ord.patOk&&!ordTickets().length){toast("⏰ Tap “Now” (ASAP) or pick a collection time first",3500);const w=$("patW");if(w){w.classList.add("need");w.scrollIntoView({block:"center",behavior:"smooth"})}return}
     if(ord.pickup&&ord.pnoClaim){const o=ord;bt.disabled=true;try{await o.pnoClaim}finally{bt.disabled=false}if(ord!==o)return}
@@ -4785,7 +4813,7 @@ function renderStation(st){
       <div class="th">${t.walk?`<span class="tt" style="color:var(--olive-dk)">🍸 #${t.pno}</span><span class="tag">WALK-UP${t.pname?" · "+esc(t.pname):""}</span>`:t.dlv?`<span class="tt" style="color:#8a3324">🛵 #${t.pno}</span><span class="tag">DELIVERY${t.pname?" · "+esc(t.pname):""}${t.pat?` · <b class="patb">AT DOOR ${esc(t.pat)}</b>`:""}</span>`:t.pickup?`<span class="tt" style="color:#3f5f86">🍕 #${t.pno}</span><span class="tag">TAKEAWAY${t.pname?" · "+esc(t.pname):""}${t.pat?` · <b class="patb">FOR ${esc(t.pat)}</b>`:""}</span>`:`<span class="tt">${esc(t.label)}</span><span class="tag">#${t.no||""}</span>`}
         <span class="tm">${t.status==="served"?"Served "+timeOf(t.updatedAt):`${timeOf(t.createdAt)} · <b>⏱ ${mins<1?"now":mins+" min"}</b>`}</span></div>
       ${ot?"":`<div class="prog">${KSTEPS.map(([k,l],i)=>`<div class="pg${i<=si?" done":""}${i===si?" cur":""}"><i></i><span>${st==="bar"&&k==="preparing"?"Making":l}</span></div>`).join("")}</div>`}
-      <ul>${(st==="bar"?barItems(t.items):kitItems(t.items)).map(x=>x.v?`<li class="void"><b>${x.q}</b><span><s>${esc(st==="bar"?barName(x):x.n)}</s><i>VOID — don't make</i></span></li>`:`<li><b>${x.q}</b><span>${esc(st==="bar"?barName(x):x.n)}${x.wm?`<em class="wmtag">WITH MAINS</em>`:""}${x.ws?`<em class="wmtag">AS STARTER</em>`:""}${x.g?`<em class="kg">· ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${isAlg(x.note)?"⚠ ":""}${esc(x.note)}</i>`:""}</span></li>`).join("")}</ul>
+      <ul>${sameDishes(st==="bar"?barItems(t.items):kitItems(t.items),st==="bar"?barName:null).map(x=>x.v?`<li class="void"><b>${x.q}</b><span><s>${esc(st==="bar"?barName(x):x.n)}</s><i>VOID — don't make</i></span></li>`:`<li><b>${x.q}</b><span>${esc(st==="bar"?barName(x):x.n)}${x.wm?`<em class="wmtag">WITH MAINS</em>`:""}${x.ws?`<em class="wmtag">AS STARTER</em>`:""}${x.g?`<em class="kg">· ${esc(x.g)}</em>`:""}${x.note?`<i${isAlg(x.note)?' class="alg"':""}>${isAlg(x.note)?"⚠ ":""}${esc(x.note)}</i>`:""}</span></li>`).join("")}</ul>
       ${t.note?`<div class="tn${isAlg(t.note)?" alg":""}">⚠ ${esc(t.note)}</div>`:""}
       ${ot?`<div class="ta">${t.status==="served"?`<button class="bk" data-k="back">Undo</button>`:`<button class="go srv ready" data-k="ready">✓ ${st==="bar"?"Drinks ready":"Ready"}</button>`}</div>`
         :`<div class="ta">${si>0?`<button class="bk" data-k="back">Undo</button>`:""}${nb?`<button class="go ${nb[1]}" data-k="next">${nb[0]} →</button>`:""}</div>`}
@@ -6046,7 +6074,7 @@ async function delCore(list,why,closeAll){const by=waiter?waiter.name:"Manager";
     await patchTicket(t,Object.assign({items,status:"served"},closeAll?{closed:true}:{}));
     if(wasLive&&canThermal()){
       printJob(stOf(t),"cancel","CANCELLED "+t.label,bar?[{t:"*** CANCELLED ***",a:"c",b:1,s:2},{t:t.label+" · order "+(t.no||""),a:"c"},{rule:"-"},
-        ...left.map(x=>({t:x.q+" x "+barName(x),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}]
+        ...sameDishes(left,barName).map(x=>({t:x.q+" x "+barName(x)+(x.note?" > "+x.note:""),b:1})),{rule:"-"},{t:"Reason: "+why},{t:"By: "+by}]
         :[PL.t("*** KITCHEN ***","c",1),PL.head("CANCELLED"),PL.wide("DON'T MAKE"),PL.wide(String(t.label||"").toUpperCase()),PL.t(`Order #${t.no||0} · ${timeOf(t.createdAt)}`,"c",1),PL.rule(),
         ...kitDishes(left.map(x=>({q:x.q,name:x.en||kitchenEn(x.n),g:x.g,note:x.note,c:t.pickup?"":x.c})),!!t.pickup),PL.rule(),PL.t("Reason: "+why,"l",1),PL.t("By: "+by,"l",1)],"small")}}}
 // ---- Report → All orders: every order that day, open any, delete (manager) ----
@@ -6118,7 +6146,7 @@ const kitCopies=()=>Math.max(1,Math.min(5,Math.floor(+((typeof printers!=="undef
 function reprintTo(to,t,title){if(to==="kitchen"){const L=kitLines(t,"REPRINT");for(let i=0;i<(krOn()?1:kitCopies());i++)printJob("kitchen","order","REPRINT "+title,L,"small",null,null,i>0)}
   else printJob(to,"order",title,orderLines(t),"small")}
 function orderLines(t){const L=[PL.t(t.label+" · order #"+(t.no||""),"c",1),PL.t(timeOf(t.createdAt)+" · "+(stOf(t)==="bar"?"Bar":"Kitchen")+(t.byName?" · "+t.byName:"")+" · "+aoState(t)[1],"c"),PL.rule()];
-  t.items.forEach(x=>{L.push(PL.lr((x.v?"VOID ":"")+x.q+" x "+x.n,money(x.q*x.p)));if(x.note)L.push(PL.t("  "+x.note));if(x.v&&x.vr)L.push(PL.t("  "+x.vr+(x.vb?" · "+x.vb:"")))});
+  sameDishes(t.items).forEach(x=>{L.push(PL.lr((x.v?"VOID ":"")+x.q+" x "+x.n,money(x.amt)));if(x.note)L.push(PL.t("  "+x.note));if(x.v&&x.vr)L.push(PL.t("  "+x.vr+(x.vb?" · "+x.vb:"")))});
   if(t.note)L.push(PL.t("Note: "+t.note));L.push(PL.rule(),PL.lr("TOTAL",money(t.items.reduce((a,x)=>a+lv(x),0)),1));return L}
 
 // ---- ⭐ Manager → 🍽 Pre-order list: every booking from today on that has pre-ordered food, whoever put it in ----
@@ -6150,7 +6178,7 @@ function renderPreList(){if(xKind!=="prelist"||!plDays)return;
 // the dishes the kitchen ticket has, under each guest's name when there are names (the table's shared ones last)
 function plDishes(p){const by=new Map();kitItems(dealTell(p.items).filter(i=>!i.v).map(i=>String(i.note||"").length>=120?Object.assign({},i,{note:preSaid(i)}):i)).forEach(i=>{const g=i.g||"";if(!by.has(g))by.set(g,[]);by.get(g).push(i)});
   const named=[...by.keys()].some(Boolean),shared=by.get("");by.delete("");const L=[...by.entries()];if(shared)L.push([named?"🍽 Table (shared)":"",shared]);
-  return L.map(([g,l])=>`${g?`<h5>${esc(g)}</h5>`:""}<ul>${l.map(i=>`<li>${i.q||1} × ${esc(i.n)}${i.note?`<small${isAlg(i.note)?` class="alg"`:""}>${esc(i.note)}</small>`:""}</li>`).join("")}</ul>`).join("")}
+  return L.map(([g,l])=>`${g?`<h5>${esc(g)}</h5>`:""}<ul>${sameDishes(l).map(i=>`<li>${i.q} × ${esc(i.n)}${i.note?`<small${isAlg(i.note)?` class="alg"`:""}>${esc(i.note)}</small>`:""}</li>`).join("")}</ul>`).join("")}
 
 // ---- 👨‍🍳 Chef screen (#chef): the bookings from today on and their pre-orders, nothing else ----
 // Read only, and no phone numbers, emails, deposits or prices. Checks for changes every 20 seconds while it's showing.
@@ -7921,7 +7949,7 @@ const PL={t:(t,a,b,s)=>({t:String(t),a:a||"l",b:b?1:0,s:s||1}),lr:(l,r,b,s)=>Obj
   dish:(t,z)=>Object.assign(PL.t(t,"l",1,2),{k:"dish"},z?{z:1}:{}),opt:(t,z)=>Object.assign(PL.t(t,"l",1,2),{k:"opt"},z?{z:1}:{}),
   head:t=>Object.assign(PL.t(t,"c",1,2),{k:"head"}),wide:t=>Object.assign(PL.t(t,"c",1,2),{k:"wide"}),bar:()=>({rule:"=",k:"bar"})};
 // dishes the way the live kitchen ticket lists them: STARTERS, MAINS, DESSERTS, "1x Garlic Mushrooms", who it's for, options. its = [{q,name,g,note,c}]
-function kitDishes(its,z){const L=[],put=x=>{L.push(PL.dish(`${x.q||1}x ${x.name}`,z));if(x.g)L.push(PL.t("   for: "+x.g,"l",1,2));
+function kitDishes(its,z){its=sameDishes(its);const L=[],put=x=>{L.push(PL.dish(`${x.q||1}x ${x.name}`,z));if(x.g)L.push(PL.t("   for: "+x.g,"l",1,2));
     if(x.note)L.push(PL.opt((isAlg(x.note)?"> !! ":"> ")+x.note,z));L.push(PL.gap())};
   if(!its.some(x=>x.c)){its.forEach(put);return L}
   [["STARTERS","s"],["MAINS","m"],["DESSERTS","d"],["DRINKS (bar)","b"]].forEach(([h,c])=>{const g=its.filter(x=>(x.c||"m")===c);if(!g.length)return;
@@ -7950,7 +7978,7 @@ function preTodayStrip(b){const p=b.pre;
   if(ord&&(carts[ord.lead]||[]).some(x=>x.fp===p.ver))return `<div class="ostrip pre"><b>📋 Pre-order is in the basket: check it, then tap Send to kitchen${preWebTag(p)}</b></div>`;   // tapped once already: no second button
   const pr=p.pv?`printed in the kitchen at ${timeOf(p.printedAt)}`:`prints in the kitchen ${esc(preWhenTxt(dateKey,p))}`;
   return `<div class="ostrip pre"><b>📋 Pre-ordered: ${preCount(p)} dishes · ${pr}${preWebTag(p)}</b><button class="go" data-prego>🔥 Party's here: send it</button><button data-preedit>✏️ Change</button>${p.pv===p.ver?`<button data-prerp>🖨 Reprint pre-order</button>`:`<button data-prenow>🖨 Print now</button>`}
-    ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${l.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${p.items.map(x=>`${x.q||1}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
+    ${preWho(p).length?preWho(p).map(([n,l])=>`<small>${n==="Table"?"🍽 Table":"👤 "+esc(n)}: ${sameDishes(l.map(x=>({n:x.n,q:x.q}))).map(x=>`${x.q}× ${esc(x.n)}`).join(" · ")}</small>`).join(""):`<small>${sameDishes(p.items.map(x=>({n:x.n,q:x.q}))).map(x=>`${x.q}× ${esc(x.n)}`).join(" · ")}</small>`}</div>`}
 // 🖨 Print now: the kitchen gets the ticket straight away instead of at the set time. It's the same ticket and the same "only one tablet
 // prints it" check (preTick), so it doesn't come out again later; if it can't be sent, it keeps trying every minute.
 const preNow=new Map();   // pre-order version → its day
@@ -8016,7 +8044,7 @@ function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
   L.push(PL.rule());
   // named guests (from the app or the till's 👤 tabs): who's having what, so each plate goes to the right person
   const who=preWho(p);if(who.length){L.push(PL.head("WHO HAS WHAT"));
-    who.forEach(([n,list])=>{L.push(PL.t(n==="Table"?"TABLE (shared)":n.toUpperCase(),"l",1,2));list.forEach(i=>L.push(PL.t(`  ${i.q||1}x ${kitchenEn(i.n)}`,"l",1)))});L.push(PL.rule())}
+    who.forEach(([n,list])=>{L.push(PL.t(n==="Table"?"TABLE (shared)":n.toUpperCase(),"l",1,2));sameDishes(list.map(i=>({q:i.q,name:kitchenEn(i.n)}))).forEach(i=>L.push(PL.t(`  ${i.q}x ${i.name}`,"l",1)))});L.push(PL.rule())}
   if(p.note)L.push(PL.t("NOTE: "+p.note,"l",1,2));
   if(b.notes&&b.notes.trim()!==(p.note||"").trim())L.push(PL.t("BOOKING: "+b.notes,"l",1,isAlg(b.notes)?2:1));
   if(isAlg(p.note)||isAlg(b.notes)||items.some(i=>isAlg(i.note)))L.push(PL.t("!! ALLERGY - CHECK NOTES !!","c",1,2));
