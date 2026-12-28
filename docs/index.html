@@ -3314,8 +3314,9 @@ function applyDeals(){const old=new Set();for(const k in ITEMS)if(ITEMS[k].deal|
     (D.addons||[]).forEach(a=>{const an=dealAddonName(a,D);if(!ITEMS[an])ITEMS[an]={n:an,p:a.p,d:"",cat:"Deals",station:bar?"bar":"kitchen",hidden:true,dealAddon:true}});
     if(sec)sec[1].push([D.n,D.p,(D.d?D.d+" · ":"")+dealWhen(D)])});
   for(const k in tops){const m=MENU.find(x=>x[0]===k);m[1]=tops[k].concat(m[1])}}
-// a deal still missing a choice that has to be picked before sending (-1 = nothing missing)
-const dealMissing=x=>{const D=ITEMS[x.n]&&ITEMS[x.n].deal;if(!D)return -1;return D.slots.findIndex((s,i)=>!(x.dl&&x.dl[i]))};
+// a deal sent before everything in it was picked (owner, 28 Dec 2026: orders always send): the kitchen line says what's still open, or the deal would never show there
+const dealGap=x=>{const D=ITEMS[x.n]&&ITEMS[x.n].deal;if(!D)return "";const no=D.slots.map((s,i)=>x.dl&&x.dl[i]?"":s.l||"choice "+(i+1)).filter(Boolean);return no.length?("NOT PICKED: "+no.join(" + ").replace(/,/g," ")).slice(0,120):""};
+const gapNote=x=>[dealGap(x),(x.note||"").trim()].filter(Boolean).join(", ");
 // a dish picked in a deal can be customised like any other: priced pizza extras, quick options, allergies, a note
 function dealCusHtml(D,P,kid,i,pick){const open=P.dcus===i,sum=(kid.note||"").split(", ").filter(t=>t&&t!==D.n).join(", ");
   let h=`<div class="dcus"><button data-dcus="${i}" class="dcusb${open?" on":""}">✏️ ${open?"Close":"Customise"} ${esc(pick)}${sum&&!open?` <small>· ${esc(sum)}</small>`:""}</button>`;
@@ -3488,7 +3489,7 @@ const exLabel=k=>isSauce(k)?String(k).replace(/^Sauce:\s*/i,""):String(k).replac
 const exText=L=>Object.entries(L.ex||{}).map(([k,d])=>"+ "+exLabel(k).toLowerCase()+(isSauce(k)?" sauce":"")+(String(d||"").trim()?": "+String(d).trim():""));
 const exLineNote=(P,k)=>("for "+P.n+(String(P.ex[k]||"").trim()?": "+String(P.ex[k]).trim():"")).slice(0,120);
 // quick options that drop down under a dish/drink the moment it's added
-// items where the customer has to pick one (shown first in the drop-down; the order can't be sent without it)
+// items where the customer has to pick one (shown first in the drop-down; Dec 2026: only a prompt, the order sends with or without it)
 // free side (fries, salad, mixed veg or no sides) with the chicken dishes that don't come with rice, the lamb shank, the Salmone Aurora and the steaks
 const FREE_SIDES=["Fries","Salad","Mixed veg","No sides"];   // "No sides" = customer doesn't want one (no price change)
 function freeSide(n){const it=ITEMS[n];if(!it||it.half||it.custom)return false;const t=keyOf(n)+" "+n+" "+(it.d||"");
@@ -3498,8 +3499,6 @@ const CHOICES=new Proxy({"Mineral Water":["Still","Sparkling"],"Salad":["Mixed",
   {get:(o,k)=>{const v=Reflect.get(o,typeof k==="string"?keyOf(k):k);return v!==undefined||typeof k!=="string"?v:(freeSide(k)?FREE_SIDES:undefined)}});
 // kids pizza or pasta: choose from every pizza and pasta dish on the menu (follows menu edits)
 Object.defineProperty(CHOICES,"Kids Pizza or Pasta",{enumerable:true,get(){const f=k=>(MENU.find(m=>m[0]===k)||[0,[]])[1].map(x=>x[0]);return [...f("Pizza").filter(n=>!isPizzaAddon(n)),...f("Pasta")]}});
-const reEsc=t=>String(t).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
-const needsChoice=x=>CHOICES[x.n]&&CHOICES[x.n].length&&!CHOICES[x.n].some(c=>(x.pc||[]).includes(c)||new RegExp("(^|[^\\w])"+reEsc(c)+"($|[^\\w])","i").test(x.note||""));
 const DONENESS=["Blue","Rare","Medium rare","Medium","Medium well","Well done"];
 // every food dish (not desserts) gets Extra cheese + Extra chilli flakes, first in the list
 function optsFor(n){const o=optsBase(n),it=ITEMS[n];
@@ -4621,10 +4620,6 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     if(sendBusy){toast("Still sending the last order. One moment…",2000);return}
     const c=cart();if(!c.length)return;
     const oos=c.find(x=>outSet.has(x.n));if(oos){toast(oos.n+" is out of stock — remove it");return}
-    const nd=c.find(x=>dealMissing(x)>=0);if(nd){const s=ITEMS[nd.n].deal.slots[dealMissing(nd)];toast(`${nd.n}: pick the ${(s.l||"choice").toLowerCase()} — tap it to choose`);ord.review=false;ord.q="";ord.cat=ITEMS[nd.n].cat;
-      ord.pop={n:nd.n,plain:nd,cur:nd.q===1?Object.assign(nd,{pc:nd.pc||[],px:nd.px||""}):null};renderOrder();return}
-    const nc=c.find(needsChoice);if(nc){toast(`${nc.n}: ${CHOICES[nc.n].join(" or ")}? Tap it to choose`);ord.review=false;ord.pop=null;
-      ord.cat=ITEMS[nc.n].cat;ord.pop={n:nc.n,plain:nc,cur:nc.q===1?Object.assign(nc,{pc:nc.pc||[],px:nc.px||""}):null};renderOrder();return}
     if(ord.pre){savePre(ord.pre.now);return}
     if(dateKey!==todayKey()){toast("You're looking at another day — tap “Back to today” to send orders",4000);return}
     if(ord.pickup&&!ord.walk&&!ord.patOk&&!ordTickets().length){toast("⏰ Tap “Now” (ASAP) or pick a collection time first",3500);const w=$("patW");if(w){w.classList.add("need");w.scrollIntoView({block:"center",behavior:"smooth"})}return}
@@ -4646,7 +4641,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     const pace=false;   // everything goes to the kitchen together (one ticket, grouped STARTERS / MAINS / DESSERTS)
     if(pace)parts=[["kitchen",pace.st],["kitchen",pace.mn,true]].concat(parts.filter(p=>p[0]==="bar"));
     ord.fresh=false;const made=parts.map(([st,list,hold,quiet])=>{const t={wait:!!hold,id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+st[0],date:dateKey,tables:ids,station:st,
-      label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:(x.note||"").trim(),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},x.lid?{lid:x.lid}:{},x.of?{of:x.of}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
+      label:ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(g),items:list.map(x=>(x.dn||isDeal(x.n)||x.da?0:learnNote(x.note),0)||Object.assign({n:x.n,q:x.q,p:linePrice(x),note:gapNote(x),c:ord.pickup?"":x.wm&&courseOf(x.n)==="s"?"m":x.ws&&courseOf(x.n)==="m"?"s":courseOf(x.n)},x.g?{g:x.g}:{},x.lid?{lid:x.lid}:{},x.of?{of:x.of}:{},!ord.pickup&&x.wm&&courseOf(x.n)==="s"?{wm:true}:{},!ord.pickup&&x.ws&&courseOf(x.n)==="m"?{ws:true}:{})),
       note:[st==="kitchen"?bkAlg:"",(ord.note||"").trim()].filter(Boolean).join(" · ").slice(0,200),status:"new",createdAt:Date.now(),updatedAt:Date.now(),closed:false,no,covers:coversLeft,by:waiter?waiter.id:"",byName:waiter?waiter.name:"",
       pickup:!!ord.pickup,walk:!!(ord.pickup&&ord.walk),pno:ord.pickup?ord.pno:0,pname:ord.pickup?(ord.pname||"").trim():"",pphone:ord.pickup?(ord.pphone||"").trim():""};coversLeft=0;
       if(quiet){t.printed=Date.now();t.printedBy="pre-order (printed earlier)"}   // the kitchen already has the printed pre-order: on the kitchen screen and the bill, no new ticket
@@ -7923,7 +7918,7 @@ $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;
 // the ticket: big and bold so it can't be mistaken for tonight's orders
 const preSaid=i=>{let kn=kitNote(i.note);if(String(i.note||"").length>=120)kn=sayOnce(kn.split(/,\s*/).slice(0,-1),[...(Array.isArray(i.pc)?i.pc:[]),i.px||""].join(", ")).join(", ");return kn};   // a dish's full note, for the ticket and the pre-order lists
 function preLines(key,x,upd){const b=x.b,p=b.pre,L=[],t=todayKey();
-  const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.filter(i=>!i.v&&!kitSkip(i,p.items)&&(!isDeal(i.n)||dealSaid(i)));
+  const nm=(b.guests[0]&&b.guests[0].name)||"Party",items=p.items.map(i=>dealGap(i)?Object.assign({},i,{note:gapNote(i)}):i).filter((i,_,all)=>!i.v&&!kitSkip(i,all)&&(!isDeal(i.n)||dealSaid(i)));
   const crs=i=>{const c=courseOf(i.n);return i.wm&&c==="s"?"m":i.ws&&c==="m"?"s":c};
   L.push(PL.t("*** KITCHEN ***","c",1));
   L.push(PL.t("PRE-ORDER","c",1,3));
@@ -8611,7 +8606,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261228173213";const APP_VER=177;   // both stamped by the publish script
+const APP_BUILD="20261228185706";const APP_VER=178;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
