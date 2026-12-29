@@ -3376,7 +3376,11 @@ function dealPopHtml(n){const P=ord.pop,L=P.cur,D=ITEMS[n].deal,dl=L&&L.dl||{},d
 // Each order is stamped when it's sent: t.dls = the deals on at that moment, x.dm = which choices of each deal a dish fits ({dealId:bits}).
 // So a dessert after the deal's closing time still counts, and changing or deleting a deal never changes an old bill.
 // Set menus whose dishes have no price of their own (Christmas) are still picked by hand.
-function dealAuto(D,t){if(!D.on||!D.n||!(D.p>0)||!D.slots.length||!dealOn(D,t))return false;
+// Trying it out (owner, 29 Dec 2026): in training a New Year deal is on any day, and on the real till until 12:00 on 29 December 2026, then off by itself.
+const NY_TEST_END=new Date(2026,11,29,12).getTime();
+function dealAuto(D,t){if(!D.on||!D.n||!(D.p>0)||!D.slots.length)return false;
+  if(/new\s*year/i.test(D.n)&&(TRAIN||t.getTime()<NY_TEST_END&&t.getTime()>=new Date(2026,11,29).getTime()))return true;
+  if(!dealOn(D,t))return false;
   // a New Year deal is saved as "every Thursday": by itself it only goes on on 31 December and 1 January
   if(/new\s*year/i.test(D.n)){const d=new Date(t.getTime()-5*3600e3),k=(d.getMonth()+1)*100+d.getDate();return k===1231||k===101}return true}
 function dealBits(D){const sets=D.slots.map(s=>new Set(dealChoices(s)));
@@ -8731,7 +8735,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261228235314";const APP_VER=182;   // both stamped by the publish script
+const APP_BUILD="20261229010007";const APP_VER=183;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
