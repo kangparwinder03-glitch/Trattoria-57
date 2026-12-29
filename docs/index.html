@@ -5958,7 +5958,9 @@ function bfLive(){if(bfOpen()&&bfDay===dateKey){bfSt=state;renderFree()}}
 setInterval(()=>{if(bfOpen()&&bfDay===todayKey())renderFree()},60000);
 const bfNow=k=>{if(k!==todayKey())return null;const d=new Date();return (d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes()};
 function bfTables(st){const used=new Set(allBk(st).filter(x=>!(x.b.walkin&&allStand(x.g))).flatMap(x=>x.g)),ids=[];for(let i=1;i<=N;i++)if(!(isSpare(i)||isStand(i))||used.has(i))ids.push(i);
-  return piecesOf(ids).sort((a,c)=>isSpare(a[0])-isSpare(c[0])||tname(a[0]).localeCompare(tname(c[0]),undefined,{numeric:true}))}
+  // 4, 10 and 11 are one row while their halves stand together all day; split, or with a booking on one half, 11A and 11B get a row each
+  const bk=allBk(st).map(x=>x.g),us=unitsOf(st.groups),apart=p=>!us.some(u=>p.every(i=>u.includes(i)))||bk.some(g=>p.some(i=>g.includes(i))&&!p.every(i=>g.includes(i)));
+  return piecesOf(ids).flatMap(p=>p.length>1&&apart(p)?p.map(i=>[i]):[p]).sort((a,c)=>isSpare(a[0])-isSpare(c[0])||tname(a[0]).localeCompare(tname(c[0]),undefined,{numeric:true}))}
 // when one table is taken: its bookings, and guests ordering there without one. Anyone still on it past their time keeps it for now.
 function bfBusy(st,g,k,now,open,end){const out=[];
   for(const x of allBk(st)){if(!x.g.some(i=>g.includes(i))||x.b.status==="noshow"||x.b.status==="cancelled")continue;
@@ -5976,7 +5978,7 @@ function bfPlan(st,k,paper){const H=hoursOnDay(k),bk=allBk(st),now=bfNow(k);if(!
   const rows=bfTables(st).map(g=>{const busy=bfBusy(st,g,k,now,open,end),gaps=bfGaps(busy,from,close,end);let p=-1;
     return {g,busy:busy.map((b,i)=>{const s=Math.max(b.s,p),nx=busy[i+1],e=Math.min(end,nx&&nx.s>s?Math.min(b.e,nx.s):Math.max(b.e,s+20));p=e;
         const n=b.x?(b.x.b.guests[0]&&b.x.b.guests[0].name)||(b.x.b.walkin?"Walk-in":"Guest"):"Seated";
-        return {s,e,x:b.x,name:n+(b.x?` · ${partyOf(b.x.b)}`:""),sub:(b.x&&!b.x.b.time?"No time":t12(b.s))+(b.x&&joinedUp(b.x.g)?" · "+shortNames(b.x.g):"")}}),
+        return {s,e,x:b.x,name:n+(b.x?` · ${partyOf(b.x.b)}`:""),sub:(b.x&&!b.x.b.time?"No time":t12(b.s))+(b.x&&(joinedUp(b.x.g)||b.x.g.length>g.length)?" · "+shortNames(b.x.g)+(pairName(b.x.g)?" joined":""):"")}}),
       gaps:gaps.map(q=>{const m=q.e-q.s,sh=!q.last&&m<turnMins(),n0=!paper&&now!=null&&q.s===now&&now>open;
         const full=q.last?(q.s<=open&&!busy.length?"Free all night":n0?"Free from now":"Free from "+t12(q.s)):(n0?"Free now to ":`Free ${t12(q.s)} to `)+t12(q.e);
         const txt=q.last?(m<90?"From "+t12(q.s):full):m<25?"":m<60?m+"m":m<90?(n0?"to "+t12(q.e):bare(q.s)+" to "+bare(q.e)):m<120?full.replace(/^Free /,""):full;
@@ -6010,7 +6012,7 @@ function makePic(){const W=595.28,S=3,ops=[];let bot=0;const m=document.createEl
       const b=atob(cv.toDataURL("image/png").split(",")[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}};
   return api}
 // the same chart as a picture to save or send (owner, 29 Dec 2026: a picture rather than a PDF)
-function freePic(st,k){const D=bfPlan(st,k,true),P=makePic(),x0=88,TW=P.W-40-x0,px=m=>x0+(m-D.open)/D.W*TW,RH=23;
+function freePic(st,k){const D=bfPlan(st,k,true),P=makePic(),x0=97,TW=P.W-40-x0,px=m=>x0+(m-D.open)/D.W*TW,RH=23;
   const fit=(l,w,size,f)=>{for(const t of l)if(P.width(t,size,f)<=w)return t;let t=l[l.length-1];while(t&&P.width(t+"…",size,f)>w)t=t.slice(0,-1);return t.length>1?t+"…":""};
   let y=pdfHeader(P,"Free Tables",longDate(k));const d=new Date();
   P.text(P.W-40,162,"As of "+d.toLocaleDateString("en-GB")+" "+timeOf(d.getTime()),{size:7.5,align:"right",color:PDFC.muted});
@@ -6019,7 +6021,7 @@ function freePic(st,k){const D=bfPlan(st,k,true),P=makePic(),x0=88,TW=P.W-40-x0,
   const head=()=>{D.hrs.forEach(([m,t])=>P.text(px(m),y,t,{size:8.5,font:"HB",color:PDFC.muted}));y+=6};
   y+=20;head();
   const row=({g,busy,gaps})=>{
-    P.text(40,y+15,fit([shortNames(g)],24,14,"TB")||shortNames(g),{font:"TB",size:14});P.text(x0-5,y+14,seatsOf(g)+" seats",{size:7,align:"right",color:PDFC.muted});
+    P.text(40,y+15,fit([shortNames(g)],29,14,"TB")||shortNames(g),{font:"TB",size:14});P.text(x0-5,y+14,seatsOf(g)+" seats",{size:7,align:"right",color:PDFC.muted});
     const bar=(b,c)=>{const x=px(b.s),w=Math.max(1,px(b.e)-x-1.5);P.rect(x,y,w,RH-3,c);return [x+4,w-7]};
     busy.forEach(b=>{const [x,w]=bar(b,K),j=fit([b.name],w,8,"HB");P.text(x,y+9,j,{size:8,font:"HB"});P.text(x,y+17,fit([b.sub],w,7,"H"),{size:7,color:PDFC.muted})});
     gaps.forEach(q=>{const [x,w]=bar(q,q.sh?Y:G),t=q.last?[q.full,q.full.replace(/^Free f/,"F")]:q.m<60?[q.txt]:[q.full,q.full.replace(/^Free /,""),q.tiny];
@@ -6064,6 +6066,8 @@ async function nbRefresh(){
   // a join made for another time can be used again for a big party at this one
   unitsOf(st.groups).forEach(u=>{if(joinedUp(u)&&!us.some(g=>sameSet(g,u))&&!clashesAt(st,u,tm,"").length)us.push(u)});
   us=us.filter(g=>!allStand(g));
+  // one half picked on Free tables (11A) while the pair still stands together then: offer the halves
+  if(nb.w&&!nb.join)us=us.flatMap(g=>pairName(g)&&nb.w.length===1&&g.includes(nb.w[0])?g.map(i=>[i]):[g]);
   const all=us.map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"")}));
   if(nb.join){   // picking several tables to push together, just for this booking
     const fr=all.filter(x=>!x.cl.length&&(!joinedUp(x.g)||!all.some(y=>y!==x&&y.g.some(i=>x.g.includes(i))))).sort((a,c)=>gname(a.g).localeCompare(gname(c.g),undefined,{numeric:true}));
@@ -8879,7 +8883,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229230151";const APP_VER=190;   // both stamped by the publish script
+const APP_BUILD="20261229231452";const APP_VER=191;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
