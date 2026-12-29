@@ -88,6 +88,12 @@ create or replace function public.t57_bk_day(d date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare e jsonb; since bigint; out jsonb := '{}'::jsonb; k text; lim int; used int; lo int; hi int;
 begin
+  -- a day marked closed under "Special open & closed days" (settings/web days:[{d, open:false}]) takes no online bookings
+  if exists (select 1 from t57_docs w,
+       jsonb_array_elements(case when jsonb_typeof(w.data -> 'days') = 'array' then w.data -> 'days' else '[]'::jsonb end) as y
+     where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(y) = 'object' and y ->> 'd' = d::text and y ->> 'open' = 'false') then
+    return '{"off":true}'::jsonb;
+  end if;
   select x into e from t57_docs w,
     jsonb_array_elements(case when jsonb_typeof(w.data -> 'bk') = 'array' then w.data -> 'bk' else '[]'::jsonb end) as x
    where w.coll = 'settings' and w.id = 'web' and jsonb_typeof(x) = 'object' and x ->> 'd' = d::text limit 1;
