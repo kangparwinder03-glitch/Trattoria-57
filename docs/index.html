@@ -6017,6 +6017,10 @@ function freePic(st,k){const D=bfPlan(st,k,true),P=makePic(),x0=97,TW=P.W-40-x0,
   let y=pdfHeader(P,"Free Tables",longDate(k));const d=new Date();
   P.text(P.W-40,162,"As of "+d.toLocaleDateString("en-GB")+" "+timeOf(d.getTime()),{size:7.5,align:"right",color:PDFC.muted});
   const G=[74,138,49],Y=[251,223,169],K=[221,209,182];
+  // the day's totals (owner, 29 Dec 2026), counted like the day report: parties that have already paid and left stay in
+  const T0=guestCount(bksOf(st,k===dateKey?tickets:[],k)),one=(n,w,ws)=>[String(n),n===1?w:ws];P.rect(40,y+2,P.W-80,38,PDFC.parch);
+  let tx=54;[one(T0.made.n,"booking","bookings"),one(T0.made.p,"person","people"),...(T0.walk.n?[["+ "+T0.walk.p,`walk-in${T0.walk.p===1?"":"s"}`]]:[])].forEach(([n,l])=>{P.text(tx,y+29,n,{font:"TB",size:23,color:PDFC.wine});tx+=P.width(n,23,"TB")+6;P.text(tx,y+28,l,{font:"HB",size:12});tx+=P.width(l,12,"HB")+26});
+  y+=60;
   let lx=40;[[G,`Free for a full ${turnTxt(turnMins())}`],[Y,"Free for less"],[K,"Booked"]].forEach(([c,t])=>{P.rect(lx,y-7,9,9,c);P.text(lx+13,y,t,{size:8.5});lx+=28+P.width(t,8.5,"H")});
   const head=()=>{D.hrs.forEach(([m,t])=>P.text(px(m),y,t,{size:8.5,font:"HB",color:PDFC.muted}));y+=6};
   y+=20;head();
@@ -8883,7 +8887,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229231452";const APP_VER=191;   // both stamped by the publish script
+const APP_BUILD="20261229231933";const APP_VER=192;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
