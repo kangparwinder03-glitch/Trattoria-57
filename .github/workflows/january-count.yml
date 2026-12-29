@@ -1,0 +1,37 @@
+name: January menu bookings count (read-only)
+# Counts the bookings for the reduced-menu days (8 to 11 January 2027), and how many have an email address.
+# Prints totals only (no names, phones, emails or times: this log is public). Changes nothing, sends nothing.
+on:
+  push:
+    paths: ["tools/januarycount.txt"]
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count (signed in as the restaurant, read only)
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        shell: python
+        run: |
+          import json, os, re, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          for day in ("2027-01-08", "2027-01-09", "2027-01-10", "2027-01-11"):
+              r = call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{day}&select=data", headers=A) or []
+              d = (r[0]["data"] if r else None) or {}
+              live = {"b:" + k: v for k, v in (d.get("bookings") or {}).items()}
+              live.update({k: v for k, v in d.items() if k.startswith(("b:", "q:"))})
+              bk = [v for v in live.values() if isinstance(v, dict) and not v.get("walkin") and v.get("status") not in ("cancelled", "noshow")]
+              em = [b for b in bk if re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", (b.get("email") or "").strip())]
+              q = call(f"/rest/v1/t57_docs?coll=eq.webbook&data->>date=eq.{day}&data->>status=eq.enquiry&select=id", headers=A) or []
+              print(day, "bookings:", len(bk), "| with email:", len(em), "| online:", sum(1 for b in bk if b.get("web")),
+                    "| pre-orders already in:", sum(1 for b in bk if b.get("pre")), "| party enquiries waiting:", len(q))
