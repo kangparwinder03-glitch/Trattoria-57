@@ -660,7 +660,7 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 @media(min-width:700px){#bkOv .sheet.free{width:calc(100% - 24px)}}
 #bkBody[hidden],#bkFree[hidden]{display:none}#bkFree{display:flex;flex-direction:column;overflow:hidden;min-height:0;padding-bottom:0}
 .bfnav{display:flex;align-items:center;gap:8px;margin-bottom:8px}.bfnav button{flex:none;border:1px solid var(--parch2);background:#fff;border-radius:12px;width:44px;height:42px;font-size:20px;font-weight:700;color:var(--olive-dk)}.bfnav button:disabled{opacity:.35}
-.bfnav .bfpdf{width:auto;padding:0 14px;font-size:14px;margin-left:auto}.bfnav b{font-size:16px;min-width:118px;text-align:center}.bfnav span{font-size:12.5px;color:#6d6448;line-height:1.35}
+.bfnav .bfpic{width:auto;padding:0 14px;font-size:14px;margin-left:auto}.bfnav b{font-size:16px;min-width:118px;text-align:center}.bfnav span{font-size:12.5px;color:#6d6448;line-height:1.35}
 @media(max-width:560px){.bfnav{flex-wrap:wrap;justify-content:space-between}.bfnav b{flex:1}.bfnav span{flex-basis:100%;order:2}}
 @media(min-width:800px){.bfr:not(.hd) .bfn{background:none}}
 .bfw{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:14px}.bfi{min-width:720px;position:relative}
@@ -5968,7 +5968,7 @@ function bfBusy(st,g,k,now,open,end){const out=[];
     out.push({s,e:Math.max(s+turnMins(),(Math.floor(now/15)+1)*15),x:null})}}
   return out.sort((a,c)=>a.s-c.s)}
 function bfGaps(busy,from,close,end){let t=from;const out=[];for(const b of busy){if(b.s>t)out.push({s:t,e:b.s});t=Math.max(t,b.e)}if(t<close)out.push({s:t,e:end,last:true});return out}
-// the whole evening worked out once, so the screen and the PDF always say the same. paper = clock times instead of "now"
+// the whole evening worked out once, so the screen and the picture always say the same. paper = clock times instead of "now"
 function bfPlan(st,k,paper){const H=hoursOnDay(k),bk=allBk(st),now=bfNow(k);if(!H&&!bk.length)return null;
   const ts=bk.map(x=>tMin(x.b.time)).filter(t=>t!=null),[o,c]=(H||["16:30","21:00"]).map(tMin);
   const open=Math.min(o,...ts),close=Math.max(c,...ts),end=Math.ceil(Math.max(close+60,...ts.map(t=>t+turnMins()))/60)*60;
@@ -5984,7 +5984,7 @@ function bfPlan(st,k,paper){const H=hoursOnDay(k),bk=allBk(st),now=bfNow(k);if(!
   const hrs=[];for(let m=Math.ceil(open/60)*60;m<end;m+=60)hrs.push([m,t12(m).replace("12 noon","12pm")]);
   return {open,end,now,rows,hrs,W:end-open}}
 function renderFree(top){const el=$("bkFree"),st=bfSt,k=bfDay;if(!st||el.hidden)return;
-  const D=bfPlan(st,k),nav=n=>`<div class="bfnav"><button type="button" data-bfd="-1" aria-label="Day before"${k<=todayKey()?" disabled":""}>‹</button><b>${esc(dayLabel(k))}</b><button type="button" data-bfd="1" aria-label="Next day">›</button><span>${n}</span>${D?`<button type="button" class="bfpdf" data-bfpdf>📄 PDF</button>`:""}</div>`;
+  const D=bfPlan(st,k),nav=n=>`<div class="bfnav"><button type="button" data-bfd="-1" aria-label="Day before"${k<=todayKey()?" disabled":""}>‹</button><b>${esc(dayLabel(k))}</b><button type="button" data-bfd="1" aria-label="Next day">›</button><span>${n}</span>${D?`<button type="button" class="bfpic" data-bfpic>📷 Picture</button>`:""}</div>`;
   if(!D){el.innerHTML=nav("")+`<div class="empty">Closed on this day.</div>`;return}
   const {open,end,now,W}=D,pc=m=>((m-open)/W*100).toFixed(2)+"%",wd=x=>((x.e-x.s)/W*100).toFixed(2)+"%";
   const row=({g,busy,gaps})=>{
@@ -5999,16 +5999,26 @@ function renderFree(top){const el=$("bkFree"),st=bfSt,k=bfDay;if(!st||el.hidden)
   if(at){const v=el.querySelector(".bfw");v.scrollTop=at[0];v.scrollLeft=at[1]}
   else if(now!=null&&now>open){const v=el.querySelector(".bfw");v.scrollLeft=(now-open-20)/W*(v.scrollWidth-58)}   // tonight on a phone: start at now
 }
-// the same chart on A4 (owner, 29 Dec 2026)
-function freePdf(st,k){const D=bfPlan(st,k,true),P=makePdf().page(),x0=88,TW=P.W-40-x0,px=m=>x0+(m-D.open)/D.W*TW,RH=23;
+// a sheet to draw on with the same calls as the PDF writer, but it comes out as a picture (PNG). As tall as what's on it
+function makePic(){const W=595.28,S=3,ops=[];let bot=0;const m=document.createElement("canvas").getContext("2d");
+  const FF={H:'500 $px Inter,system-ui,sans-serif',HB:'700 $px Inter,system-ui,sans-serif',TB:'700 $px Georgia,"Times New Roman",serif',TR:'400 $px Georgia,"Times New Roman",serif'},ft=(f,z)=>FF[f||"H"].replace("$",z),rgb=c=>`rgb(${c.join(",")})`;
+  const api={W,width(t,z,f){m.font=ft(f,z);return m.measureText(t).width},
+    text(x,y,t,o={}){bot=Math.max(bot,y+4);ops.push(c=>{c.font=ft(o.font,o.size||10);c.textAlign=o.align||"left";c.fillStyle=rgb(o.color||[46,43,31]);c.fillText(t,x,y)});return api},
+    line(x1,y1,x2,y2,w=.6,col=[180,170,150]){bot=Math.max(bot,y2);ops.push(c=>{c.strokeStyle=rgb(col);c.lineWidth=w;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()});return api},
+    rect(x,y,w,h,fill){bot=Math.max(bot,y+h);ops.push(c=>{c.fillStyle=rgb(fill);c.fillRect(x,y,w,h)});return api},
+    bytes(){const cv=document.createElement("canvas");cv.width=Math.round(W*S);cv.height=Math.round((bot+18)*S);const c=cv.getContext("2d");c.scale(S,S);c.fillStyle="#fff";c.fillRect(0,0,W,bot+18);ops.forEach(f=>f(c));
+      const b=atob(cv.toDataURL("image/png").split(",")[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}};
+  return api}
+// the same chart as a picture to save or send (owner, 29 Dec 2026: a picture rather than a PDF)
+function freePic(st,k){const D=bfPlan(st,k,true),P=makePic(),x0=88,TW=P.W-40-x0,px=m=>x0+(m-D.open)/D.W*TW,RH=23;
   const fit=(l,w,size,f)=>{for(const t of l)if(P.width(t,size,f)<=w)return t;let t=l[l.length-1];while(t&&P.width(t+"…",size,f)>w)t=t.slice(0,-1);return t.length>1?t+"…":""};
   let y=pdfHeader(P,"Free Tables",longDate(k));const d=new Date();
-  P.text(P.W-40,162,"Printed "+d.toLocaleDateString("en-GB")+" "+timeOf(d.getTime()),{size:7.5,align:"right",color:PDFC.muted});
+  P.text(P.W-40,162,"As of "+d.toLocaleDateString("en-GB")+" "+timeOf(d.getTime()),{size:7.5,align:"right",color:PDFC.muted});
   const G=[74,138,49],Y=[251,223,169],K=[221,209,182];
   let lx=40;[[G,`Free for a full ${turnTxt(turnMins())}`],[Y,"Free for less"],[K,"Booked"]].forEach(([c,t])=>{P.rect(lx,y-7,9,9,c);P.text(lx+13,y,t,{size:8.5});lx+=28+P.width(t,8.5,"H")});
   const head=()=>{D.hrs.forEach(([m,t])=>P.text(px(m),y,t,{size:8.5,font:"HB",color:PDFC.muted}));y+=6};
   y+=20;head();
-  const row=({g,busy,gaps})=>{if(y+RH>805){P.page();y=50;head()}
+  const row=({g,busy,gaps})=>{
     P.text(40,y+15,fit([shortNames(g)],24,14,"TB")||shortNames(g),{font:"TB",size:14});P.text(x0-5,y+14,seatsOf(g)+" seats",{size:7,align:"right",color:PDFC.muted});
     const bar=(b,c)=>{const x=px(b.s),w=Math.max(1,px(b.e)-x-1.5);P.rect(x,y,w,RH-3,c);return [x+4,w-7]};
     busy.forEach(b=>{const [x,w]=bar(b,K),j=fit([b.name],w,8,"HB");P.text(x,y+9,j,{size:8,font:"HB"});P.text(x,y+17,fit([b.sub],w,7,"H"),{size:7,color:PDFC.muted})});
@@ -6016,12 +6026,11 @@ function freePdf(st,k){const D=bfPlan(st,k,true),P=makePdf().page(),x0=88,TW=P.W
       P.text(x,y+13,fit(t,w,8.5,"HB"),{size:8.5,font:"HB",color:q.sh?[97,60,0]:[255,255,255]})});
     y+=RH};
   D.rows.filter(r=>!isBar(r.g[0])).forEach(row);const bar=D.rows.filter(r=>isBar(r.g[0]));
-  if(bar.length){if(y+20+RH>805){P.page();y=50}P.text(40,y+13,"BAR",{size:8.5,font:"HB",color:PDFC.muted});y+=19;bar.forEach(row)}
-  P.text(P.W/2,826,"Trattoria 57 · Free tables · "+longDate(k),{size:7,align:"center",color:PDFC.muted});
+  if(bar.length){P.text(40,y+13,"BAR",{size:8.5,font:"HB",color:PDFC.muted});y+=19;bar.forEach(row)}
   return P}
 $("bkOv").querySelector(".bktabs").addEventListener("click",e=>{const b=e.target.closest("[data-bktab]");if(!b)return;bkTab(b.dataset.bktab);if(b.dataset.bktab==="free")bfGo(dateKey>=todayKey()?dateKey:todayKey());else openBookings()});
 $("bkFree").addEventListener("click",e=>{
-  if(e.target.closest("[data-bfpdf]")){if(bfSt)offerPdf(freePdf(bfSt,bfDay),`Trattoria57_Free_Tables_${bfDay}.pdf`);return}
+  if(e.target.closest("[data-bfpic]")){if(bfSt)offerFile(freePic(bfSt,bfDay).bytes(),`Trattoria57_Free_Tables_${bfDay}.png`,"image/png","Picture");return}
   const d=e.target.closest("[data-bfd]");if(d){bfGo(addDays(bfDay,+d.dataset.bfd));return}
   const k=e.target.closest(".bfk[data-bfl]");if(k){$("bkOv").classList.remove("show");goBooking(bfDay,+k.dataset.bfl,k.dataset.bfr);return}
   const f=e.target.closest("[data-bfg]");if(!f)return;   // a free gap: New booking, with the day, table and time filled in
@@ -8870,7 +8879,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229163452";const APP_VER=189;   // both stamped by the publish script
+const APP_BUILD="20261229230151";const APP_VER=190;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
