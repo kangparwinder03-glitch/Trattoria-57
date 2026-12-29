@@ -1639,6 +1639,9 @@ const capOf=g=>seatsOf(g)+xcOf(g);
 // chairs round one table: a combo table shares its seats out evenly between its tables
 function seatsAt(id,g){const c=g&&comboIn(g);if(!c||!c.ids.includes(id))return T[id].seats;const k=c.ids.indexOf(id),n=c.ids.length;return Math.floor(c.seats/n)+(k<c.seats%n?1:0)}
 const isSpare=id=>!!(T[id]&&T[id].spare);
+// Bar 1, 2 and 3 are stand-up tables, never booked (owner, 29 Dec 2026): they stay on the floor plan for orders and walk-ins,
+// but aren't offered in Free tables, New booking or Move booking. (The website already never gives them out.)
+const isStand=id=>!!T[id]&&["B1","B2","B3"].includes(T[id].name),allStand=g=>g.every(isStand);
 const SPARES=PLAN.map((p,i)=>i+1).filter(isSpare);
 // seats on the floor today: the normal tables, plus any spare tables brought out
 const floorSeats=groups=>PLAN.reduce((a,p,i)=>a+(p.spare&&!groups.some(g=>g.includes(i+1))?0:p.seats),0);
@@ -2816,7 +2819,7 @@ $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;if(e.target.
 // the customer's online booking and reference stay the same and no email or text goes out (booking emails are matched on the
 // customer's phone/email and time, never the table). Once they have ordered, Move table on the order screen moves the bill too.
 function bkMoveTargets(g,b,ref){const t=tMin(b.time);
-  return unitsOf(state.groups).filter(o=>!o.some(i=>g.includes(i))&&!(activeFor(o).length&&!state.bookings[leadOf(o)])&&!(state.bookings[leadOf(o)]&&state.bookings[leadOf(o)].walkin&&t!=null&&t<=tMin(state.bookings[leadOf(o)].time)+turnMins()))
+  return unitsOf(state.groups).filter(o=>!allStand(o)&&!o.some(i=>g.includes(i))&&!(activeFor(o).length&&!state.bookings[leadOf(o)])&&!(state.bookings[leadOf(o)]&&state.bookings[leadOf(o)].walkin&&t!=null&&t<=tMin(state.bookings[leadOf(o)].time)+turnMins()))
     .map(o=>({o,cl:clashesAt(state,o,b.time,ref)}))}
 $("shMove").onclick=()=>{
   if(readOnly){toast("View only");return}
@@ -5954,7 +5957,7 @@ async function bfGo(k){const n=++bfTk;if(k!==bfDay){bfDay=k;bfSt=null;$("bkFree"
 function bfLive(){if(bfOpen()&&bfDay===dateKey){bfSt=state;renderFree()}}
 setInterval(()=>{if(bfOpen()&&bfDay===todayKey())renderFree()},60000);
 const bfNow=k=>{if(k!==todayKey())return null;const d=new Date();return (d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes()};
-function bfTables(st){const used=new Set(allBk(st).flatMap(x=>x.g)),ids=[];for(let i=1;i<=N;i++)if(!isSpare(i)||used.has(i))ids.push(i);
+function bfTables(st){const used=new Set(allBk(st).filter(x=>!(x.b.walkin&&allStand(x.g))).flatMap(x=>x.g)),ids=[];for(let i=1;i<=N;i++)if(!(isSpare(i)||isStand(i))||used.has(i))ids.push(i);
   return piecesOf(ids).sort((a,c)=>isSpare(a[0])-isSpare(c[0])||tname(a[0]).localeCompare(tname(c[0]),undefined,{numeric:true}))}
 // when one table is taken: its bookings, and guests ordering there without one. Anyone still on it past their time keeps it for now.
 function bfBusy(st,g,k,now,open,end){const out=[];
@@ -6051,6 +6054,7 @@ async function nbRefresh(){
   let us=unitsAt(st,tMin(tm)).map(x=>x.g);
   // a join made for another time can be used again for a big party at this one
   unitsOf(st.groups).forEach(u=>{if(joinedUp(u)&&!us.some(g=>sameSet(g,u))&&!clashesAt(st,u,tm,"").length)us.push(u)});
+  us=us.filter(g=>!allStand(g));
   const all=us.map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"")}));
   if(nb.join){   // picking several tables to push together, just for this booking
     const fr=all.filter(x=>!x.cl.length&&(!joinedUp(x.g)||!all.some(y=>y!==x&&y.g.some(i=>x.g.includes(i))))).sort((a,c)=>gname(a.g).localeCompare(gname(c.g),undefined,{numeric:true}));
@@ -8866,7 +8870,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229154828";const APP_VER=188;   // both stamped by the publish script
+const APP_BUILD="20261229163452";const APP_VER=189;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
