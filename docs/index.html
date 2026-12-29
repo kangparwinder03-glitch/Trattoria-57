@@ -653,6 +653,27 @@ body.tiles #floor,body.tiles .hint,body.tiles .ctrls{display:none}
 .datebanner.show{display:flex}
 .datebanner button{border:0;background:#fff;color:var(--wine);border-radius:10px;padding:6px 10px;font-weight:800;font-size:13px}
 @media(max-width:560px){.datebanner{top:58px;font-size:12.5px}}
+/* Bookings: List | Free tables (the night as bars, one row per table) */
+.bktabs{display:flex;gap:6px;margin:14px 18px 2px;background:#e9dfc8;border-radius:14px;padding:4px}
+.bktabs button{flex:1;border:0;background:none;border-radius:11px;padding:11px 10px;font-weight:700;font-size:15px;color:#5d5640}.bktabs button.on{background:var(--olive-dk);color:#fff}
+#bkOv .sheet.free{max-width:1100px;height:92vh;max-height:92vh}
+@media(min-width:700px){#bkOv .sheet.free{width:calc(100% - 24px)}}
+#bkBody[hidden],#bkFree[hidden]{display:none}#bkFree{display:flex;flex-direction:column;overflow:hidden;min-height:0;padding-bottom:0}
+.bfnav{display:flex;align-items:center;gap:8px;margin-bottom:8px}.bfnav button{flex:none;border:1px solid var(--parch2);background:#fff;border-radius:12px;width:44px;height:42px;font-size:20px;font-weight:700;color:var(--olive-dk)}.bfnav button:disabled{opacity:.35}
+.bfnav b{font-size:16px;min-width:118px;text-align:center}.bfnav span{font-size:12.5px;color:#6d6448;line-height:1.35}
+@media(max-width:560px){.bfnav{flex-wrap:wrap;justify-content:space-between}.bfnav b{flex:1}.bfnav span{flex-basis:100%}}
+@media(min-width:800px){.bfr:not(.hd) .bfn{background:none}}
+.bfw{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:14px}.bfi{min-width:720px;position:relative}
+.bfr{display:flex;align-items:stretch;margin-bottom:6px}
+.bfn{position:sticky;left:0;z-index:3;flex:none;width:58px;background:var(--cream);display:flex;flex-direction:column;justify-content:center}
+.bfn b{font-family:"Cormorant Garamond",Georgia,serif;font-variant-numeric:lining-nums;font-size:25px;line-height:1}.bfn small{font-size:11px;color:#6d6448;white-space:nowrap}
+.bft{position:relative;flex:1;height:44px}
+.bfr.hd{position:sticky;top:0;z-index:4;margin-bottom:4px}.bfr.hd .bft{height:24px;background:var(--cream)}.bfr.hd span{position:absolute;top:3px;font-size:13px;font-weight:700;color:#6d6448}
+.bft button{position:absolute;top:0;bottom:0;border:0;border-right:2px solid var(--cream);border-radius:10px;padding:0 8px;font:700 13px/1.2 Inter,system-ui,sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bft .bff{background:#4a8a31;color:#fff}.bft .bff.sh{background:#fbdfa9;color:#613c00}.bft .bff.xs{padding:0 3px;font-size:11.5px;text-align:center}
+.bft .bfk{background:#ddd1b6;color:#4d4330}.bft .bfk small{display:block;font-size:11px;font-weight:600}
+.bfh{font-family:Cinzel,Georgia,serif;font-size:12px;font-weight:700;letter-spacing:2px;color:#5d5640;margin:12px 0 6px;position:sticky;left:0;width:max-content}
+.bfnow{position:absolute;top:0;bottom:0;width:2px;background:var(--wine);pointer-events:none;z-index:2}
 .bkday h4{font-family:Cinzel,Georgia,serif;font-size:12px;letter-spacing:2px;color:#5d5640;margin:14px 2px 8px;display:flex;justify-content:space-between}
 .bkrow{display:flex;gap:10px;align-items:center;background:#fff;border:1.5px solid var(--parch2);border-radius:14px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
 .bkrow .tm{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:22px;min-width:58px}
@@ -1419,7 +1440,9 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
 <div class="overlay" id="bkOv">
   <div class="sheet tall" role="dialog" aria-modal="true">
     <div class="sh-head"><div><h2>Bookings</h2><div class="sub" id="bkSub">Today and upcoming</div></div><button class="x" id="bkClose" aria-label="Close">×</button></div>
+    <div class="bktabs" role="tablist"><button type="button" role="tab" data-bktab="list" class="on">📋 List</button><button type="button" role="tab" data-bktab="free">🕐 Free tables</button></div>
     <div class="sh-body" id="bkBody"></div>
+    <div class="sh-body" id="bkFree" hidden></div>
     <div class="sh-foot"><button class="btn sec" id="bkRemind">🔔 Reminders</button><button class="btn pri" id="bkNew" style="max-width:none">+ New booking</button></div>
   </div>
 </div>
@@ -2173,6 +2196,7 @@ function applyArea(){
 }
 function render(){
   try{renderLayers()}catch(e){}
+  try{bfLive()}catch(e){}
   if(!layerT){renderFloor();if(typeof renderList==="function")try{renderList()}catch(e){}return}
   const st=state,tk=tickets;state=layerState(st,layerT);tickets=[];try{renderFloor()}finally{state=st;tickets=tk}
   if(typeof renderList==="function")try{renderList()}catch(e){}
@@ -5917,7 +5941,62 @@ async function openBookings(){
   const eh=enqBkHtml();
   $("bkBody").innerHTML=`<div id="bkEnq">${eh}</div>`+(html||`<div class="empty"${eh?" hidden":""}>No upcoming bookings yet.<br>Tap <b>+ New booking</b> to book any day.</div>`);
 }
-$("bkBtn").onclick=openBookings;
+$("bkBtn").onclick=()=>{bkTab("list");openBookings()};
+// ---- Bookings → Free tables (owner, 29 Dec 2026): one row per table by number, booked times in grey, the free gaps in colour ----
+// Each booking keeps its table for one sitting (Settings). Green = room for a full sitting, yellow = free for less than that.
+let bfDay="",bfSt=null,bfTk=0;
+const bfOpen=()=>$("bkOv").classList.contains("show")&&!$("bkFree").hidden;
+function bkTab(t){const f=t==="free";$("bkBody").hidden=f;$("bkFree").hidden=!f;$("bkOv").querySelector(".sheet").classList.toggle("free",f);
+  $("bkOv").querySelectorAll("[data-bktab]").forEach(b=>{const on=b.dataset.bktab===t;b.classList.toggle("on",on);b.setAttribute("aria-selected",on)})}
+async function bfGo(k){const n=++bfTk;if(k!==bfDay){bfDay=k;bfSt=null;$("bkFree").innerHTML=`<div class="empty">Loading…</div>`}
+  const st=await loadDay(k);if(n!==bfTk)return;bfSt=st;renderFree(true)}
+// the day on the floor plan is live: draw again when a booking changes there
+function bfLive(){if(bfOpen()&&bfDay===dateKey){bfSt=state;renderFree()}}
+setInterval(()=>{if(bfOpen()&&bfDay===todayKey())renderFree()},60000);
+const bfNow=k=>{if(k!==todayKey())return null;const d=new Date();return (d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes()};
+function bfTables(st){const used=new Set(allBk(st).flatMap(x=>x.g)),ids=[];for(let i=1;i<=N;i++)if(!isSpare(i)||used.has(i))ids.push(i);
+  return piecesOf(ids).sort((a,c)=>isSpare(a[0])-isSpare(c[0])||tname(a[0]).localeCompare(tname(c[0]),undefined,{numeric:true}))}
+// when one table is taken: its bookings, and guests ordering there without one. Anyone still on it past their time keeps it for now.
+function bfBusy(st,g,k,now,open,end){const out=[];
+  for(const x of allBk(st)){if(!x.g.some(i=>g.includes(i))||x.b.status==="noshow"||x.b.status==="cancelled")continue;
+    const t=tMin(x.b.time);let e=t==null?end:t+turnMins();if(now!=null&&!x.later&&e<=now)e=(Math.floor(now/15)+1)*15;
+    out.push({s:t==null?open:t,e,x})}
+  if(k===dateKey&&now!=null&&!out.some(y=>!y.x.later)){const act=activeFor(g);if(act.length){const d=new Date(Math.min(...act.map(t=>t.createdAt))),s=(d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes();
+    out.push({s,e:Math.max(s+turnMins(),(Math.floor(now/15)+1)*15),x:null})}}
+  return out.sort((a,c)=>a.s-c.s)}
+function bfGaps(busy,from,close,end){let t=from;const out=[];for(const b of busy){if(b.s>t)out.push({s:t,e:b.s});t=Math.max(t,b.e)}if(t<close)out.push({s:t,e:end,last:true});return out}
+function renderFree(top){const el=$("bkFree"),st=bfSt,k=bfDay;if(!st||el.hidden)return;
+  const H=hoursOnDay(k),bk=allBk(st),now=bfNow(k),nav=n=>`<div class="bfnav"><button type="button" data-bfd="-1" aria-label="Day before"${k<=todayKey()?" disabled":""}>‹</button><b>${esc(dayLabel(k))}</b><button type="button" data-bfd="1" aria-label="Next day">›</button><span>${n}</span></div>`;
+  if(!H&&!bk.length){el.innerHTML=nav("")+`<div class="empty">Closed on this day.</div>`;return}
+  const ts=bk.map(x=>tMin(x.b.time)).filter(t=>t!=null),[o,c]=(H||["16:30","21:00"]).map(tMin);
+  const open=Math.min(o,...ts),close=Math.max(c,...ts),end=Math.ceil(Math.max(close+60,...ts.map(t=>t+turnMins()))/60)*60,W=end-open,pc=m=>((m-open)/W*100).toFixed(2)+"%";
+  const from=now==null?open:Math.max(open,now),t12=m=>t12h(hm2(m)),bare=m=>t12(m).replace(/ ?(am|pm|noon)$/,"");
+  const tables=bfTables(st);
+  const row=g=>{const busy=bfBusy(st,g,k,now,open,end),gaps=bfGaps(busy,from,close,end);let p=-1;
+    const kb=busy.map((b,i)=>{const s=Math.max(b.s,p),nx=busy[i+1],e=Math.min(end,nx&&nx.s>s?Math.min(b.e,nx.s):Math.max(b.e,s+20));p=e;
+      const n=b.x?(b.x.b.guests[0]&&b.x.b.guests[0].name)||(b.x.b.walkin?"Walk-in":"Guest"):"Seated";
+      return `<button type="button" class="bfk" style="left:${pc(s)};width:${((e-s)/W*100).toFixed(2)}%"${b.x?` data-bfl="${b.x.L}" data-bfr="${b.x.later?b.x.ref:""}"`:" disabled"}>${esc(n)}${b.x?` · ${partyOf(b.x.b)}`:""}<small>${b.x&&!b.x.b.time?"No time":t12(b.s)}${b.x&&joinedUp(b.x.g)?" · "+esc(shortNames(b.x.g)):""}</small></button>`}).join("");
+    const fb=gaps.map(q=>{const m=q.e-q.s,sh=!q.last&&m<turnMins(),n0=now!=null&&q.s===now&&now>open;
+      const full=q.last?(q.s<=open&&!busy.length?"Free all night":n0?"Free from now":"Free from "+t12(q.s)):(n0?"Free now to ":`Free ${t12(q.s)} to `)+t12(q.e);
+      const txt=q.last?(m<90?"From "+t12(q.s):full):m<25?"":m<60?m+"m":m<90?(n0?"to "+t12(q.e):bare(q.s)+" to "+bare(q.e)):m<120?full.replace(/^Free /,""):full;
+      return `<button type="button" class="bff${sh?" sh":""}${m<60&&!q.last?" xs":""}" style="left:${pc(q.s)};width:${(m/W*100).toFixed(2)}%" data-bfg="${g.join(",")}" data-bft="${q.s}" aria-label="${esc(gname(g)+": "+full)}">${esc(txt)}</button>`}).join("");
+    return `<div class="bfr"><div class="bfn"><b>${esc(shortNames(g))}</b><small>${seatsOf(g)} seats</small></div><div class="bft">${kb}${fb}</div></div>`};
+  const part=(h,l)=>l.length?(h?`<div class="bfh">${h}</div>`:"")+l.map(row).join(""):"";
+  let hrs="";for(let m=Math.ceil(open/60)*60;m<end;m+=60)hrs+=`<span style="left:${pc(m)}">${t12(m).replace("12 noon","12pm")}</span>`;
+  const w=el.querySelector(".bfw"),at=w&&!top?[w.scrollTop,w.scrollLeft]:null;
+  el.innerHTML=nav(`Green = free for a full ${turnTxt(turnMins())}. Yellow = free for less. Tap one to book it.`)+
+    `<div class="bfw"><div class="bfi"><div class="bfr hd"><div class="bfn"></div><div class="bft">${hrs}</div></div>${part("",tables.filter(g=>!isBar(g[0])))}${part("BAR",tables.filter(g=>isBar(g[0])))}${now!=null&&now>open&&now<end?`<i class="bfnow" style="left:calc(58px + (100% - 58px) * ${((now-open)/W).toFixed(4)})"></i>`:""}</div></div>`;
+  if(at){const v=el.querySelector(".bfw");v.scrollTop=at[0];v.scrollLeft=at[1]}
+  else if(now!=null&&now>open){const v=el.querySelector(".bfw");v.scrollLeft=(now-open-20)/W*(v.scrollWidth-58)}   // tonight on a phone: start at now
+}
+$("bkOv").querySelector(".bktabs").addEventListener("click",e=>{const b=e.target.closest("[data-bktab]");if(!b)return;bkTab(b.dataset.bktab);if(b.dataset.bktab==="free")bfGo(dateKey>=todayKey()?dateKey:todayKey());else openBookings()});
+$("bkFree").addEventListener("click",e=>{
+  const d=e.target.closest("[data-bfd]");if(d){bfGo(addDays(bfDay,+d.dataset.bfd));return}
+  const k=e.target.closest(".bfk[data-bfl]");if(k){$("bkOv").classList.remove("show");goBooking(bfDay,+k.dataset.bfl,k.dataset.bfr);return}
+  const f=e.target.closest("[data-bfg]");if(!f)return;   // a free gap: New booking, with the day, table and time filled in
+  if(readOnly){toast("View only");return}
+  const day=bfDay,g=f.dataset.bfg.split(",").map(Number),t=hm2(Math.min(22*60,Math.max(12*60,Math.ceil(+f.dataset.bft/30)*30)));
+  openNewBooking();$("nbDate").value=day;nbTimes();$("nbTime").value=t;$("nbSize").value=String(Math.min(2,seatsOf(g)));nb.w=g;nbRefresh()});
 ["pickBtn","bkBtn"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}}));
 $("bkClose").onclick=()=>$("bkOv").classList.remove("show");
 $("bkBody").addEventListener("click",e=>{
@@ -5971,7 +6050,7 @@ function openNewBooking(){
 }
 $("bkNew").onclick=openNewBooking;
 $("nbClose").onclick=()=>$("nbOv").classList.remove("show");
-$("nbBack").onclick=()=>{$("nbOv").classList.remove("show");openBookings()};
+$("nbBack").onclick=()=>{$("nbOv").classList.remove("show");openBookings();if(!$("bkFree").hidden)bfGo(bfDay)};
 $("nbDate").addEventListener("change",nbDateTimes);
 ["nbDate","nbSize","nbTime"].forEach(id=>$(id).addEventListener("change",nbRefresh));
 $("nbTables").addEventListener("click",e=>{const j=e.target.closest("[data-nbjoin]");if(j){nb.join=j.dataset.nbjoin==="1";nb.w=null;nbRefresh();return}
@@ -8759,7 +8838,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229143022";const APP_VER=187;   // both stamped by the publish script
+const APP_BUILD="20261229154828";const APP_VER=188;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
