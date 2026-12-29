@@ -4778,7 +4778,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     try{for(const t of made){await putTicket(t);if(!tickets.find(x=>x.id===t.id))tickets.push(t)}
       showUndo(made.map(t=>t.id),cartCopy,noteCopy,leadNow);alexaSay(made);
       carts[leadNow]=[];keepCarts();footLockUntil=Date.now()+1200;
-      if(fromPre){const bb=state.bookings[leadOf(g)];if(bb&&bb.pre&&bb.pre.ver===fromPre){bb.pre.sent=Date.now();save()}if(ord)ord.fromPre=0}if(ord&&ord.lead===leadNow){ord.note="";ord.review=false;ord.tab="sent"}
+      if(fromPre){const bb=state.bookings[leadOf(g)];if(bb&&bb.pre&&bb.pre.ver===fromPre){bb.pre.sent=Date.now();save()}if(ord)ord.fromPre=0}if(ord&&ord.lead===leadNow){ord.note="";ord.review=false;ord.tab="sent";ord._sig=""}
       const offline=made.some(t=>outbox.some(q=>q.id===t.id));
       if(isTk&&!offline)pickupReceipt();
       if(offline)toast("⚠ NO INTERNET — order saved on this tablet. The kitchen/bar will get it when the Wi-Fi is back. Tell the kitchen if it's urgent.",7000);
@@ -8759,7 +8759,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229121000";const APP_VER=185;   // both stamped by the publish script
+const APP_BUILD="20261229142550";const APP_VER=186;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
