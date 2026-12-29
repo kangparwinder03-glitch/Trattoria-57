@@ -5280,19 +5280,19 @@ function bksOf(st,tk,k){const L=[],old=k<todayKey();
   Object.entries(st.bookings||{}).forEach(([t,b])=>{bkSt.set(b,b.walkin||tk.some(x=>x.date===k&&!x.closed&&!x.hold&&!x.rejected&&!x.pickup&&x.items.length&&x.tables.includes(+t))?"in":old?"open":"due");L.push(b)});
   Object.values(st.later||{}).forEach(b=>{bkSt.set(b,old?"open":"due");L.push(b)});
   (st.done||[]).forEach(b=>{bkSt.set(b,"in");L.push(b)});return L}
-function guestCount(bk){const G={};["made","came","walk","due","open","noshow","cancelled","walkout"].forEach(k=>G[k]={n:0,p:0});
+function guestCount(bk){const G={};["made","web","phone","came","walk","due","open","noshow","cancelled","walkout"].forEach(k=>G[k]={n:0,p:0});
   bk.forEach(b=>{if(b.walkin&&/^⚠/.test((b.guests[0]||{}).name||""))return;   // an order found unpaid after the Wi-Fi was down: that party is already counted
     const p=partyOf(b),add=k=>{G[k].n++;G[k].p+=p};
     if(b.status==="cancelled"){add("cancelled");return}
-    if(!b.walkin)add("made");
+    if(!b.walkin){add("made");add(webBk(b)?"web":"phone")}
     if(b.status==="noshow"||b.status==="walkout"){add(b.status);return}
     const w=bkSt.get(b);add(w!=="in"?w||"open":b.walkin?"walk":"came")});
   G.people=G.came.p+G.walk.p;return G}
 const nPpl=x=>`${x.n} (${x.p} ${x.p===1?"person":"people"})`;
 const guestSec=R=>{const G=R.g,opt=(l,k)=>G[k].n?[[l,nPpl(G[k])]]:[];
-  return ["Bookings and people",[["Bookings",nPpl(G.made)],["   Came",nPpl(G.came)],...opt("   Still to come","due"),...opt("   Not paid or marked","open"),["   No-shows",nPpl(G.noshow)],["Walk-ins",nPpl(G.walk)],["Total people in",String(G.people),1],
+  return ["Bookings and people",[["Bookings",nPpl(G.made)],["   Booked online",nPpl(G.web)],["   Booked by phone",nPpl(G.phone)],["   Came",nPpl(G.came)],...opt("   Still to come","due"),...opt("   Not paid or marked","open"),["   No-shows",nPpl(G.noshow)],["Walk-ins",nPpl(G.walk)],["Total people in",String(G.people),1],
     ...opt("Cancelled","cancelled"),...opt("Left without ordering","walkout")]]};
-const guestXl=(R,kv)=>{const G=R.g;return [kv("Bookings",G.made.n),kv("People booked",G.made.p),kv("Bookings that came",G.came.n),kv("People from bookings",G.came.p),kv("Still to come",G.due.n),kv("Not paid or marked",G.open.n),kv("No-shows",G.noshow.n),kv("Walk-ins",G.walk.n),kv("People from walk-ins",G.walk.p),kv("Total people in",G.people),kv("Cancelled",G.cancelled.n),kv("Left without ordering",G.walkout.n)]};
+const guestXl=(R,kv)=>{const G=R.g;return [kv("Bookings",G.made.n),kv("People booked",G.made.p),kv("Booked online",G.web.n),kv("People booked online",G.web.p),kv("Booked by phone",G.phone.n),kv("People booked by phone",G.phone.p),kv("Bookings that came",G.came.n),kv("People from bookings",G.came.p),kv("Still to come",G.due.n),kv("Not paid or marked",G.open.n),kv("No-shows",G.noshow.n),kv("Walk-ins",G.walk.n),kv("People from walk-ins",G.walk.p),kv("Total people in",G.people),kv("Cancelled",G.cancelled.n),kv("Left without ordering",G.walkout.n)]};
 function buildReport(src){
   const all=(src?src.tk:tickets).filter(t=>t.items.length&&!t.hold&&!t.rejected);
   const sub=t=>t.items.reduce((a,x)=>a+lv(x),0);
@@ -5375,7 +5375,7 @@ function renderReport(){
     <div class="kpi"><span>🙏 Tips</span><b>${money(R.tips)}</b><small>${R.tips?`💳 ${money(R.tipCard)} · 💵 ${money(R.tipCash)} · not in takings`:"none taken"}</small></div>
     <div class="kpi"><span>🏷 Discounts</span><b>${money(R.discTotal)}</b><small>${R.discN} ${R.discN===1?"bill":"bills"}${Object.keys(R.discBy).length?" · "+Object.entries(R.discBy).map(([k,v])=>esc(k)+" "+money(v)).join(", "):""}</small></div>
     <div class="kpi"><span>👥 People in</span><b>${R.g.people}</b><small>${R.g.came.p} booked · ${R.g.walk.p} walk-in</small></div>
-    <div class="kpi"><span>📅 Bookings</span><b>${R.g.made.n}</b><small>${R.g.made.p} people booked${R.g.noshow.n?` · ${R.g.noshow.n} no-show${R.g.noshow.n===1?"":"s"}`:""}</small></div>
+    <div class="kpi"><span>📅 Bookings</span><b>${R.g.made.n}</b><small>🌐 ${R.g.web.n} online · ☎ ${R.g.phone.n} phone<br>${R.g.made.p} people booked${R.g.noshow.n?` · ${R.g.noshow.n} no-show${R.g.noshow.n===1?"":"s"}`:""}</small></div>
   </div>
   <div class="rgrid">${daySecs(R).map(([t,rows])=>`<div class="rcard"><h3>${esc(t.toUpperCase())}</h3>${rows.map(([l,v,b])=>`<div class="rrow"><span>${b?`<b>${esc(l)}</b>`:esc(l).replace(/^ +/,"&emsp;")}</span><b>${mny(v)}</b></div>`).join("")}</div>`).join("")}</div>
   <p class="trial">Dishes, drinks and staff hours are on the Week and Month reports.</p>`;
@@ -5455,7 +5455,7 @@ async function renderPeriod(){
     <div class="kpi"><span>🙏 Tips</span><b>${money(R.tips)}</b><small>${R.tips?`💳 ${money(R.tipCard)} · 💵 ${money(R.tipCash)}`:"none taken"}</small></div>
     <div class="kpi"><span>Avg per day open</span><b>${Pd.openDays?money(R.paidAmt/Pd.openDays):"—"}</b><small>${Pd.openDays} ${Pd.openDays===1?"day":"days"} with sales</small></div>
     <div class="kpi"><span>👥 People in</span><b>${R.g.people}</b><small>${R.g.came.p} booked · ${R.g.walk.p} walk-in</small></div>
-    <div class="kpi"><span>📅 Bookings</span><b>${R.g.made.n}</b><small>${R.g.made.p} people booked</small></div>
+    <div class="kpi"><span>📅 Bookings</span><b>${R.g.made.n}</b><small>🌐 ${R.g.web.n} online · ☎ ${R.g.phone.n} phone<br>${R.g.made.p} people booked</small></div>
     <div class="kpi"><span>Covers</span><b>${R.covers}</b><small>typed in on orders</small></div>
     <div class="kpi"><span>Spend / head</span><b>${R.covers?money((R.sales-R.discTotal)/R.covers):"—"}</b></div>
     <div class="kpi"><span>Orders</span><b>${R.all.length}</b><small>${R.itemsSold} items</small></div>
@@ -8759,7 +8759,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229120500";const APP_VER=184;   // both stamped by the publish script
+const APP_BUILD="20261229121000";const APP_VER=185;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
