@@ -16,6 +16,8 @@
 // recorded as seen, so adding the key later doesn't send a flood of old "we've got your booking" emails.
 // The domain trattoria57.co.uk must be verified in Resend (3 DNS records in GoDaddy).
 
+import { JANUARY_MENU_JPG } from "./january-menu.ts";
+
 type Doc = Record<string, any>;
 export type MailDeps = {
   env: (k: string) => string;
@@ -86,7 +88,7 @@ const box = (lines: [string, string][]) =>
 const textOf = (html: string) => html.replace(/<br>/g, "\n").replace(/<\/(p|tr|h1|div|li)>/g, "\n").replace(/<\/td><td[^>]*>/g, ": ").replace(/<[^>]+>/g, "")
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n\s*\n+/g, "\n\n").trim();
 
-export async function send(deps: MailDeps, m: { to: string; subject: string; html: string; reply?: string; attachments?: { filename: string; content: string }[] }) {
+export async function send(deps: MailDeps, m: { to: string; subject: string; html: string; reply?: string; attachments?: { filename: string; content: string; content_id?: string }[] }) {
   const key = deps.env("RESEND_API_KEY");
   if (!key || !okEmail(m.to)) return false;
   const body: Doc = { from: FROM, to: [m.to.trim()], subject: m.subject, html: m.html, text: textOf(m.html) };
@@ -97,6 +99,26 @@ export async function send(deps: MailDeps, m: { to: string; subject: string; htm
     if (!r.ok) console.error("resend", r.status, (await r.text()).slice(0, 300));
     return r.ok;
   } catch (e) { console.error("resend", e); return false; }
+}
+
+// ---------- the reduced menu, 8 to 11 January 2027 ----------
+// Every booking on these days with an email address (website, app or till) gets this once, with the owner's menu picture.
+// One email per customer per day, so moving a booking to another time that day doesn't send it again.
+export const REDUCED = { from: "2027-01-08", to: "2027-01-11" };
+export function reducedMenuMail(date: string, time: string, first: string) {
+  const tel = `<a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>`;
+  return {
+    subject: "Your booking at Trattoria 57: our January menu",
+    html: page("Our January menu", [
+      p(`Hi ${esc(first)},`),
+      p(`Thank you for booking with us on ${esc(longDate(date))} at ${esc(t12(time))}. We're looking forward to seeing you.`),
+      p("We wanted to let you know that we'll be serving a reduced menu from Friday 8 to Monday 11 January. All our starters, pizzas, sides and children's meals will be available, along with a selection of pasta dishes. The full January menu is in the photo below."),
+      p(`If this causes any problems, please get in touch by replying to this email or calling ${tel}.`),
+      p("Kind regards,<br>Trattoria 57"),
+      `<img src="cid:january-menu" alt="Our January menu, Friday 8 to Monday 11 January: all starters, pizzas, sides and children's meals, and a selection of pasta" width="478" style="display:block;width:100%;height:auto;border-radius:8px;margin-top:14px">`,
+    ]),
+    attachments: [{ filename: "january-menu.jpg", content: JANUARY_MENU_JPG, content_id: "january-menu" }],
+  };
 }
 
 // ---------- bookings ----------
@@ -175,12 +197,17 @@ export async function bookingMail(deps: MailDeps, date: string) {
     const email = okEmail(b.email) ? String(b.email).trim() : "";
     const when = `${longDate(date)} at ${t12(b.time)}`;
     const details = box([["When", when], ["Party", guests(+b.size || 0)], ["Name", name]]);
+    const reduced = async () => {
+      if (!live || !email || date < REDUCED.from || date > REDUCED.to || !(await once(key.replace(/-\d{4}$/, ""), "reduced"))) return;
+      if (await send(deps, { to: email, reply: owner, ...reducedMenuMail(date, b.time, first) })) sent++;
+    };
     // a large party given a table from a confirmed enquiry: the enquiry already sent "We've got your enquiry" and "Your table
     // is confirmed" (with the deposit and pre-order buttons), so no second confirmation and no owner alert here. Recorded as
     // told, so a later cancellation on the floor plan still emails them. (Older ones: the till's "Large party (confirmed)" note.)
     if ((b.enq || /^Large party \(confirmed\)/.test(String(b.notes || ""))) && x.active && st !== "cancelled" && st !== "noshow") {
       await once(key, "new", { fresh: false, enq: true });
       await once(key, "ok", { enq: true });
+      await reduced();
       continue;
     }
     if (x.active && st !== "cancelled" && st !== "noshow") {
@@ -231,6 +258,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
       if (st === "confirmed" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && (await once(key, "pok"))) {
         await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been confirmed", `${guests(+b.size || 0)}, ${when}. See you then!`, { url: "/book" }).catch(() => 0);
       }
+      await reduced();
     } else if (!x.active && st === "cancelled" && b.web && deps.push && (await deps.getDoc("mailed", `bk-${date}-${key}-new`))?.fresh && !(await had(key, "pno")) && (await once(key, "pno"))) {
       await deps.push(String(b.guests?.[0]?.phone || ""), "Your booking has been cancelled", `${guests(+b.size || 0)}, ${when}. Please call us if this is a mistake.`, { url: "/book" }).catch(() => 0);
     }
