@@ -23,14 +23,15 @@ def ui():
         if "<hierarchy" in x: return x
         time.sleep(1)
     return ""
-def find(rx):
+def find(rx, pkg=""):
     for n in re.findall(r"<node [^>]*>", ui()):
+        if pkg not in n: continue
         t = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', n)).strip()
         if re.search(rx, t, re.I): return [int(v) for v in re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()]
-def tap(rx, secs=12):
+def tap(rx, secs=12, pkg=""):
     t0 = time.time()
     while time.time() - t0 < secs:
-        b = find(rx)
+        b = find(rx, pkg)
         if b: sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1.5); return True
         time.sleep(1)
     return False
@@ -61,22 +62,29 @@ def pin(p): sh(f"input text {p}"); time.sleep(.5); tap("^OK$")
 def reboot():
     adb("reboot"); time.sleep(20); adb("wait-for-device")
     wait(lambda: sh("getprop sys.boot_completed").strip() == "1", 240); time.sleep(15)
-def confirm_pinning():   # Android's own "App is pinned" message
-    if find("got it"): shot("android-pin-message"); tap("got it")
+def confirm_pinning():   # Android's own "App is pinned" message: the test can't read it, so tap where "Got it" is
+    time.sleep(3)
+    if state() == "NONE": shot("android-pin-message"); sh("input tap 778 764"); time.sleep(3)
+def close_old():
+    if OLD: tap("^Close$")
 
 print(adb("install", "-r", "-g", sys.argv[1])); sh("settings put system screen_off_timeout 15000")
 sh(f"dumpsys deviceidle whitelist +{PKG}"); sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 # the emulator's pretend graphics card crashes on the till page, so draw it without one (test tablets only)
 open("wv", "w").write("_ --disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-webgl --disable-webgl2\n"); adb("push", "wv", "/data/local/tmp/webview-command-line"); sh("chmod 644 /data/local/tmp/webview-command-line")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(6)
+OLD = int(re.search(r"versionName=(\d+)", sh("dumpsys package com.google.android.webview")).group(1)) < 100
+if OLD:   # an old web engine can't reach the sign-in, so only look for the till itself
+    LOGIN = "location.href.startsWith('%s') && !!document.getElementById('floor')" % HOME
+    check("says when the tablet's web engine is too old", find("needs an update first")); shot("old-engine"); close_old()
 # --- first start: Home question, then PIN ---
 shot("home-question"); print("home question:", re.findall(r'text="([^"]+)"', ui()))
-tap("^Trattoria 57$"); print(adb("devices"), "app pid", sh("pidof "+PKG)); check("asked to be the Home screen", tap("set as default|^OK$|^Allow$"))
-check("is the Home screen now", PKG in sh("cmd role get-role-holders android.app.role.HOME"))
+PC = 'permissioncontroller"'; tap("^Trattoria 57$", pkg=PC); check("asked to be the Home screen", tap("set as default", pkg=PC)); time.sleep(2)
+check("is the Home screen now", PKG in sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"))
 check("asks for a lock PIN", wait(lambda: find("Choose a lock PIN"), 20)); shot("choose-pin")
 sh("input text 5757"); tap("Lock the tablet"); time.sleep(2); confirm_pinning()
 check("tablet is locked to the till", state() in ("PINNED", "LOCKED"), state())
-check("the till's sign-in screen opens", wait(lambda: js(LOGIN), 90)); shot("till")
+check("the till opens", wait(lambda: js(LOGIN), 90)); shot("till")
 time.sleep(25); p = sh("dumpsys power")
 check("screen stays awake", "mWakefulness=Awake" in p and "KEEP_SCREEN_ON" in sh("dumpsys window windows"))
 sh("input keyevent 3"); time.sleep(2); check("Home button stays on the till", PKG in top() and state() != "NONE", state())
@@ -100,13 +108,13 @@ tap("Tablet settings"); time.sleep(2); check("menu opens the tablet settings", "
 sh("input keyevent 3"); time.sleep(3); confirm_pinning(); check("Home comes back to the till and locks it", PKG in top() and state() != "NONE", state())
 hold(); pin("5757"); tap("Leave the till"); time.sleep(2); check("the menu can leave the till", PKG not in top(), top())
 # --- restart ---
-reboot(); shot("after-restart")
+reboot(); shot("after-restart"); close_old()
 check("the till opens by itself after a restart", wait(lambda: PKG in top(), 60), top()); confirm_pinning()
 check("locked again after the restart", wait(lambda: state() != "NONE", 15), state()); check("till page loads after the restart", wait(lambda: js(LOGIN), 90))
 # --- full lock (device owner) ---
 print(sh(f"dpm set-device-owner {PKG}/.AdminReceiver")); sh(f"am force-stop {PKG}"); time.sleep(3); sh("input keyevent 3"); time.sleep(6)
-check("full lock is on, without Android's message", state() == "LOCKED", state()); shot("full-lock")
-reboot(); check("full lock is on after a restart", wait(lambda: PKG in top() and state() == "LOCKED", 60), state()); shot("full-lock-restart")
+close_old(); check("full lock is on, without Android's message", state() == "LOCKED", state()); shot("full-lock")
+reboot(); close_old(); check("full lock is on after a restart", wait(lambda: PKG in top() and state() == "LOCKED", 60), state()); shot("full-lock-restart")
 hold(); pin("5757"); 
 for _ in range(2): 
     if not find("Remove the full lock"): sh("input swipe 600 600 600 300 300"); time.sleep(1)
