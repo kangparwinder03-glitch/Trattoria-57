@@ -92,18 +92,18 @@ check("screen stays awake", "mWakefulness=Awake" in p and "KEEP_SCREEN_ON" in sh
 sh("input keyevent 3"); time.sleep(2); check("Home button stays on the till", PKG in top() and state() != "NONE", state())
 for _ in range(3): sh("input keyevent 4")
 time.sleep(1); check("Back button stays on the till", PKG in top())
-# --- keyboard ---
-FIELD = "document.getElementById('lgPass')"
-if OLD: js("(()=>{const o=document.getElementById('loginOv');o.classList.add('show')})()"); time.sleep(1)
-h0 = js("innerHeight")
-xy = js(f"(()=>{{const r={FIELD}.getBoundingClientRect(),d=devicePixelRatio;return [Math.round((r.x+r.width/2)*d),Math.round((r.y+r.height/2)*d)]}})()")
-sh("settings put secure show_ime_with_hard_keyboard 1")
-sh(f"input tap {xy[0]} {xy[1]}"); time.sleep(4)
-h1 = js("innerHeight"); shot("keyboard"); kb = "mInputShown=true" in sh("dumpsys input_method")
-seen = js(f"{FIELD}.getBoundingClientRect().bottom <= innerHeight")
-check("the keyboard opens and doesn't cover the till", kb and h1 < h0 and seen, f"keyboard {kb}, height {h0} -> {h1}, box in view {seen}")
-if kb: sh("input keyevent 4"); time.sleep(2)
-check("the till goes back to full height after typing", js("innerHeight") == h0)
+# --- keyboard ---  (needs the sign-in box, which an old web engine never shows)
+if not OLD:
+    FIELD = "document.getElementById('lgPass')"
+    h0 = js("innerHeight")
+    xy = js(f"(()=>{{const r={FIELD}.getBoundingClientRect(),d=devicePixelRatio;return [Math.round((r.x+r.width/2)*d),Math.round((r.y+r.height/2)*d)]}})()")
+    sh("settings put secure show_ime_with_hard_keyboard 1")
+    sh(f"input tap {xy[0]} {xy[1]}"); time.sleep(4)
+    h1 = js("innerHeight"); shot("keyboard"); kb = "mInputShown=true" in sh("dumpsys input_method")
+    seen = js(f"{FIELD}.getBoundingClientRect().bottom <= innerHeight")
+    check("the keyboard opens and doesn't cover the till", kb and h1 < h0 and seen, f"keyboard {kb}, height {h0} -> {h1}, box in view {seen}")
+    if kb: sh("input keyevent 4"); time.sleep(2)
+    check("the till goes back to full height after typing", js("innerHeight") == h0)
 # --- a report download ---
 js("(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['hello'],{type:'application/pdf'}));a.download='T57 test.pdf';document.body.appendChild(a);a.click();a.remove();return 1})()")
 check("a report is saved on the tablet", wait(lambda: find("Saved in this tablet"), 10) and "T57 test.pdf" in sh("ls /sdcard/Download")); shot("saved"); tap("^Close$")
