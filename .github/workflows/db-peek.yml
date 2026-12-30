@@ -2,61 +2,105 @@ name: DB peek (read-only)
 on:
   push:
     paths: ["tools/dbpeek.txt"]
+permissions:
+  contents: read
+  actions: read
 jobs:
   peek:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Read (signed in as the restaurant, read only)
+      - name: Read one booking's history (read only; the result is encrypted because this log is public)
         env:
           T57_EMAIL: ${{ secrets.T57_EMAIL }}
           T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
-        shell: python
+          GH_TOKEN: ${{ github.token }}
         run: |
-          import json, os, time, urllib.request
+          cat > cert.pem <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIID/zCCAmegAwIBAgIUJFgSsfubPNkaA3zlCctCkz2K6y0wDQYJKoZIhvcNAQEL
+          BQAwDzENMAsGA1UEAwwEcGVlazAeFw0yNjEyMzAxMTA1MTVaFw0yNzAxMDIxMTA1
+          MTVaMA8xDTALBgNVBAMMBHBlZWswggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGK
+          AoIBgQC9prMmkmvVEgKtXg7hDCNs+9626taz7vtEOu1xOBalSRQYKEnJO1MnteFv
+          Ye3RBcDxuAXndufFEBIQkfc22m2GgEjFngRm8pvIPVmGdn2+PsZADleG2nuRDvM4
+          bxvl3fMt1ukD4n/W5kXxGYmSaI6eXhNAG8piSvdXNfMZ5tMnRsT2BkV5nOiEqOMO
+          Ra4iw/NS5lUCuba/UaOYNCu7PTQ64gfI9zAYoj7nbH8f0dWZrrJYnQXZCRzxIxI6
+          eZ0H14iDL6Tahb1MFVN6dPCdd06hBCXlUqpRqD7P+QjnRGLBi1hZfoLRwqubgG/w
+          kGeSl+xNBJ0s5N+OBohA425VC+OiU6dQt0foauJCK6WP50EwMLbScOayHmrRpDk3
+          3DKbV74dooYmjOreX1qeeUZI3jad8BxWrA9CpuIIRi38KXoU5lLGV6SoaWoPUnUa
+          B8CSCm2uSCq2y5dgG2L0rjWCY3+k7Is5J/3K6eIN7ZwlohcQI/oIgtG1ot2C2PGS
+          vjuTJGsCAwEAAaNTMFEwHQYDVR0OBBYEFHCRk1VdvNVpvgRhu+NcUKei4CyWMB8G
+          A1UdIwQYMBaAFHCRk1VdvNVpvgRhu+NcUKei4CyWMA8GA1UdEwEB/wQFMAMBAf8w
+          DQYJKoZIhvcNAQELBQADggGBALcjkh9Wtr8ZQT20GEilhzV3uwd0o0xDq+Neya/K
+          CH0tDbaPRg3IfEpzHoWxSE5H0d3l6Re9CcEviQckEm8jsOZMzrweR7+zAwX6s24F
+          WEA24vl7OgBLAMo1UGLPDqfQfLrcgiKLpw6BDGf/nmZDJgTS3vAtMcNpl5g+kA3a
+          bJ1NvlG39CLciOIT3wnAq3RCGaR/vlLXAxASCuSlqpZyVi/rEDEwridwaYYnyfTM
+          F+7TarmDURnViRpO9fN2cOhxOrB09DaL/J31o4P6manulROhCOw+oGd31YlI3JKP
+          w7TiDxk3jPmEFT6cRsd1+MYvLzR21zGxE4F4tAAUZ1FxQlKETJ8vbYkXE8WkC2Pa
+          oaJ1bvaFlGOILjDGpUdGziKQc4EcDRLWPxNQVtfxyxDuKoAPLHZCFEidkJnxmCrs
+          9umA+Qe7ImEXdzReE11BoFAgG1fGWqtrhngDruj1hqpPjugzGIXHBPtKIRQdhOHX
+          wb5/bT3F3IAv8ViBObF3Zu76Uw==
+          -----END CERTIFICATE-----
+          PEM
+          cat > peek.py <<'PY'
+          import json, os, gzip, subprocess, urllib.request
+          from concurrent.futures import ThreadPoolExecutor
           BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
-          def call(url, data=None, method="GET", headers={}):
-              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, method=method,
-                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
-              with urllib.request.urlopen(req, timeout=60) as r:
-                  b = r.read(); return json.loads(b) if b else None
-          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]}, "POST")["access_token"]
-          A = {"Authorization": "Bearer " + tok}; now = time.time() * 1000
-          print("== printers (heartbeat)")
-          for r in call("/rest/v1/t57_docs?coll=eq.printers&select=id,data", headers=A) or []:
-              d = r["data"]; print(r["id"], "seen", int((now - d.get("at", 0)) / 1000), "s ago", {k: d.get(k) for k in ("ok", "msg", "off", "down", "paper", "dev")})
-          print("== latest printjobs")
-          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=5", headers=A) or []:
-              d = r["data"]; print(r["id"], d.get("to"), d.get("title"), "created", int((now - d.get("createdAt", 0)) / 1000), "s ago", "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== menu overrides (Edit menu on the tablets)")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.menu&select=data", headers=A) or []:
-              d = r["data"] or {}
-              print("price changes:", json.dumps(d.get("price", {}), ensure_ascii=False))
-              print("hidden:", json.dumps(d.get("hide", []), ensure_ascii=False))
-              print("added:", json.dumps([[x.get("n"), x.get("cat"), x.get("p")] for x in d.get("add", [])], ensure_ascii=False))
-          print("== today's takeaways (read only; names and phone numbers hidden: this log is public)")
-          from datetime import datetime, timedelta
-          from zoneinfo import ZoneInfo
-          day = (datetime.now(ZoneInfo("Europe/London")) - timedelta(hours=5)).strftime("%Y-%m-%d")
-          print("day:", day)
-          rows = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq." + day + "&select=id,updated_at,data&order=updated_at.asc", headers=A) or []
-          print("all tickets today:", len(rows), "| takeaway tickets:", sum(1 for r in rows if (r["data"] or {}).get("pickup")))
-          for r in rows:
-              d = dict(r["data"] or {})
-              if not d.get("pickup"): continue
-              for k in ("pphone", "pname", "payNote"):
-                  if d.get(k): d[k] = "***"
-              print(r["id"], r["updated_at"], json.dumps(d, ensure_ascii=False, sort_keys=True))
-          print("== today's website orders (weborders; names, phones and emails hidden)")
-          for r in call("/rest/v1/t57_docs?coll=eq.weborders&select=id,updated_at,data&order=updated_at.desc&limit=15", headers=A) or []:
-              d = r["data"] or {}
-              print(r["id"], r["updated_at"], json.dumps({k: d.get(k) for k in ("status", "pay", "paidVia", "pi", "piId", "session", "wallet", "total", "pno", "no", "date", "pat", "at", "placedAt", "verifiedAt", "kind", "tickets")}, ensure_ascii=False))
-          print("== takeaway print jobs today")
-          start = rows and min((r["data"] or {}).get("createdAt", now) for r in rows) - 3600e3 or now - 18 * 3600e3
-          for r in call("/rest/v1/t57_docs?coll=eq.printjobs&select=id,data&order=updated_at.desc&limit=300", headers=A) or []:
-              d = r["data"] or {}
-              if d.get("createdAt", 0) >= start and "akeaway" in json.dumps(d, ensure_ascii=False):
-                  # only what's needed to see if it printed: a receipt's lines can hold the customer's name
-                  print(r["id"], d.get("to"), d.get("kind"), d.get("title"), "printed" if d.get("printed") else "NOT printed", d.get("printedBy"))
-          print("== settings/main takeaway %")
-          for r in call("/rest/v1/t57_docs?coll=eq.settings&id=eq.main&select=data", headers=A) or []:
-              print("pickupPct:", (r["data"] or {}).get("pickupPct"))
+          DAY = "2026-12-31"; REPO = os.environ["GITHUB_REPOSITORY"]
+          def call(url, data=None, h={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, headers={"apikey": KEY, "Content-Type": "application/json", **h})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def get(coll):
+              rows = []
+              while True:
+                  part = call(f"/rest/v1/t57_docs?select=coll,id,data,updated_at&coll=eq.{coll}&order=id.asc&offset={len(rows)}&limit=1000", h=A) or []
+                  rows += part
+                  if len(part) < 1000: return rows
+          def bookings(plan):
+              o = {"b:" + k: v for k, v in (plan.get("bookings") or {}).items()} if isinstance(plan.get("bookings"), dict) else {}
+              for k, v in plan.items():
+                  if k[:2] in ("b:", "q:", "d:"): o[k] = v
+              for i, v in enumerate(plan.get("done") or []): o["done" + str(i)] = v
+              return {k: v for k, v in o.items() if isinstance(v, dict)}
+          dig = lambda v: "".join(c for c in str(v or "") if c.isdigit())[-10:]
+          live = [r for c in ("plan23", "webbook", "mailed", "bkref") for r in get(c)]
+          plan = next(r for r in live if r["coll"] == "plan23" and r["id"] == DAY)
+          big = {k: b for k, b in bookings(plan["data"]).items() if int(b.get("size") or 0) >= 15}
+          refs = {b.get("ref") for b in big.values() if b.get("ref")}; ems = {str(b.get("email") or "").strip().lower() for b in big.values()} - {""}
+          phs = {dig((b.get("guests") or [{}])[0].get("phone")) for b in big.values()} - {""}
+          def mine(b): return b.get("ref") in refs or str(b.get("email") or "").strip().lower() in ems or dig((b.get("guests") or [{}])[0].get("phone") if b.get("guests") else b.get("phone")) in phs
+          def pick(rows):
+              out = []
+              for r in rows:
+                  c, i, d = r["coll"], r["id"], r["data"] or {}
+                  if c == "plan23":
+                      m = {k: b for k, b in bookings(d).items() if mine(b)}
+                      if m: out.append({"c": c, "id": i, "upd": r["updated_at"], "m": m})
+                  elif c == "webbook" and mine(d): out.append({"c": c, "id": i, "upd": r["updated_at"], "d": d})
+                  elif c == "bkref" and i in refs: out.append({"c": c, "id": i, "upd": r["updated_at"], "d": d})
+                  elif c == "mailed" and (any(p in i for p in phs) or any("".join(x for x in e if x.isalnum()) in i for e in ems) or i == "bk-" + DAY + "-init"):
+                      out.append({"c": c, "id": i, "upd": r["updated_at"], "d": d})
+              return out
+          res = {"live": pick(live), "backups": {}}
+          def gh(*a): return subprocess.run(["gh", "api", *a], check=True, capture_output=True).stdout
+          arts = [x for p in (1, 2) for x in json.loads(gh(f"repos/{REPO}/actions/artifacts?per_page=100&page={p}"))["artifacts"] if x["name"].startswith("t57-backup") and not x["expired"]]
+          def one(a):
+              n = a["name"]; d = "w/" + n; os.makedirs(d, exist_ok=True)
+              try:
+                  open(d + "/z.zip", "wb").write(gh(f"repos/{REPO}/actions/artifacts/{a['id']}/zip"))
+                  subprocess.run(["unzip", "-qo", "z.zip"], cwd=d, check=True)
+                  f = [x for x in os.listdir(d) if x.endswith(".enc")][0]
+                  g = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-in", d + "/" + f, "-pass", "env:T57_PASSWORD"], check=True, capture_output=True).stdout
+                  b = json.loads(gzip.decompress(g)); return n, {"made": b["made"], "found": pick(b["rows"])}
+              except Exception as e: return n, {"error": type(e).__name__}
+          with ThreadPoolExecutor(4) as ex: res["backups"] = dict(ex.map(one, arts))
+          json.dump(res, open("out.json", "w"))
+          print("parties of 15+:", len(big), "| live records:", len(res["live"]), "| backups read:", len(arts), "| failed:", sum("error" in v for v in res["backups"].values()))
+          PY
+          python3 peek.py
+          gzip -9 out.json
+          openssl smime -encrypt -aes256 -binary -outform DER -in out.json.gz -out out.der cert.pem
+          rm -rf out.json.gz w
+          echo BEGINPEEK; base64 -w 200 out.der; echo ENDPEEK
