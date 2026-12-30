@@ -57,6 +57,11 @@ jobs:
           out["printers"] = [[r["id"], {k: (r["data"] or {}).get(k) for k in ("at", "ok", "msg", "off", "down", "paper")}] for r in call("/rest/v1/t57_docs?coll=eq.printers&select=id,data", headers=A) or []]
           out["devices"] = [{k: (r["data"] or {}).get(k) for k in ("at", "name", "mode", "ver", "off")} for r in call("/rest/v1/t57_docs?coll=eq.devices&select=data", headers=A) or []]
           out["stock"] = [[r["id"], r["data"]] for r in call("/rest/v1/t57_docs?coll=eq.stock&select=id,data&order=id.desc&limit=5", headers=A) or []]
+          # past bills with a booking deposit: does any bill hold the deposit twice? (table name, times and money only)
+          out["dep"] = []
+          for r in call('/rest/v1/t57_docs?coll=eq.tickets&data->pays=cs.[{"m":"deposit"}]&select=id,data&order=id.asc&limit=500', headers=A) or []:
+              t = r["data"] or {}
+              out["dep"].append({**{f: t.get(f) for f in ("label", "tables", "date", "createdAt", "paidAt", "closed", "paid", "discAmt")}, "pays": [[p.get("a"), p.get("m"), p.get("at")] for p in t.get("pays") or []], "sub": sum((x.get("q") or 1) * (x.get("p") or 0) for x in t.get("items") or [] if not x.get("v"))})
           with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
           PY
           openssl rand -hex 32 > k.txt
