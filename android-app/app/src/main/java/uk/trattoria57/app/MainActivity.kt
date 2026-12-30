@@ -200,6 +200,7 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
 
     /** First start: Android's own questions one after another (each asked once), then the lock PIN. */
     private fun nextStep() {
+        if (oldEngine()) return
         val p = getSharedPreferences("t57", MODE_PRIVATE)
         fun once(k: String): Boolean { if (p.getBoolean(k, false)) return false; p.edit().putBoolean(k, true).apply(); return true }
         @Suppress("DEPRECATION")
@@ -216,6 +217,21 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
         }
         if (!Kiosk.isHome(this) && !Kiosk.fullLock(this) && once("askedHome") && askHome()) return
         if (!Kiosk.hasPin(this) && once("askedPin")) newPin()
+    }
+
+    /** The till can't go online on a very old web engine (it's updated from the Play Store, not with Android). Says so once each start. */
+    private var toldOld = false
+    private fun oldEngine(): Boolean {
+        if (toldOld || Build.VERSION.SDK_INT < 26) return false
+        val pkg = WebView.getCurrentWebViewPackage() ?: return false
+        if ((pkg.versionName?.substringBefore('.')?.toIntOrNull() ?: 999) >= 100) return false
+        toldOld = true
+        var going = false
+        show(AlertDialog.Builder(this).setTitle("This tablet needs an update first")
+            .setMessage("The part of Android that shows the till is too old, so the till can't connect. Tap Update now, update it in the Play Store, then restart the tablet.")
+            .setPositiveButton("Update now") { _, _ -> going = true; openOutside(Uri.parse("market://details?id=" + pkg.packageName)) }
+            .setNegativeButton("Close", null).setOnDismissListener { if (!going) nextStep() })
+        return true
     }
 
     /** Makes the till the tablet's Home screen: it then opens by itself when the tablet starts. */
@@ -333,6 +349,8 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
         KeepAlive.start(this)
         KeepAlive.clearReopen(this)
         Kiosk.lock(this)
+        // just after the full lock is switched on, Android can need a moment to allow it
+        if (Kiosk.fullLock(this)) main.postDelayed({ if (hasWindowFocus()) Kiosk.lock(this) }, 2000)
     }
 
     // The website is never paused here: orders keep syncing while another app is on top or the screen is off.

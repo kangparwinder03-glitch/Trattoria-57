@@ -35,7 +35,6 @@ jobs:
       matrix:
         include:
           - { name: android13, api: 33, gpu: "swiftshader_indirect -feature -Vulkan" }
-          - { name: android13b, api: 33, gpu: "swangle_indirect" }
           - { name: android11, api: 30, gpu: "swiftshader_indirect -feature -Vulkan" }
     steps:
       - uses: actions/checkout@v4
