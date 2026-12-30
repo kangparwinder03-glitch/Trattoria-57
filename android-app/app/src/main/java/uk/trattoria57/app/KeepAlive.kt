@@ -85,6 +85,7 @@ class KeepAlive : Service() {
 
     /** Someone swiped the app away: say so, so it's easy to get back. */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if (MainActivity.isOpen()) return   // only the old copy closed (the till just became the Home screen)
         getSharedPreferences("t57", MODE_PRIVATE).edit().putBoolean("open", false).apply()
         reopenNotice(this, "Trattoria 57 was closed", "Tap to open it again", false)
         stopSelf()

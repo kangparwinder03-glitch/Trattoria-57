@@ -60,6 +60,7 @@ class MainActivity : Activity() {
         private const val PRINTER = "uk.trattoria57.printtest"
         /** The one open till. Becoming the Home screen makes Android start a second copy: the first then closes. */
         private var live: MainActivity? = null
+        fun isOpen() = live != null
         private var toldOld = false
         private const val ASK_NOTIF = 1; private const val ASK_STEP = 2; private const val ASK_FILE = 3
         /** The website saves reports with a download link; a WebView can't save those itself, so hand the file to the app. */
