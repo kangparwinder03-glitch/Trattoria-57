@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: app-apk-${{ github.ref }}
+  group: app-apk-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
   cancel-in-progress: true
 jobs:
   build:

@@ -67,7 +67,7 @@ def confirm_pinning():   # Android's own "App is pinned" message
 print(adb("install", "-r", "-g", sys.argv[1])); sh("settings put system screen_off_timeout 15000")
 sh(f"dumpsys deviceidle whitelist +{PKG}"); sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 # the emulator's pretend graphics card crashes on the till page, so draw it without one (test tablets only)
-open("wv", "w").write("_ --disable-gpu --disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-webgl --disable-webgl2\n"); adb("push", "wv", "/data/local/tmp/webview-command-line"); sh("chmod 644 /data/local/tmp/webview-command-line")
+open("wv", "w").write("_ --disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-webgl --disable-webgl2\n"); adb("push", "wv", "/data/local/tmp/webview-command-line"); sh("chmod 644 /data/local/tmp/webview-command-line")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(6)
 # --- first start: Home question, then PIN ---
 shot("home-question"); print("home question:", re.findall(r'text="([^"]+)"', ui()))
