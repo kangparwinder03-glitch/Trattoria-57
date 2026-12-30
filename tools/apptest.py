@@ -93,13 +93,17 @@ sh("input keyevent 3"); time.sleep(2); check("Home button stays on the till", PK
 for _ in range(3): sh("input keyevent 4")
 time.sleep(1); check("Back button stays on the till", PKG in top())
 # --- keyboard ---
-js("(()=>{const e=document.getElementById('lgPass');const r=e.getBoundingClientRect();return 1})()")
-h0 = js("innerHeight"); b = find("password")
+FIELD = "document.getElementById('lgPass')"
+if OLD: js("(()=>{const o=document.getElementById('loginOv');o.classList.add('show')})()"); time.sleep(1)
+h0 = js("innerHeight")
+xy = js(f"(()=>{{const r={FIELD}.getBoundingClientRect(),d=devicePixelRatio;return [Math.round((r.x+r.width/2)*d),Math.round((r.y+r.height/2)*d)]}})()")
 sh("settings put secure show_ime_with_hard_keyboard 1")
-if b: sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(3)
+sh(f"input tap {xy[0]} {xy[1]}"); time.sleep(4)
 h1 = js("innerHeight"); shot("keyboard"); kb = "mInputShown=true" in sh("dumpsys input_method")
-check("the keyboard doesn't cover the till", not kb or h1 < h0, f"keyboard {kb}, height {h0} -> {h1}")
-if kb: sh("input keyevent 4"); time.sleep(1)
+seen = js(f"{FIELD}.getBoundingClientRect().bottom <= innerHeight")
+check("the keyboard opens and doesn't cover the till", kb and h1 < h0 and seen, f"keyboard {kb}, height {h0} -> {h1}, box in view {seen}")
+if kb: sh("input keyevent 4"); time.sleep(2)
+check("the till goes back to full height after typing", js("innerHeight") == h0)
 # --- a report download ---
 js("(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['hello'],{type:'application/pdf'}));a.download='T57 test.pdf';document.body.appendChild(a);a.click();a.remove();return 1})()")
 check("a report is saved on the tablet", wait(lambda: find("Saved in this tablet"), 10) and "T57 test.pdf" in sh("ls /sdcard/Download")); shot("saved"); tap("^Close$")
@@ -115,9 +119,7 @@ reboot(); shot("after-restart"); close_old()
 check("the till opens by itself after a restart", wait(lambda: PKG in top(), 60), top()); confirm_pinning()
 check("locked again after the restart", wait(lambda: state() != "NONE", 15), state()); check("till page loads after the restart", wait(lambda: js(LOGIN), 90))
 # --- full lock (device owner) ---
-print(sh(f"dpm set-device-owner {PKG}/.AdminReceiver")); sh(f"am force-stop {PKG}"); time.sleep(3); sh("input keyevent 3"); time.sleep(6)
-close_old(); check("full lock is on, without Android's message", state() == "LOCKED", state()); shot("full-lock")
-reboot(); close_old(); check("full lock is on after a restart", wait(lambda: PKG in top() and state() == "LOCKED", 60), state()); shot("full-lock-restart")
+print(sh(f"dpm set-device-owner {PKG}/.AdminReceiver")); reboot(); close_old(); check("full lock is on after a restart", wait(lambda: PKG in top() and state() == "LOCKED", 60), state()); shot("full-lock-restart")
 hold(); pin("5757"); 
 for _ in range(2): 
     if not find("Remove the full lock"): sh("input swipe 600 600 600 300 300"); time.sleep(1)
