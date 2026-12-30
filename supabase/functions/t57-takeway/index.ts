@@ -60,7 +60,7 @@
 //                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, send, REDUCED, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, reminderMail, send, webBookings, REDUCED, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -707,6 +707,46 @@ const mailDeps: MailDeps = {
     return (count ?? 0) > 0;
   },
 };
+
+// ---------- a deposit and pre-order reminder, sent by hand (31 Dec 2026) ----------
+// POST {a:"remind", k, email, d, amt, send}. Only whoever holds the key (its hash is below) can use it, and it stops working
+// after REMIND_UNTIL. Without send:true it only reports what it would send. It emails the address on the booking, never another one.
+// A booking staff made on the till has no party enquiry, so no deposit link: one is recorded for it (already on the floor plan,
+// its other emails marked as sent), so paying works as usual and the till puts the deposit on the booking.
+const REMIND_HASH = "08babde63aec9bd44b14ab2ef2a1894b4a560b99ce04cffe7c561841fd08d110", REMIND_UNTIL = "2026-12-31";
+async function remind(b: Doc) {
+  const today = ymd(ukParts(Date.now()));
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s(b.k, 100))))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  if (today > REMIND_UNTIL || !sameStr(hash, REMIND_HASH)) return fail("unknown", 404);
+  const date = s(b.d, 10), em = s(b.email, 80).toLowerCase(), same = (v: unknown) => String(v || "").trim().toLowerCase() === em;
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < today || !em) return fail("bad day or email");
+  const [plan, main, enq] = await Promise.all([getDoc("plan23", date), getDoc("settings", "main"),
+    sb.from("t57_docs").select("id,data").eq("coll", "webbook").filter("data->>date", "eq", date)]);
+  if (enq.error) return fail("database: " + enq.error.message);
+  const bks = webBookings(plan).filter((x) => x.active && same(x.b.email) && !["cancelled", "noshow", "walkout"].includes(x.b.status)).map((x) => x.b);
+  const qs = (enq.data || []).filter((r: Doc) => r.data?.enq && r.data.status === "confirmed" && same(r.data.email));
+  if (bks.length > 1 || qs.length > 1 || !(bks.length + qs.length)) return fail(`found ${bks.length} bookings and ${qs.length} enquiries`);
+  const bk: Doc | null = bks[0] || null, q: Doc | null = qs[0]?.data || null;
+  const size = +(bk || q)!.size || 0, time = String((bk || q)!.time), name = String(bk ? bk.guests?.[0]?.name || q?.name || "" : q!.name || "").trim(), phone = String(bk?.guests?.[0]?.phone || q?.phone || "");
+  const pp = depositAmount(main, size), paid = !!(q?.dep || bk?.dep), preDone = !!bk?.pre?.items?.length;
+  const info = { name, date, time, size, enquiry: q ? { size: +q.size, time: q.time, booked: q.booked || "" } : null, ref: bk?.ref || "", phone4: phone.replace(/\D/g, "").slice(-4), amt: pp * size, paid, preDone, stripe: !!stripeKey("STRIPE_SECRET_KEY") };
+  const why = paid ? "deposit already paid" : preDone ? "pre-order already made" : !pp || pp * size !== +b.amt ? "the deposit isn't the amount asked for"
+    : q && (+q.size !== size || q.time !== time) ? "the enquiry and the booking don't match" : !info.stripe ? "card payments aren't set up" : "";
+  if (b.send !== true || why) return json({ ok: !why, sent: false, why, ...info });
+  const n = Math.max(1, Math.min(3, Math.round(+b.n) || 1));   // a second try only if the first one failed
+  if (!(await claim("mailed", `remind-${date}-${em.replace(/[^a-z0-9]/g, "")}-${n}`, { kind: "remind", date, at: Date.now() }))) return fail("already sent");
+  let id = qs[0]?.id || "";
+  if (!id) {
+    id = `${today.replace(/-/g, "")}-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}-${crypto.randomUUID().slice(0, 6)}`;
+    for (const k of ["new", "ok", "pok"]) await claim("mailed", `enq-${id}-${k}`, { kind: "enq-" + k, at: Date.now(), quiet: true });
+    await putDoc("webbook", id, { id, enq: true, status: "confirmed", date, time, size, name, phone, digits: phone.replace(/\D/g, ""), email: String(bk!.email).trim(),
+      notes: "Booked on the till", auto: false, table: "", booked: `${date} ${time}`, at: Date.now(), doneAt: Date.now() });
+  }
+  const link = await mailDeps.depLink!(id);
+  const m = reminderMail({ name, date, time, size, pp, link, ref: String(bk?.ref || ""), phone, tomorrow: date === ymd(ukParts(Date.now() + 864e5)) });
+  const sent = await send(mailDeps, { to: String((bk || q)!.email).trim(), reply: s(main?.ownerEmail, 80), ...m });
+  return json({ ok: sent, sent, link, ...info });
+}
 
 // ---------- the handlers ----------
 // what the customer app shows, set on the till (⭐ Manager → App manager), checked again here
@@ -1627,6 +1667,7 @@ Deno.serve(async (req) => {
     if (b.a === "out") return json({ ok: true, ...(await blastPush(s(b.id, 40))) });
     if (b.a === "req") return json({ ok: true, ...(await appRequestMail(mailDeps, s(b.id, 30))) });
     if (b.a === "bk") return json({ ok: true, ...(await bookingMail(mailDeps, s(b.d, 10))) });
+    if (b.a === "remind") return await remind(b);
     if (b.a === "enq") return json({ ok: true, ...(await enquiryMail(mailDeps, s(b.id, 30))) });
     return fail("unknown", 404);
   } catch (e) {

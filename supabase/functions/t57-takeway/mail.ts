@@ -370,6 +370,32 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   return { sent };
 }
 
+// A reminder to a large party that still owes its deposit and/or its pre-order (31 Dec 2026, sent by hand: see remind in index.ts).
+// The same design and buttons as "Your table is confirmed". Leaves out whichever is already done. No refund line: it only
+// goes out within 48 hours of the booking, when the deposit is no longer refundable.
+export function reminderMail(x: { name: string; date: string; time: string; size: number; pp: number; link: string; ref: string; phone: string; tomorrow: boolean }) {
+  const first0 = x.name.trim().split(/\s+/)[0] || "there", first = first0.charAt(0).toUpperCase() + first0.slice(1);
+  const when = `${longDate(x.date)} at ${t12(x.time)}`, party = guests(x.size), amt = x.pp * x.size;
+  const pre = x.ref ? preLink(x.ref) : `${R.site}/preorder.html?name=${encodeURIComponent(x.name)}&date=${encodeURIComponent(x.date)}&ph=${x.phone.replace(/\D/g, "").slice(-4)}`;
+  const btn = (href: string, bg: string, label: string) => p(`<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">${label}</a>`);
+  const need = [x.link ? "deposit" : "", x.phone || x.ref ? "pre-order" : ""].filter(Boolean).join(" and ");
+  return {
+    subject: `Reminder: your ${need} for ${longDate(x.date)} at Trattoria 57`,
+    html: page(`A quick reminder, ${first}`, [
+      p(`We're looking forward to seeing you all${x.tomorrow ? " tomorrow" : ""}. Before you come, we still need your ${need}:`),
+      box([["When", when], ["Party", party], ["Name", x.name], ["Booking reference", x.ref]]),
+      ...(x.link ? [
+        p(`<b>A deposit of £${amt} is required to hold your table</b> (£${x.pp} per person × ${x.size} guests). It will be taken off your bill at the end of your meal.`),
+        btn(x.link, "#b3261e", `Pay the £${amt} deposit`),
+        p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
+      ] : []),
+      p(`<b>${x.link ? "A pre-order of your food is also required" : "A pre-order of your food is required"}</b>, so it's ready to go when you arrive. Your booking details are already filled in:`),
+      btn(pre, "#2b2420", "Pre-order your food"),
+      p(`Please do this today if you can. If you've already done it, or your numbers or plans have changed, call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
+    ]),
+  };
+}
+
 // the online deposit for a large party, a person: £10 for parties of 10 or more (they pre-order their food too) unless changed on the till
 // (settings/main depOnline and depFrom). 0 = no deposit (a smaller party, or switched off). The party's deposit is this
 // × the number of guests (12 guests → £120).
