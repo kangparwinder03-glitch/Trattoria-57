@@ -58,6 +58,9 @@ class MainActivity : Activity() {
         private const val HOST = "kangparwinder03-glitch.github.io"
         private const val PATH = "/Trattoria-57"
         private const val PRINTER = "uk.trattoria57.printtest"
+        /** The one open till. Becoming the Home screen makes Android start a second copy: the first then closes. */
+        private var live: MainActivity? = null
+        private var toldOld = false
         private const val ASK_NOTIF = 1; private const val ASK_STEP = 2; private const val ASK_FILE = 3
         /** The website saves reports with a download link; a WebView can't save those itself, so hand the file to the app. */
         private const val SAVE_JS = """(function(){if(window.__t57dl)return;window.__t57dl=1;document.addEventListener('click',function(e){
@@ -74,6 +77,7 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
 
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var dialog: AlertDialog? = null
+    private var replaced = false
     private var holding = false
     private val held = Runnable { holding = false; swallow = true; cancelTouch(); askPin("Tablet menu") { menu() } }
     private var swallow = false
@@ -85,6 +89,8 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        live?.let { it.replaced = true; it.finishAndRemoveTask() }
+        live = this
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // After a restart, show over the swipe screen. A tablet with its own PIN or pattern still asks for it first.
         if (Build.VERSION.SDK_INT >= 27 && !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure) { setShowWhenLocked(true); setTurnScreenOn(true) }
@@ -200,7 +206,7 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
 
     /** First start: Android's own questions one after another (each asked once), then the lock PIN. */
     private fun nextStep() {
-        if (oldEngine()) return
+        if (replaced || isFinishing || isDestroyed || oldEngine()) return
         val p = getSharedPreferences("t57", MODE_PRIVATE)
         fun once(k: String): Boolean { if (p.getBoolean(k, false)) return false; p.edit().putBoolean(k, true).apply(); return true }
         @Suppress("DEPRECATION")
@@ -216,11 +222,10 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
             say("Switch this on so the app can update itself, then press Back"); return
         }
         if (!Kiosk.isHome(this) && !Kiosk.fullLock(this) && once("askedHome") && askHome()) return
-        if (!Kiosk.hasPin(this) && once("askedPin")) newPin()
+        if (!Kiosk.hasPin(this) && !p.getBoolean("askedPin", false)) newPin()
     }
 
     /** The till can't go online on a very old web engine (it's updated from the Play Store, not with Android). Says so once each start. */
-    private var toldOld = false
     private fun oldEngine(): Boolean {
         if (toldOld || Build.VERSION.SDK_INT < 26) return false
         val pkg = WebView.getCurrentWebViewPackage() ?: return false
@@ -257,7 +262,7 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
     /** Runs something that opens another app. When the tablet is locked it needs the PIN; it locks again on the way back. */
     private fun leave(onCancel: () -> Unit = {}, go: () -> Unit) {
         if (!Kiosk.lockOn(this)) { go(); return }
-        askPin("This opens another app", onCancel) { Kiosk.unlock(this); go() }
+        askPin("This opens another app", onCancel) { Kiosk.unlock(this, go) }
     }
 
     private fun show(b: AlertDialog.Builder): AlertDialog { dialog?.dismiss(); return b.show().also { dialog = it } }
@@ -284,7 +289,8 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
         val box = pinBox("4 to 8 numbers")
         val d = show(AlertDialog.Builder(this).setTitle("Choose a lock PIN").setCancelable(false).setView(box)
             .setMessage("Staff can't leave the till without it. Write it down.\n\nTo open the tablet menu later, press and hold the top left corner of the screen for 5 seconds.")
-            .setPositiveButton("Lock the tablet", null).setNegativeButton("Not now", null))
+            .setPositiveButton("Lock the tablet", null)
+            .setNegativeButton("Not now") { _, _ -> getSharedPreferences("t57", MODE_PRIVATE).edit().putBoolean("askedPin", true).apply() })
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (box.text.length < 4) d.setMessage("The PIN needs at least 4 numbers.")
             else { Kiosk.setPin(this, box.text.toString()); Kiosk.setLock(this, true); d.dismiss(); Kiosk.lock(this) }
@@ -294,17 +300,17 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
     private fun menu() {
         val items = ArrayList<Pair<String, () -> Unit>>()
         val on = Kiosk.lockOn(this)
-        fun out(i: Intent) { Kiosk.unlock(this); try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); say("Press the Home button to come back to the till") } catch (_: Exception) { say("Couldn't open that"); Kiosk.lock(this) } }
+        fun out(i: Intent) = Kiosk.unlock(this) { try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); say("Press the Home button to come back to the till") } catch (_: Exception) { say("Couldn't open that"); Kiosk.lock(this) } }
         packageManager.getLaunchIntentForPackage(PRINTER)?.let { i -> items.add("🖨  Open T57 Printer" to { out(i) }) }
         items.add("⚙  Tablet settings (Wi-Fi, sound)" to { out(Intent(Settings.ACTION_SETTINGS)) })
         otherHome()?.let { i -> items.add("📱  Leave the till" to { out(i) }) }
         items.add("🔄  Reload the till" to { retry.run() })
         items.add("⬇  Check for an app update" to { Updater.check(this, true) { say(it) } })
-        if (!Kiosk.isHome(this) && !Kiosk.fullLock(this)) items.add("🏠  Open the till when the tablet starts" to { Kiosk.unlock(this); if (!askHome()) Kiosk.lock(this) })
+        if (!Kiosk.isHome(this) && !Kiosk.fullLock(this)) items.add("🏠  Open the till when the tablet starts" to { Kiosk.unlock(this) { if (!askHome()) Kiosk.lock(this) } })
         items.add(if (on) "🔓  Turn the lock off" to { Kiosk.setLock(this, false); Kiosk.unlock(this); say("The lock is off") }
             else "🔒  Turn the lock on" to { if (Kiosk.hasPin(this)) { Kiosk.setLock(this, true); Kiosk.lock(this) } else newPin() })
         if (Kiosk.hasPin(this)) items.add("🔢  Change the PIN" to { newPin() })
-        if (Kiosk.fullLock(this)) items.add("🧰  Remove the full lock from this tablet" to { Kiosk.unlock(this); Kiosk.setLock(this, false); Kiosk.removeFullLock(this); say("Full lock removed") })
+        if (Kiosk.fullLock(this)) items.add("🧰  Remove the full lock from this tablet" to { Kiosk.setLock(this, false); Kiosk.unlock(this) { Kiosk.removeFullLock(this); say("Full lock removed") } })
         show(AlertDialog.Builder(this).setTitle("Tablet menu (app version ${Updater.installed(this)})")
             .setItems(items.map { it.first }.toTypedArray()) { _, n -> items[n].second() }.setNegativeButton("Close", null))
     }
@@ -371,7 +377,9 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
-        if (isFinishing) {
+        dialog?.dismiss()
+        if (live === this) live = null
+        if (isFinishing && !replaced) {
             getSharedPreferences("t57", MODE_PRIVATE).edit().putBoolean("open", false).apply()
             KeepAlive.stop(this, reopen = true)
         }

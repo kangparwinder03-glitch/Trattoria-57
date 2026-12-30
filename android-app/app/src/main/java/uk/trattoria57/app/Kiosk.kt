@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -67,7 +69,15 @@ object Kiosk {
         (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
 
     fun lock(a: Activity) { if (lockOn(a) && !locked(a)) try { a.startLockTask() } catch (_: Exception) {} }
-    fun unlock(a: Activity) { if (locked(a)) try { a.stopLockTask() } catch (_: Exception) {} }
+    /** Unlocks, then carries on once Android has really let go (it takes a moment, and blocks other apps until then). */
+    fun unlock(a: Activity, then: () -> Unit = {}) {
+        if (!locked(a)) { then(); return }
+        try { a.stopLockTask() } catch (_: Exception) {}
+        val h = Handler(Looper.getMainLooper()); var tries = 0
+        h.postDelayed(object : Runnable {
+            override fun run() { if (locked(a) && ++tries < 20) h.postDelayed(this, 100) else if (!a.isDestroyed) then() }
+        }, 400)
+    }
 
     // ---- the PIN: only a salted hash is kept, on this tablet ----
     fun hasPin(c: Context) = prefs(c).contains("pinHash")

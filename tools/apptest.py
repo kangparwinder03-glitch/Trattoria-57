@@ -72,6 +72,7 @@ print(adb("install", "-r", "-g", sys.argv[1])); sh("settings put system screen_o
 sh(f"dumpsys deviceidle whitelist +{PKG}"); sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 # the emulator's pretend graphics card crashes on the till page, so draw it without one (test tablets only)
 open("wv", "w").write("_ --disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-webgl --disable-webgl2\n"); adb("push", "wv", "/data/local/tmp/webview-command-line"); sh("chmod 644 /data/local/tmp/webview-command-line")
+time.sleep(45)   # let the new tablet finish its own first-start updates
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(6)
 OLD = int(re.search(r"versionName=(\d+)", sh("dumpsys package com.google.android.webview")).group(1)) < 100
 if OLD:   # an old web engine can't reach the sign-in, so only look for the till itself
@@ -82,6 +83,7 @@ shot("home-question"); print("home question:", re.findall(r'text="([^"]+)"', ui(
 PC = 'permissioncontroller"'; tap("^Trattoria 57$", pkg=PC); check("asked to be the Home screen", tap("set as default", pkg=PC)); time.sleep(2)
 check("is the Home screen now", PKG in sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"))
 check("asks for a lock PIN", wait(lambda: find("Choose a lock PIN"), 20)); shot("choose-pin")
+check("only one copy of the till is running", sh("cat /proc/net/unix").count("webview_devtools_remote") >= 1 and len(set(re.findall(r"ActivityRecord\{(\w+) u0 uk.trattoria57.app/.MainActivity", sh("dumpsys activity activities")))) == 1)
 sh("input text 5757"); tap("Lock the tablet"); time.sleep(2); confirm_pinning()
 check("tablet is locked to the till", state() in ("PINNED", "LOCKED"), state())
 check("the till opens", wait(lambda: js(LOGIN), 90)); shot("till")
@@ -93,6 +95,7 @@ time.sleep(1); check("Back button stays on the till", PKG in top())
 # --- keyboard ---
 js("(()=>{const e=document.getElementById('lgPass');const r=e.getBoundingClientRect();return 1})()")
 h0 = js("innerHeight"); b = find("password")
+sh("settings put secure show_ime_with_hard_keyboard 1")
 if b: sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(3)
 h1 = js("innerHeight"); shot("keyboard"); kb = "mInputShown=true" in sh("dumpsys input_method")
 check("the keyboard doesn't cover the till", not kb or h1 < h0, f"keyboard {kb}, height {h0} -> {h1}")
@@ -104,7 +107,7 @@ check("a report is saved on the tablet", wait(lambda: find("Saved in this tablet
 hold(); check("holding the corner asks for the PIN", find("Enter the tablet")); shot("ask-pin")
 pin("1111"); check("a wrong PIN is refused", find("Wrong PIN") and state() != "NONE"); pin("5757")
 check("the right PIN opens the menu", find("Tablet menu")); shot("menu")
-tap("Tablet settings"); time.sleep(2); check("menu opens the tablet settings", "settings" in top(), top())
+tap("Tablet settings"); time.sleep(3); check("menu opens the tablet settings", "settings" in top(), top())
 sh("input keyevent 3"); time.sleep(3); confirm_pinning(); check("Home comes back to the till and locks it", PKG in top() and state() != "NONE", state())
 hold(); pin("5757"); tap("Leave the till"); time.sleep(2); check("the menu can leave the till", PKG not in top(), top())
 # --- restart ---
