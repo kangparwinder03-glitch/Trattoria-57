@@ -21,15 +21,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Build APK
-        run: gradle -p android-app :app:assembleDebug --no-daemon
+        run: gradle -p android-app :app:assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: Trattoria-57-APK
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          path: android-app/app/build/outputs/apk/release/app-release.apk
   test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android13, api: 33, gpu: "swiftshader_indirect -feature -Vulkan" }
+          - { name: android13b, api: 33, gpu: "swangle_indirect" }
+          - { name: android11, api: 30, gpu: "swiftshader_indirect -feature -Vulkan" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -43,18 +50,18 @@ jobs:
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           ram-size: 4096M
           cores: 4
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
-          script: adb logcat > logcat.txt & python3 tools/apptest.py app-debug.apk
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -skin 1280x800
+          script: adb logcat > logcat.txt & python3 tools/apptest.py app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: app-test-screens
+          name: app-test-screens-${{ matrix.name }}
           if-no-files-found: ignore
           path: |
             shot-*.png
@@ -65,9 +72,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp app-debug.apk Trattoria-57.apk
+          cp app-release.apk Trattoria-57.apk
           find . -name 'shot-*.png' -size 0 -delete; tar czf test-output.tgz logcat.txt $(ls shot-*.png) || true
-          gh release create "app-draft-${GITHUB_RUN_NUMBER}" --draft --title "App test build ${GITHUB_RUN_NUMBER}" --notes "Test build, not published." Trattoria-57.apk test-output.tgz
+          gh release create "app-draft-${GITHUB_RUN_NUMBER}-${{ matrix.name }}" --draft --title "App test build ${GITHUB_RUN_NUMBER}" --notes "Test build, not published." Trattoria-57.apk test-output.tgz
   publish:
     needs: test
     if: github.ref == 'refs/heads/main'   # a test branch must never reach the tablets' auto-update
@@ -80,7 +87,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp app-debug.apk Trattoria-57.apk
+          cp app-release.apk Trattoria-57.apk
           gh release delete app-latest --yes --cleanup-tag || true
           echo "${GITHUB_RUN_NUMBER}" > version.txt
           gh release create app-latest Trattoria-57.apk version.txt --title "Trattoria 57 app (latest)" --notes "The Trattoria 57 app for the restaurant tablets: the live website full screen, screen kept awake, keeps syncing. On the tablet open this link, download Trattoria-57.apk and install it. It updates itself after that."
