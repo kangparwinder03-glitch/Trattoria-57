@@ -1,0 +1,67 @@
+name: NYE readiness peek (read-only, encrypted)
+# Reads 31 Dec's bookings (no names, phones, emails or notes: only a scrambled match code) and the saved menu/deal/opening settings.
+# Output is ENCRYPTED with tools/nye-ready-pub.pem because this repo's logs are public. Read-only: only GETs, nothing is written.
+on:
+  push:
+    branches: ["claude/nye-ready-peek"]
+    paths: ["tools/nye-ready.txt"]
+permissions:
+  contents: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, gzip, hashlib, secrets, time, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"; DAY = "2026-12-31"
+          SALT = secrets.token_hex(16)
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def h(s):
+              s = re.sub(r"\W", "", str(s or "")).lower(); return hashlib.sha256((SALT + s).encode()).hexdigest()[:8] if s else None
+          def bk(b):
+              if not isinstance(b, dict): return b if b is None else "?"
+              k = {f: b.get(f) for f in ("time", "size", "xc", "status", "walkin", "web", "app", "table", "tb", "id", "paidAt", "label", "dep")}
+              if isinstance(k["dep"], dict): k["dep"] = {f: k["dep"].get(f) for f in ("a", "m")}
+              gs = [g for g in b.get("guests") or [] if (g or {}).get("name", "").strip()]
+              k["named"] = len(gs); k["nm"] = h(gs[0]["name"]) if gs else None
+              k["ph"] = h(b.get("phone")); k["keys"] = sorted(b)
+              p = b.get("pre")
+              if isinstance(p, dict):
+                  k["pre"] = {f: v for f, v in p.items() if f in ("ver", "when", "printedAt", "sent", "at", "pat")}
+                  k["pre"]["items"] = [{f: x.get(f) for f in ("q", "n", "p", "of", "dm")} for x in p.get("items") or []]
+              return k
+          out = {"at": time.time(), "plan": []}
+          for r in call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{DAY}&select=updated_at,data", headers=A) or []:
+              d = r["data"] or {}
+              out["plan"].append({"updated_at": r["updated_at"], "groups": d.get("groups"), "allkeys": sorted(d),
+                  "bookings": {k: bk(v) for k, v in (d.get("bookings") or {}).items()}, "later": {k: bk(v) for k, v in (d.get("later") or {}).items()},
+                  "keys": {k: bk(v) for k, v in d.items() if k[:2] in ("b:", "q:", "d:")}, "done": [bk(v) for v in d.get("done") or []]})
+          out["web"] = [{**{k: (r["data"] or {}).get(k) for k in ("date", "time", "size", "status", "enq")}, "ph": h((r["data"] or {}).get("phone")), "nm": h((r["data"] or {}).get("name"))}
+                        for r in call(f"/rest/v1/t57_docs?coll=eq.webbook&data->>date=eq.{DAY}&select=data", headers=A) or []]
+          bad = re.compile(r"pin|pass|secret|token|key|staff|phone|email|bank", re.I)
+          out["settings"] = {}
+          for r in call("/rest/v1/t57_docs?coll=eq.settings&select=id,data", headers=A) or []:
+              d = r["data"] or {}
+              out["settings"][r["id"]] = d if r["id"] == "menu" else ({k: v for k, v in d.items() if not bad.search(k)} if r["id"] in ("main", "web", "kroute") else {"_keys": sorted(d)[:60]})
+          out["printers"] = [[r["id"], {k: (r["data"] or {}).get(k) for k in ("at", "ok", "msg", "off", "down", "paper")}] for r in call("/rest/v1/t57_docs?coll=eq.printers&select=id,data", headers=A) or []]
+          out["devices"] = [{k: (r["data"] or {}).get(k) for k in ("at", "name", "mode", "ver", "off")} for r in call("/rest/v1/t57_docs?coll=eq.devices&select=data", headers=A) or []]
+          out["stock"] = [[r["id"], r["data"]] for r in call("/rest/v1/t57_docs?coll=eq.stock&select=id,data&order=id.desc&limit=5", headers=A) or []]
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/nye-ready-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          rm k.txt out.json.gz
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 out.enc | sed 's/^/OUTENC:/'
