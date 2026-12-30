@@ -28,6 +28,8 @@ export type MailDeps = {
   justBooked: (date: string, time: string, digits: string) => Promise<boolean>;
   // a push notification to the customer app on that phone number (0 = no app registered)
   push?: (phone: string, title: string, body: string, data?: Doc) => Promise<number>;
+  // a phone booking of 11 or more made on the till (no party enquiry): the "Pay the deposit" link for it ("" = none)
+  tillDep?: (date: string, b: Doc) => Promise<string>;
   // a text message to a UK mobile (false = texts aren't set up, or it didn't go)
   text?: (phone: string, body: string) => Promise<boolean>;
   // the "Pay the deposit" link for a confirmed large party enquiry ("" = card payments aren't set up)
@@ -244,10 +246,15 @@ export async function bookingMail(deps: MailDeps, date: string) {
         }
       }
       if (st === "confirmed" && email && (await once(key, "ok"))) {
+        // a group of 11 or more booked on the till (phone): the deposit link and "a pre-order is required", like an online party
+        const pp = depositAmount(main, +b.size || 0), big = pp > 0;
+        const link = big && !b.dep && live && deps.tillDep ? await deps.tillDep(date, b).catch(() => "") : "";
         if (live) await send(deps, {
           to: email, reply: owner, subject: `Your booking has been confirmed: ${longDate(date)} at ${t12(b.time)}`,
           html: page(`Your booking has been confirmed, ${first}`, [
             p("We look forward to seeing you:"), details,
+            ...(link ? depRows(pp, +b.size || 0, link) : []),
+            ...(big && !b.pre ? [p(`<b>A pre-order of your food is also required</b> for groups of ${depositFrom(main)} or more.`)] : []),
             ...(b.pre ? [] : refRows(b)),
             p("Please tell us about any allergies when you arrive. If your plans change, please call us so we can give the table to someone else."),
             p(`Need to change anything? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
@@ -285,7 +292,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
 //   confirmed → the customer gets "Your table is confirmed" (only ever after a person pressed Confirm on the till)
 //   declined  → the customer gets "Sorry, we can't fit you in"
 // The deposit policy (till → Settings, "depositPolicy") goes in the customer's emails when one is set. The confirmed email
-// carries a "Pay the deposit" button instead (£10 a person for 10 or more) (Dec 2026, see depositAmount), when card payments are set up.
+// carries a "Pay the deposit" button instead (£10 a person for 11 or more) (Dec 2026, see depositAmount), when card payments are set up.
 export async function enquiryMail(deps: MailDeps, id: string) {
   if (!/^\d{8}-\d{6}-[0-9a-f]{6}$/.test(id)) return { sent: 0 };
   const [q, main] = await Promise.all([deps.getDoc("webbook", id), deps.getDoc("settings", "main")]);
@@ -297,17 +304,12 @@ export async function enquiryMail(deps: MailDeps, id: string) {
   const date = String(q.date || ""), when = `${longDate(date)} at ${t12(String(q.time))}`, party = guests(+q.size || 0);
   const deposit = typeof main?.depositPolicy === "string" ? main.depositPolicy.trim().slice(0, 600) : "";
   const depo = deposit ? [p(`<b>Deposit:</b> ${esc(deposit)}`)] : [];
-  // the online deposit (till → Settings, "depOnline", £10 a person for parties of "depFrom" = 10 or more unless changed, 0 = off): the
+  // the online deposit (till → Settings, "depOnline", £10 a person for parties of "depFrom" = 11 or more unless changed, 0 = off): the
   // confirmed email carries a "Pay the £120 deposit" button (Stripe) for 12 guests. Paid → it comes off the bill on the night. Shown instead of the policy text.
   const tel = `<a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>`;
   const depPP = depositAmount(main, +q.size || 0), depAmt = depPP * (+q.size || 0), link = depAmt && !q.dep && q.status === "confirmed" && deps.depLink ? await deps.depLink(id) : "";
-  const payDep = link ? [
-    p(`<b>A deposit of £${depAmt} is required to hold your table</b> (£${depPP} per person × ${+q.size} guests). It will be taken off your bill at the end of your meal.`),
-    p(`The deposit is <b>refundable if you cancel at least 48 hours before your booking</b>.`),
-    p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${depAmt} deposit</a>`),
-    p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
-  ] : depo;
-  // groups of 10 or more pre-order their food too: a link to the website's pre-order page, filled in with the name, day and
+  const payDep = link ? depRows(depPP, +q.size || 0, link) : depo;
+  // groups of 11 or more pre-order their food too: a link to the website's pre-order page, filled in with the name, day and
   // phone (they get a booking reference only once staff give them a table, so it finds the booking by name)
   const ph4 = String(q.phone || "").replace(/\D/g, "").slice(-4);
   const preUrl = `${R.site}/preorder.html?name=${encodeURIComponent(name)}&date=${encodeURIComponent(date)}&ph=${ph4}`;
@@ -396,12 +398,21 @@ export function reminderMail(x: { name: string; date: string; time: string; size
   };
 }
 
-// the online deposit for a large party, a person: £10 for parties of 10 or more (they pre-order their food too) unless changed on the till
+// the deposit part of a confirmation email: how much, refundable, and the "Pay the deposit" button
+function depRows(pp: number, size: number, link: string) {
+  return [
+    p(`<b>A deposit of £${pp * size} is required to hold your table</b> (£${pp} per person × ${size} guests). It will be taken off your bill at the end of your meal.`),
+    p(`The deposit is <b>refundable if you cancel at least 48 hours before your booking</b>.`),
+    p(`<a href="${esc(link)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:16px">Pay the £${pp * size} deposit</a>`),
+    p(`<span style="font-size:14px;color:#6b6058">Card, Apple Pay or Google Pay, through Stripe.</span>`),
+  ];
+}
+// the online deposit for a large party, a person: £10 for parties of 11 or more (they pre-order their food too) unless changed on the till
 // (settings/main depOnline and depFrom). 0 = no deposit (a smaller party, or switched off). The party's deposit is this
 // × the number of guests (12 guests → £120).
 export function depositFrom(main: Doc | null): number {
   const f = Math.round(+main?.depFrom);
-  return f >= 7 && f <= 20 ? f : 10;
+  return f >= 7 && f <= 20 ? f : 11;
 }
 export function depositAmount(main: Doc | null, size: number): number {
   if (!((+size || 0) >= depositFrom(main))) return 0;

@@ -699,6 +699,24 @@ const mailDeps: MailDeps = {
   env, getDoc, claim, today: () => ymd(ukParts(Date.now())),
   push: (phone, title, body, data) => pushTo({ ph: normPh(phone) }, title, body, data),
   text: (phone, body) => sendSms(phone, body),
+  tillDep: async (date, b) => {
+    // a phone booking of 11 or more typed in on the till has no party enquiry, so one is recorded for it (confirmed, already on
+    // the floor plan, its own emails marked as sent, "till" so the till doesn't mark the booking as an online one). Then paying
+    // works like an online party's: the deposit is saved on it and the till puts it on this booking (matched by day, time, phone).
+    if (!stripeKey("STRIPE_SECRET_KEY")) return "";
+    const phone = String(b.guests?.[0]?.phone || ""), digits = phone.replace(/\D/g, ""), time = String(b.time || "");
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !/^\d\d:\d\d$/.test(time) || digits.length < 10) return "";
+    const h = (await hmacHex(env("SUPABASE_SERVICE_ROLE_KEY") || "t57", `tilldep|${date}|${time}|${digits}`)).slice(0, 6);
+    const id = `${date.replace(/-/g, "")}-${time.replace(":", "")}00-${h}`;
+    const cur = await getDoc("webbook", id);
+    if (cur?.dep) return "";
+    if (!cur) {
+      for (const k of ["new", "ok", "pok"]) await claim("mailed", `enq-${id}-${k}`, { kind: "enq-" + k, at: Date.now(), quiet: true });
+      await putDoc("webbook", id, { id, enq: true, till: true, status: "confirmed", date, time, size: +b.size || 0, name: String(b.guests?.[0]?.name || "").trim().slice(0, 60),
+        phone, digits, email: String(b.email || "").trim(), notes: "Booked on the till", auto: false, table: "", booked: `${date} ${time}`, at: Date.now(), doneAt: Date.now() });
+    }
+    return `${FN_URL}?a=dep&id=${encodeURIComponent(id)}&k=${await depTok(id)}`;
+  },
   depLink: async (id) => stripeKey("STRIPE_SECRET_KEY") ? `${FN_URL}?a=dep&id=${encodeURIComponent(id)}&k=${await depTok(id)}` : "",
   justBooked: async (date, time, digits) => {
     const { count } = await sb.from("t57_docs").select("id", { count: "exact", head: true }).eq("coll", "webbook")
