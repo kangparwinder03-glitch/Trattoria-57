@@ -60,7 +60,7 @@
 //                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, send, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, send, REDUCED, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -237,9 +237,23 @@ async function loadMenu() {
   // …but the website and the app SHOW them, so a deal switched on in ⭐ Manager → Deals & offers appears there by itself
   const offers = (Array.isArray(m?.deals) ? m!.deals as Deal[] : []).filter((D) => D && typeof D.n === "string" && D.n.trim()).slice(0, 12)
     .map((D) => ({ n: s(D.n, 60), p: Math.max(0, Math.round(+D.p * 100) / 100 || 0), d: s(D.d, 160), when: s(D.when, 80) }));
+  const lim = null as Set<string> | null;   // set by order() and preSave() when the food is for a day with the limited menu
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 30) as string[] : []);
-  return { items, by, out, addons, halves, deals, offers, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [], done: strs(m?.done), alg: strs(m?.alg) };
+  return { items, by, out, lim, addons, halves, deals, offers, cats: Array.isArray(m?.cats) ? (m!.cats as string[]) : [], done: strs(m?.done), alg: strs(m?.alg) };
 }
+// ---------- the limited menu, 8 to 11 January 2027 (the owner's January menu poster; the same dates as REDUCED in mail.ts) ----------
+// All starters, pizzas, sides and children's meals, and these pastas (also as a starter). Takeaway orders on those days and
+// pre-orders for bookings on those days can only have these dishes. Nothing changes on any other day.
+const LIM_CATS = ["Starters", "Garlic Pizzas", "Pizza", "Sides", "Children"];
+const LIM_PASTA = ["Lasagna", "Spaghetti Bolognese", "Spaghetti Carbonara", "Cannelloni", "Cannelloni Contadina", "Tortellini House Special", "Tortellini alla Panna", "Penne Napoli"];
+const limOn = (d: string) => d >= REDUCED.from && d <= REDUCED.to;
+const limNames = (items: Item[]) => {
+  const pastas = new Set(items.filter((x) => x.cat === "Pasta").map((x) => x.n));
+  return items.filter((x) => {
+    const base = x.n.replace(/ \(Starter\)$/i, "");
+    return pastas.has(base) ? LIM_PASTA.includes(base) : LIM_CATS.includes(x.cat);
+  }).map((x) => x.n);
+};
 // a deal is on at this collection time (days and hours set in ⭐ Manager → Deals & offers)
 const dealOn = (D: Deal, dow: number, min: number) => (!D.days?.length || D.days.includes(dow)) && (!D.from || !D.to || (min >= tMin(D.from) && min <= tMin(D.to)));
 const halfShort = (n: string) => String(n).replace(/^Pizza all'/i, "").replace(/^(?:Pizza |PZ\. ?)/i, "").replace(/ Pizza$/i, "");
@@ -269,6 +283,8 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
     return [...new Set(pc)].filter((t) => ok.has(t)).slice(0, 12) as string[];
   };
   const soldOut = (n: string) => { if (m.out.has(n)) throw new Bad(`Sorry, ${m.by.get(n)?.en || n} has just sold out. Please take it out of your basket.`); };
+  // a dish that isn't on the limited menu that day
+  const onLim = (n: string) => { if (m.lim && !m.lim.has(n)) throw new Bad(`Sorry, ${n} isn't on our menu from 8 to 11 January. Please take it out of your basket.`); };
   // priced extras / sauces on a dish: their own bill lines, linked to the dish, and written on the dish's kitchen note
   const extras = (allowed: string[], parent: string) => {
     const ex: [string, string][] = [];
@@ -306,7 +322,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
     const cat = s(raw.cat, 30), list = m.halves[cat] || [];
     const [a, b] = raw.half.map((x: unknown) => s(x, 80));
     if (!list.includes(a) || !list.includes(b) || a === b) throw gone();
-    soldOut(a); soldOut(b);
+    onLim(a); onLim(b); soldOut(a); soldOut(b);
     const A = m.by.get(a)!, B = m.by.get(b)!;
     const name = halfName(a, b), kn = halfName(A.kn || a, B.kn || b);
     const allowed = A.cat === "Pizza" ? A.ex || [] : B.cat === "Pizza" ? B.ex || [] : [];
@@ -317,7 +333,7 @@ function expand(raw: Doc, m: Menu, dow: number, patMin: number): { items: TI[]; 
   }
   const it = m.by.get(s(raw.n, 80));
   if (!it || it.only) throw gone();
-  soldOut(it.n);
+  onLim(it.n); soldOut(it.n);
   let c = "";
   if (it.ch?.length) { c = s(raw.ch, 60); if (!it.ch.includes(c)) throw new Bad(`Please choose an option for ${it.en || it.n}.`); }
   const xl = !!raw.xl && !!it.xl;   // one size only: an old app or website basket asking for XL gets the normal dish
@@ -770,7 +786,8 @@ async function menu() {
   const dc = delCfg(appDoc);
   const [sl, dsl] = await Promise.all([slotsFor(cfg), dc.on ? slotsFor({ ...cfg, lead: dc.lead, perSlot: dc.perSlot }, Date.now(), "delivery") : null]);
   const card = cfg.card && !!stripeKey("STRIPE_SECRET_KEY"), cash = cfg.cash && twilioOn();
-  const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
+  const lim = limNames(m.items), offToday = new Set<string>(limOn(ymd(ukParts(Date.now()))) ? m.items.map((x) => x.n).filter((n) => !lim.includes(n)) : []);   // on the limited days the rest shows as sold out in the app
+  const dish = (x: Item) => ({ n: x.n, en: x.en || "", d: x.d || "", p: x.p, ch: x.ch || undefined, tk: !!x.tk, xl: x.xl || undefined, ex: x.ex || undefined, out: m.out.has(x.n) || offToday.has(x.n), only: x.only || undefined, op: x.op?.length ? x.op : undefined, ck: x.ck || undefined, al: x.al || undefined });
   const cats = m.cats.filter((c) => !hideXmas(c)).map((c) => [c, m.items.filter((x) => x.cat === c && !x.only).map(dish)]).filter((c: any) => c[1].length);
   const extra = m.items.filter((x) => x.only || hideXmas(x.cat)).map((x) => dish({ ...x, only: 1 }));   // dishes only offered inside a deal
   const dow = ukParts(Date.now()).dow;
@@ -795,7 +812,7 @@ async function menu() {
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers.filter((o) => !hideXmas(o.n)), done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  return json({ ok: true, open: !why, why, lim: { ...REDUCED, names: lim }, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers.filter((o) => !hideXmas(o.n)), done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
@@ -847,6 +864,7 @@ async function order(b: Doc, ip: string) {
   if (slot.full) return fail(`${pat} is now full. Please pick another time.`);
 
   const m = await loadMenu();
+  if (limOn(ymd(ukParts(Date.now())))) m.lim = new Set(limNames(m.items));
   if (!Array.isArray(b.lines) || !b.lines.length) return fail("Your basket is empty.");
   if (b.lines.length > 40) return fail("That's a big order. Please call us.");
   const items: TI[] = [], labels: string[] = [];
@@ -1519,6 +1537,7 @@ async function preSave(b: Doc, ip: string) {
   if (lines.length) {
     const m = await loadMenu();
     if (h.date !== ymd(ukParts(Date.now()))) m.out = new Set();   // sold out today doesn't matter for another day
+    if (limOn(h.date)) m.lim = new Set(limNames(m.items));
     const items: TI[] = [];
     try {
       const dow = ukParts(Date.now()).dow;
