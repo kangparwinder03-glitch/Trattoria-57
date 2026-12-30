@@ -731,7 +731,8 @@ async function remind(b: Doc) {
   const pp = depositAmount(main, size), paid = !!(q?.dep || bk?.dep), preDone = !!bk?.pre?.items?.length;
   const info = { name, date, time, size, enquiry: q ? { size: +q.size, time: q.time, booked: q.booked || "" } : null, ref: bk?.ref || "", phone4: phone.replace(/\D/g, "").slice(-4), amt: pp * size, paid, preDone, stripe: !!stripeKey("STRIPE_SECRET_KEY") };
   const why = paid ? "deposit already paid" : preDone ? "pre-order already made" : !pp || pp * size !== +b.amt ? "the deposit isn't the amount asked for"
-    : q && (+q.size !== size || q.time !== time) ? "the enquiry and the booking don't match" : !info.stripe ? "card payments aren't set up" : "";
+    : q && (+q.size !== size || q.time !== time) ? "the enquiry and the booking don't match" : !info.stripe ? "card payments aren't set up"
+    : !name ? "no name on the booking" : !info.ref ? "no booking reference" : "";
   if (b.send !== true || why) return json({ ok: !why, sent: false, why, ...info });
   const n = Math.max(1, Math.min(3, Math.round(+b.n) || 1));   // a second try only if the first one failed
   if (!(await claim("mailed", `remind-${date}-${em.replace(/[^a-z0-9]/g, "")}-${n}`, { kind: "remind", date, at: Date.now() }))) return fail("already sent");
