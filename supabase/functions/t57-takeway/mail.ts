@@ -60,7 +60,12 @@ export function bookingText(b: Doc, date: string) {
 // Pre-order link in booking emails (Dec 2026): every online booking's emails show its reference and a "Pre-order your food"
 // button to the website's pre-order page (preorder.html?ref=…). Texts stay off until PRE_PUBLIC is switched on.
 export const PRE_EMAIL = true;
-const refRows = (b: Doc) => !b.ref ? [] : !PRE_PUBLIC ? (!PRE_EMAIL ? [box([["Booking reference", String(b.ref)]])] : [
+// big: a group of 11 or more, who must pre-order (red button). Smaller tables: an optional, softer line and a plain link (owner, 30 Dec 2026).
+const refRows = (b: Doc, big = false) => !b.ref ? [] : !PRE_PUBLIC ? (!PRE_EMAIL ? [box([["Booking reference", String(b.ref)]])] : !big ? [
+  box([["Booking reference", String(b.ref)]]),
+  p(`<b>Want to order ahead?</b> It's optional, but you can choose your food before you arrive and pay at the table as usual. You can do this up to an hour before your booking.`),
+  p(`<a href="${preLink(b.ref)}" style="color:#b3261e">Pre-order if you'd like to</a>`),
+] : [
   box([["Booking reference", String(b.ref)]]),
   p(`<b>Pre-order your food</b> online, so it's ready to go when you arrive. You pay at the table as usual. Use the button, or type your reference <b>${esc(b.ref)}</b> on our website's pre-order page, up to an hour before your booking.`),
   p(`<a href="${preLink(b.ref)}" style="display:inline-block;background:#b3261e;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px">Pre-order your food</a>`),
@@ -239,7 +244,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
             html: page(`Grazie, ${first}!`, [
               p("We've received your booking request:"), details,
               p("It isn't confirmed yet. We'll email you again as soon as we've confirmed your table, usually within a few hours."),
-              ...refRows(b),
+              ...refRows(b, depositAmount(main, +b.size || 0) > 0),
               p(`Need to change anything? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
             ]),
           }) && sent++;
@@ -255,7 +260,7 @@ export async function bookingMail(deps: MailDeps, date: string) {
             p("We look forward to seeing you:"), details,
             ...(link ? depRows(pp, +b.size || 0, link) : []),
             ...(big && !b.pre ? [p(`<b>A pre-order of your food is also required</b> for groups of ${depositFrom(main)} or more.`)] : []),
-            ...(b.pre ? [] : refRows(b)),
+            ...(b.pre ? [] : refRows(b, big)),
             p("Please tell us about any allergies when you arrive. If your plans change, please call us so we can give the table to someone else."),
             p(`Need to change anything? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email.`),
           ]),
