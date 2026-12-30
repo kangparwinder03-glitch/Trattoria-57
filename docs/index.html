@@ -7643,6 +7643,35 @@ function renderSiteMgr(){if(xKind!=="site")return;const w=cleanWeb(webDoc),N=w.n
   $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn sec" data-wview>👀 Open the website</button><button class="btn pri" data-wsave>Save changes</button>`;
   const pf=$("wPicF");if(pf)pf.onchange=()=>{webPicPick(pf.files&&pf.files[0]);pf.value=""}}
 
+// ---------- 💌 Offers sign-ups (⭐ Manager → Offers sign-ups) ----------
+// Customers who ticked "email me discount codes and special offers" on the website's booking or takeaway form. The database's
+// t57_offers_join adds them (coll "offers": email, name, src, words = the wording they agreed to, first / at = when, off).
+// Taking somebody off keeps the record as "off", so nobody emails them again unless they tick the box again themselves.
+let offerDocs={},offersUnsub=null,offersErr=false;
+const OFFER_SRC={booking:"Table booking",enquiry:"Party enquiry",takeaway:"Takeaway order"};
+const offerRows=()=>Object.entries(offerDocs).filter(([,o])=>o&&o.email).sort((a,b)=>(+b[1].at||0)-(+a[1].at||0));
+const offerDay=t=>+t?new Date(+t).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"";
+function openOffers(){const stop=()=>{if(offersUnsub){try{offersUnsub()}catch(_){}offersUnsub=null}};stop();offerDocs={};offersErr=false;const B=db&&(db.base||db);
+  openX("offers","💌 Offers sign-ups","People who ticked the box on the website to get discount codes and special offers by email",e=>{
+    const x=e.target.closest("[data-offoff]");
+    if(x){const k=x.dataset.offoff,o=offerDocs[k];if(!o)return;if(readOnly){toast("View only");return}
+      ask("Take "+o.email+" off the list?","They won't be in the list you download. They can only come back by ticking the box on the website again.",async()=>{
+        try{await B.doc("offers/"+k).update({off:true,offAt:Date.now()});toast("Taken off the list")}catch(_){toast("Couldn't save — try again")}});return}
+    if(e.target.closest("[data-offxl]")){const on=offerRows().filter(([,o])=>!o.off);if(!on.length){toast("Nobody on the list yet");return}
+      try{offerFile(XL.book([{name:"Offers list",widths:[34,24,18,16,16,60],freeze:1,rows:[["Email","Name","Signed up on","First ticked","Last ticked","What they agreed to"].map(xh),
+        ...on.map(([,o])=>[o.email,o.name||"",OFFER_SRC[o.src]||"",offerDay(o.first),offerDay(o.at),o.words||""])]}]),"Trattoria57_Offers_List_"+ukDay()+".xlsx",XLSX_MIME,"Excel file")}
+      catch(_){toast("Couldn't make the Excel file")}return}
+  });
+  if(B)offersUnsub=B.collection("offers").onSnapshot(sn=>{if(xKind!=="offers"){stop();return}const m={};sn.docs.forEach(d=>m[d.id]=d.data()||{});offerDocs=m;offersErr=false;renderOffers()},()=>{offersErr=true;renderOffers()});
+  renderOffers()}
+function renderOffers(){if(xKind!=="offers")return;const all=offerRows(),on=all.filter(([,o])=>!o.off),off=all.length-on.length;
+  $("xBody").innerHTML=(offersErr||!db?`<p class="trial">Couldn't load the list. Check the internet and open this again.</p>`:"")+
+    `<div class="gl-title"><span>On the list</span><em>${on.length}</em></div>`+
+    (on.length?on.map(([k,o])=>`<div class="gprow"><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(o.email)}</b><small>${esc([o.name,OFFER_SRC[o.src],offerDay(o.at)].filter(Boolean).join(" · "))}</small></span><button class="btn sec" data-offoff="${esc(k)}" aria-label="Take ${esc(o.email)} off the list">Take off</button></div>`).join("")
+      :`<p class="trial">Nobody yet. Customers show here when they tick the offers box while booking a table or ordering a takeaway on the website.</p>`)+
+    `<p class="trial">Only email the people on this list, and put a way to unsubscribe in every email. If somebody asks to stop, tap <b>Take off</b>.${off?` ${off} ${off===1?"person has":"people have"} been taken off and ${off===1?"isn't":"aren't"} shown.`:""}</p>`;
+  $("xFoot").innerHTML=`<button class="btn sec" data-xdone>Close</button><button class="btn pri" data-offxl>⬇ Download the list (Excel)</button>`}
+
 // Guests sheet (Staff → Guests): birthdays coming up, search, edit
 let gq="",gEdit=null;
 function openGuests(){gq="";gEdit=null;openX("guests","Guests","Profiles build up automatically from bookings, paid bills and website takeaways",e=>{
@@ -8424,7 +8453,7 @@ function openModePicker(){
 const HUB=[
   ["📊 Reports & money",[["rday","📅","Day report"],["rweek","📈","Weekly report"],["rmonth","🗓","Monthly report"],["allord","📋","All orders"],["closed","🔒","Closed orders"],["prelist","🍽","Pre-order list"],["chef","👨‍🍳","Chef screen"],["hours","⏱","Staff hours"]]],
   ["🍽 Menu & prices",[["menu","✏️","Edit menu & prices"],["limit","🍽","Limited menu"],["deals","🏷","Deals & offers"],["hh","🍹","Happy hour"],["pmenu","🖨","Print the menu"]]],
-  ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"]]],
+  ["👥 People",[["staff","🧑‍🍳","Staff & their PINs"],["mpin","🔑","Change manager PIN"],["guests","👤","Guest profiles"],["offers","💌","Offers sign-ups"]]],
   ["⚙ Restaurant",[["settings","✉️","Emails & restaurant settings"],["links","⭐","Review & social links"],["rcp","🧾","Receipts & printing"],["skin","🎨","Look of the app (skins)"],["kroute","🍝","Kitchen printer off? Print kitchen tickets elsewhere"],["reset","↺","Reset floor layout"],["signin","🔐","Tablet sign-in"],["alexa","🔊","Kitchen Alexa"],["web","🌐","Website takeaway orders"],["enq","👥","Large party enquiries"]]],
   ["🌐 Website & app",[["site","🌐","Website manager"],["app","📱","App manager"]]],
 ];
@@ -8451,7 +8480,7 @@ function hubClick(e){
     reset:()=>$("resetBtn").click(),
     train:()=>ask(TRAIN?"Back to live on this device?":"Switch this device to training?",TRAIN?"Real orders and bookings will show again.":"Practice freely: nothing you do will touch real orders, bookings or reports. Printouts are marked TRAINING. Other devices stay live.",()=>setTraining(!TRAIN)),
     trprn:()=>setTrainPrint(!TRAIN_PRINT),
-    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq,app:openAppMgr,site:openSiteMgr})[k]();
+    golive:goLive,signin:openSignIn,alexa:openAlexa,web:openWebOrders,enq:openEnq,app:openAppMgr,site:openSiteMgr,offers:openOffers})[k]();
 }
 // ---- Kitchen Alexa (Voice Monkey): the tablet/phone that sends the order makes the kitchen Echo say "New order, Table 4" ----
 let alexaCfg=null;
@@ -8895,7 +8924,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261229232154";const APP_VER=193;   // both stamped by the publish script
+const APP_BUILD="20261230103428";const APP_VER=194;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}

@@ -604,3 +604,35 @@ revoke all on function public.t57_req_mail() from public, anon, authenticated;
 drop trigger if exists t57_req_mail on public.t57_docs;
 create trigger t57_req_mail after insert on public.t57_docs
   for each row when (new.coll = 'appreq') execute function public.t57_req_mail();
+
+-- ---------- 💌 offers sign-ups (Dec 2026) ----------
+-- The optional, never pre-ticked box on the website's booking and takeaway forms: "Yes please, email me discount codes and
+-- special offers from Trattoria 57." When it's ticked the website calls this AFTER the booking or order has gone through, so
+-- a problem here can never stop a booking. Kept in coll "offers", one record per email address. Only signed-in tablets can
+-- read it (⭐ Manager → Offers sign-ups). The website can add an address but can't read the list or see who is on it.
+-- UK rules (PECR and UK GDPR) ask us to be able to show who agreed, when and to what, so each record keeps: when they first
+-- and last ticked the box, on which form, and the wording they saw. If the wording on the website changes, change it here too.
+-- Somebody taken off on the till stays as "off" (so we know not to email them) until they tick the box again themselves.
+create or replace function public.t57_offers_join(r jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  em text; nm text; src text; k text; ms bigint := (extract(epoch from now()) * 1000)::bigint;
+  words constant text := 'Yes please, email me discount codes and special offers from Trattoria 57. You can unsubscribe at any time.';
+begin
+  if r is null or jsonb_typeof(r) <> 'object' or length(r::text) > 600 then return false; end if;
+  em := lower(btrim(coalesce(r ->> 'email', '')));
+  nm := left(btrim(coalesce(r ->> 'name', '')), 60);
+  src := case r ->> 'src' when 'booking' then 'booking' when 'enquiry' then 'enquiry' when 'takeaway' then 'takeaway' else '' end;
+  if src = '' or length(em) > 80 or em !~ '^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$' then return false; end if;
+  -- stop floods: 60 sign-ups an hour in total
+  if (select count(*) from t57_docs where coll = 'offers' and updated_at > now() - interval '1 hour') >= 60 then return false; end if;
+  k := md5(em);
+  insert into t57_docs (coll, id, data, updated_at) values ('offers', k,
+    jsonb_build_object('email', em, 'name', nm, 'src', src, 'words', words, 'first', ms, 'at', ms, 'off', false), now())
+  on conflict (coll, id) do update set updated_at = now(),
+    data = t57_docs.data || jsonb_build_object('src', excluded.data -> 'src', 'words', excluded.data -> 'words', 'at', excluded.data -> 'at', 'off', false)
+      || case when nm <> '' then jsonb_build_object('name', nm) else '{}'::jsonb end;
+  return true;
+end $$;
+revoke all on function public.t57_offers_join(jsonb) from public;
+grant execute on function public.t57_offers_join(jsonb) to anon, authenticated;
