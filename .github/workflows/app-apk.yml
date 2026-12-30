@@ -66,7 +66,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp app-debug.apk Trattoria-57.apk
-          gh release create "app-draft-${GITHUB_RUN_NUMBER}" --draft --title "App test build ${GITHUB_RUN_NUMBER}" --notes "Test build, not published." Trattoria-57.apk $(ls shot-*.png logcat.txt)
+          find . -name 'shot-*.png' -size 0 -delete; tar czf test-output.tgz logcat.txt $(ls shot-*.png) || true
+          gh release create "app-draft-${GITHUB_RUN_NUMBER}" --draft --title "App test build ${GITHUB_RUN_NUMBER}" --notes "Test build, not published." Trattoria-57.apk test-output.tgz
   publish:
     needs: test
     if: github.ref == 'refs/heads/main'   # a test branch must never reach the tablets' auto-update

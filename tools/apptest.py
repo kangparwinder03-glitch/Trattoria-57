@@ -22,7 +22,7 @@ def ui():
     return ""
 def find(rx):
     for n in re.findall(r"<node [^>]*>", ui()):
-        t = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', n))
+        t = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', n)).strip()
         if re.search(rx, t, re.I): return [int(v) for v in re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()]
 def tap(rx, secs=12):
     t0 = time.time()
@@ -31,7 +31,9 @@ def tap(rx, secs=12):
         if b: sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1.5); return True
         time.sleep(1)
     return False
-def state(): m = re.search(r"mLockTaskModeState=(\w+)", sh("dumpsys activity activities")); return m.group(1) if m else "?"
+def state():
+    m = re.search(r"mLockTaskModeState=(\w+)", sh("dumpsys activity activities")) or re.search(r"mLockTaskModeState=(\w+)", sh("dumpsys activity"))
+    return m.group(1) if m else "?"
 def top(): return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'").strip()
 def wait(f, secs):
     t0 = time.time()
@@ -63,8 +65,8 @@ print(adb("install", "-r", "-g", sys.argv[1])); sh("settings put system screen_o
 sh(f"dumpsys deviceidle whitelist +{PKG}"); sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(6)
 # --- first start: Home question, then PIN ---
-shot("home-question"); print("home question:", find("Trattoria 57"))
-tap("^Trattoria 57$"); check("asked to be the Home screen", tap("set as default|^OK$|^Allow$"))
+shot("home-question"); print("home question:", re.findall(r'text="([^"]+)"', ui()))
+tap("^Trattoria 57$"); print(adb("devices"), "app pid", sh("pidof "+PKG)); check("asked to be the Home screen", tap("set as default|^OK$|^Allow$"))
 check("is the Home screen now", PKG in sh("cmd role get-role-holders android.app.role.HOME"))
 check("asks for a lock PIN", wait(lambda: find("Choose a lock PIN"), 20)); shot("choose-pin")
 sh("input text 5757"); tap("Lock the tablet"); time.sleep(2); confirm_pinning()
