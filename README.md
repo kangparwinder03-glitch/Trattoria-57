@@ -4,6 +4,7 @@
 |---|---|
 | `docs/index.html` | The whole restaurant app (floor plan, bookings, ordering, kitchen, bar, staff, reports). One file — edit it and re-publish. |
 | `print-test/` | Android test app for the Bluetooth thermal printer. GitHub builds it automatically (Actions tab). |
+| `android-app/` | **Trattoria 57 for Android tablets**: the live till full screen, locked to the till, opens by itself. See `android-app/README.md`. |
 | `windows/` | **Trattoria 57 for Windows**: one installable app with the restaurant app, printing (network, USB, Bluetooth) and nightly backups. See `windows/README.md`. |
 | `.github/workflows/` | The automatic builds for the Android and Windows apps. |
 

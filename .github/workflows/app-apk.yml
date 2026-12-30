@@ -40,21 +40,6 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: pip install websocket-client==1.8.0
       - name: Test on an Android tablet emulator
-        id: t1
-        continue-on-error: true
-        timeout-minutes: 20
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 33
-          target: google_apis
-          arch: x86_64
-          ram-size: 4096M
-          cores: 4
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
-          script: adb logcat > logcat.txt & python3 tools/apptest.py app-debug.apk
-      - name: Test again if the emulator itself crashed (it sometimes does on GitHub)
-        if: steps.t1.outcome != 'success'
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -74,6 +59,14 @@ jobs:
           path: |
             shot-*.png
             logcat.txt
+      - name: Keep a private draft of a test build (never seen by the tablets)
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp app-debug.apk Trattoria-57.apk
+          gh release create "app-draft-${GITHUB_RUN_NUMBER}" --draft --title "App test build ${GITHUB_RUN_NUMBER}" --notes "Test build, not published." Trattoria-57.apk $(ls shot-*.png logcat.txt)
   publish:
     needs: test
     if: github.ref == 'refs/heads/main'   # a test branch must never reach the tablets' auto-update
