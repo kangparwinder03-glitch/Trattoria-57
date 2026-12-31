@@ -1,0 +1,79 @@
+name: Party of 20 history (read-only, encrypted)
+# Reads 31 Dec's bookings now and in the last nightly backups, to see when the bar party of 20 came and went.
+# Output is ENCRYPTED with tools/party20-peek-pub.pem because this repo's logs are public. Only reads: nothing is written.
+on:
+  push:
+    branches: ["claude/party20-peek"]
+    paths: ["tools/party20-peek.txt"]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/bk
+          gh run list -R "$GITHUB_REPOSITORY" --workflow nightly-backup.yml --status success -L 6 --json databaseId -q '.[].databaseId' > /tmp/runs.txt
+          while read -r RUN; do
+            gh run download "$RUN" -R "$GITHUB_REPOSITORY" -D "/tmp/bk/$RUN" >/dev/null 2>&1 || continue
+            F=$(ls /tmp/bk/$RUN/*/*.enc | head -1)
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$F" -out "/tmp/bk/$RUN.json.gz" -pass env:T57_PASSWORD
+          done < /tmp/runs.txt
+          python3 - <<'PY'
+          import json, os, re, gzip, glob, time, urllib.request, urllib.parse
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"; DAY = "2026-12-31"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def get(coll, extra=""): return call(f"/rest/v1/t57_docs?coll=eq.{coll}&select=coll,id,data,updated_at{extra}", headers=A) or []
+          def bk(b):
+              if not isinstance(b, dict): return b
+              k = {f: b.get(f) for f in ("time", "size", "status", "walkin", "web", "app", "enq", "ref", "table", "tb", "id", "paidAt", "label", "sentOwner", "sentCustomer") if b.get(f) not in (None, "", 0, False)}
+              gs = [g or {} for g in b.get("guests") or []]; big = (b.get("size") or 0) >= 14
+              if gs: k["name"] = gs[0].get("name") if big else (gs[0].get("name") or "")[:1]
+              if big:
+                  k["phone_end"] = re.sub(r"\D", "", (gs[0].get("phone") if gs else "") or "")[-3:]; k["notes"] = b.get("notes"); k["pre"] = bool(b.get("pre")); k["dep"] = b.get("dep")
+              k["has_email"] = bool(b.get("email")); return k
+          def pick(rows):
+              o = {"plan": [], "bkref": [], "web": [], "mailed": []}
+              ids = {r["id"] for r in rows if r["coll"] == "webbook" and (r["data"] or {}).get("date") == DAY and ((r["data"] or {}).get("size") or 0) >= 7}
+              for r in rows:
+                  d = r["data"] or {}
+                  if r["coll"] == "plan23" and r["id"] == DAY:
+                      o["plan"].append({"updated_at": r["updated_at"], "updatedAt": d.get("updatedAt"), "groups": d.get("groups"), "slots": {k: bk(v) for k, v in d.items() if k[:2] in ("b:", "q:", "d:")},
+                          "bookings": {k: bk(v) for k, v in (d.get("bookings") or {}).items()}, "done": [bk(v) for v in d.get("done") or []], "other": {k: v for k, v in d.items() if k[:2] not in ("b:", "q:", "d:") and k not in ("bookings", "done", "groups", "tables", "later")}})
+                  elif r["coll"] == "bkref" and d.get("date") == DAY: o["bkref"].append([r["id"], r["updated_at"], d])
+                  elif r["coll"] == "webbook" and d.get("date") == DAY:
+                      e = {k: v for k, v in d.items() if k not in ("email", "phone", "digits", "name", "notes")}
+                      e["has_email"] = bool(d.get("email")); e["phone_end"] = str(d.get("digits") or "")[-3:]; e["name"] = d.get("name") if (d.get("size") or 0) >= 14 else (d.get("name") or "")[:1]
+                      if (d.get("size") or 0) >= 14: e["notes"] = d.get("notes")
+                      o["web"].append([r["id"], r["updated_at"], e])
+                  elif r["coll"] == "mailed" and (DAY in r["id"] or any(i in r["id"] for i in ids)): o["mailed"].append([re.sub(r"(?<=-)\d{7,}(?=-|$)", "PHONE", r["id"]), r["updated_at"], {k: v for k, v in d.items() if k in ("kind", "at", "live", "quiet", "fresh")}])
+              return o
+          out = {"now": pick(get("plan23", "&id=eq." + DAY) + get("bkref", "&data->>date=eq." + DAY) + get("webbook", "&data->>date=eq." + DAY) + get("mailed", "&order=updated_at.desc&limit=1000")), "at": time.time(), "backups": {}}
+          for f in sorted(glob.glob("/tmp/bk/*.json.gz")):
+              with gzip.open(f, "rt", encoding="utf-8") as h: d = json.load(h)
+              out["backups"][d["made"]] = pick(d["rows"])
+          m = (get("settings", "&id=eq.main") or [{"data": {}}])[0]["data"] or {}
+          oe = str(m.get("ownerEmail") or ""); out["owner_email_masked"] = re.sub(r"^(..).*(@.*)$", r"\1***\2", oe) if oe else ""
+          out["devices"] = [[r["id"], r["updated_at"], {k: (r["data"] or {}).get(k) for k in ("at", "name", "mode", "ver", "off", "who", "waiter")}] for r in get("devices")]
+          s = [r for r in get("shifts", "&order=updated_at.desc&limit=80")]
+          out["shifts"] = [[r["id"], r["updated_at"], {k: v for k, v in (r["data"] or {}).items() if k in ("name", "in", "out", "date", "staff", "start", "end", "at", "k", "day")}] for r in s]
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/party20-peek-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          rm -rf k.txt out.json.gz /tmp/bk
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 out.enc | sed 's/^/OUTENC:/'
