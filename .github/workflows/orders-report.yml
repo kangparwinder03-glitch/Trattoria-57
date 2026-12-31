@@ -1,0 +1,73 @@
+name: Orders report (read-only, encrypted)
+# Reads orders, booking counts and website visitor counts for the owner's report. No customer or staff names, phones,
+# emails, addresses or notes are taken. The result is ENCRYPTED with tools/orders-report-pub.pem because this repo's
+# logs are public. Read-only: nothing is written to the database.
+on:
+  push:
+    branches: ["claude/all-orders-report"]
+    paths: ["tools/orders-report.txt"]
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, gzip, re, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          def rows(coll):
+              out = []
+              while True:
+                  part = call(f"/rest/v1/t57_docs?coll=eq.{coll}&select=id,data&order=id.asc&offset={len(out)}&limit=1000", headers=A) or []
+                  out += part
+                  if len(part) < 1000: return out
+          T = []
+          for r in rows("tickets"):
+              d = r["data"] or {}
+              k = {f: d.get(f) for f in ("date", "createdAt", "tables", "pickup", "walk", "web", "qr", "no", "pno", "closed", "paid", "paidAt", "hold", "rejected", "station", "discAmt", "discBy", "tko", "covers", "dfee", "tSrv", "placed")}
+              k["dlv"] = bool(d.get("dlv"))
+              k["items"] = [[x.get("n"), x.get("q"), x.get("p"), bool(x.get("v"))] for x in d.get("items") or []]
+              k["pays"] = [[x.get("a"), x.get("m")] for x in d.get("pays") or []]
+              k["tips"] = [[x.get("a"), x.get("m")] for x in d.get("tips") or []]
+              T.append(k)
+          def web(b): return bool(not b.get("walkin") and (b.get("web") or re.match(r"Website\b", b.get("notes") or "")))
+          def party(b): return max(int(b.get("size") or 0), len([g for g in (b.get("guests") or []) if ((g or {}).get("name") or "").strip()]))
+          B = []
+          for r in rows("plan23"):
+              d = r["data"] or {}
+              live = dict(d.get("bookings") or {})
+              for k, v in d.items():
+                  if k.startswith("b:"):
+                      if isinstance(v, dict): live[k[2:]] = v
+                      else: live.pop(k[2:], None)
+              later = [v for k, v in d.items() if k.startswith("q:") and isinstance(v, dict)]
+              done = [v for v in (d.get("done") or []) if isinstance(v, dict)] + [v for k, v in d.items() if k.startswith("d:") and isinstance(v, dict)]
+              uniq = {}
+              for b in done:
+                  g = (b.get("guests") or [{}])[0] or {}
+                  uniq[(b.get("paidAt"), re.sub(r"[^A-Za-z0-9+]", "", str(b.get("label") or "")), re.sub(r"[^A-Za-z0-9]", "", g.get("name") or "")[:12])] = b
+              for b in [v for v in live.values() if isinstance(v, dict)] + later + list(uniq.values()):
+                  B.append({"day": r["id"], "walkin": bool(b.get("walkin")), "web": web(b), "app": bool(b.get("app")), "status": b.get("status"), "paidAt": b.get("paidAt"), "size": party(b)})
+          W = [{k: (r["data"] or {}).get(k) for k in ("status", "date", "pno", "total", "at", "pay", "paidVia", "kind")} for r in rows("weborders")]
+          WB = [{k: (r["data"] or {}).get(k) for k in ("status", "date", "size", "at", "enq")} for r in rows("webbook")]
+          S = {r["id"]: r["data"] for r in rows("webstats")}
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump({"tickets": T, "bookings": B, "weborders": W, "webbook": WB, "webstats": S}, f)
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/orders-report-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          rm k.txt out.json.gz
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 out.enc | sed 's/^/OUTENC:/'
