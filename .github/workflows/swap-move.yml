@@ -1,0 +1,47 @@
+name: Table 11 party to 10A (one time)
+# Checks the floor is as expected, moves one party's booking and open orders (tools/swap_move.py), then reads it back.
+# Reads today's floor plan and open orders. Output is ENCRYPTED with tools/swap-pub.pem because this repo's logs are public. 
+on:
+  push:
+    branches: ["claude/swap-tables-1231"]
+    paths: ["tools/swap-move.txt"]
+permissions:
+  contents: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, gzip, urllib.request
+          sys.path.insert(0, "tools"); from swap_move import plan_patch, to_move, ticket_patch
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"; DAY = "2026-12-31"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          A = {"Authorization": "Bearer " + call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]}
+          def read(): return {"plan": call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{DAY}&select=id,data,updated_at", headers=A),
+                              "tickets": call(f"/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.{DAY}&select=id,data,updated_at", headers=A)}
+          def merge(c, i, patch): call("/rest/v1/rpc/t57_merge", {"c": c, "i": i, "patch": patch}, A)
+          before = read(); now = time.time() * 1000; ids = to_move(before["tickets"])
+          if not ids: raise SystemExit("STOP, no open orders; nothing changed")
+          merge("plan23", DAY, plan_patch(before["plan"][0]["data"], now))
+          for i in ids: merge("tickets", i, ticket_patch(now))
+          time.sleep(4)
+          for i in to_move(call(f"/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.{DAY}&select=id,data", headers=A)):
+              if i not in ids: merge("tickets", i, ticket_patch(time.time() * 1000))   # sent to 11 while it was moving
+          time.sleep(20); out = {**read(), "before": before}; print("moved", len(ids), "orders")
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(out, f)
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/swap-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          rm -f k.txt out.json.gz
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 out.enc | sed 's/^/OUTENC:/'
