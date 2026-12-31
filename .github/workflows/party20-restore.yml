@@ -1,0 +1,57 @@
+name: Put 31 December back (one time)
+# Puts back the three bookings an old saved copy wiped at 5am, and takes off what it brought back. The change itself is sent
+# encrypted to a key made in this run, because this repo is public. It stops without changing anything if the plan isn't as expected.
+on:
+  push:
+    branches: ["claude/party20-peek"]
+    paths: ["tools/party20-restore.txt"]
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: openssl genrsa -out /tmp/run.pem 3072 2>/dev/null && openssl rsa -in /tmp/run.pem -pubout -out run-pub.pem 2>/dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: run-pub, path: run-pub.pem, retention-days: 1 }
+      - name: Wait for the change, check, apply
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+        run: |
+          for i in $(seq 60); do
+            gh api "repos/$GITHUB_REPOSITORY/contents/tools/restore-$RUN.txt?ref=claude/party20-peek" -q .content 2>/dev/null | base64 -d > /tmp/p.txt && [ -s /tmp/p.txt ] && break; sleep 4
+          done
+          sed -n 1p /tmp/p.txt | base64 -d > /tmp/k.enc; sed -n 2p /tmp/p.txt | base64 -d > /tmp/p.enc
+          openssl pkeyutl -decrypt -inkey /tmp/run.pem -pkeyopt rsa_padding_mode:oaep -in /tmp/k.enc -out /tmp/k.txt
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in /tmp/p.enc -out /tmp/patch.json -pass file:/tmp/k.txt
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"; DAY = "2026-12-31"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None, headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          A = {"Authorization": "Bearer " + call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]}
+          plan = lambda: call(f"/rest/v1/t57_docs?coll=eq.plan23&id=eq.{DAY}&select=data,updated_at", headers=A)[0]
+          mails = lambda: sorted(r["id"] for r in call(f"/rest/v1/t57_docs?coll=eq.mailed&updated_at=gte.2026-12-31T00:00:00Z&select=id", headers=A))
+          slots = lambda d: {k: v for k, v in d.items() if k[:2] in ("b:", "q:") and isinstance(v, dict)}
+          def summary(d):
+              s = slots(d); return len(s), sum(v["size"] for v in s.values())
+          p = plan(); d = p["data"]; before = mails()
+          want = {"b:4": "W938", "b:6": "W23U", "b:8": "MGE4", "b:22": "3628", "b:23": "W23U", "b:24": "M3YS", "b:25": "M3YS", "q:myam6cjyjpjn": "3628"}
+          wrong = [k for k, r in want.items() if (d.get(k) or {}).get("ref") != r]
+          if wrong or d.get("bookings") or not any(k.startswith("d:") and k.endswith("_Clo") for k in d): raise SystemExit(f"STOP, plan not as expected: {wrong} updated {p['updated_at']}")
+          patch = json.load(open("/tmp/patch.json")); after = {**d, **patch}
+          print("would be", summary(after))
+          if summary(after) != (29, 88): raise SystemExit("STOP, totals don't match the picture")
+          call("/rest/v1/rpc/t57_merge", {"c": "plan23", "i": DAY, "patch": {**patch, "updatedAt": int(time.time() * 1000)}}, A)
+          for wait in (3, 25):
+              time.sleep(wait); q = plan(); e = q["data"]
+              print("now", summary(e), "as sent", all(e.get(k) == v for k, v in patch.items()), "others untouched", all(e.get(k) == v for k, v in d.items() if k not in patch and k != "updatedAt"), "tables", e["groups"], q["updated_at"])
+              print("booking refs", " ".join(sorted(f"{k}={v['time']}/{v['size']}/{v.get('ref')}" for k, v in slots(e).items())))
+              print("new email records:", len(set(mails()) - set(before)))
+          PY
