@@ -64,6 +64,14 @@ jobs:
           for f in sorted(glob.glob("/tmp/bk/*.json.gz")):
               with gzip.open(f, "rt", encoding="utf-8") as h: d = json.load(h)
               out["backups"][d["made"]] = pick(d["rows"])
+          out["later"] = [(r["data"] or {}).get("later") and {k: bk(v) for k, v in r["data"]["later"].items()} for r in get("plan23", "&id=eq." + DAY)]
+          raw = (get("plan23", "&id=eq." + DAY) or [{"data": {}}])[0]["data"] or {}
+          out["allkeys"] = sorted(raw)
+          out["full"] = {k: {**bk(v), "name": (v.get("guests") or [{}])[0].get("name"), "pe": [re.sub(r"\D", "", str((g or {}).get("phone") or ""))[-4:] for g in v.get("guests") or []], "notes": v.get("notes"), "keys": sorted(v)} for k, v in raw.items() if k[:2] in ("b:", "q:") and isinstance(v, dict)}
+          out["mail2"] = [[re.sub(r"\d{6,}(\d{4})", r"x\1", r["id"].replace("2026-12-31", "D")), r["updated_at"], (r["data"] or {}).get("kind")] for r in get("mailed", "&id=like.bk-2026-12-31*&order=updated_at.asc&limit=500")]
+          out["recent"] = [[r["coll"], r["id"] if r["coll"] not in ("guests", "mailed") else "x" + r["id"][-4:], r["updated_at"]] for r in call("/rest/v1/t57_docs?updated_at=gte.2026-12-30T13:00:00Z&select=coll,id,updated_at&order=updated_at.asc&limit=1000", headers=A) or []]
+          out["profiles"] = [[r["id"][-4:], r["updated_at"], (r["data"] or {}).get("name"), sorted(r["data"] or {})] for r in get("guests", "&updated_at=gte.2026-12-30T12:00:00Z")]
+          out["neighbours"] = [[r["id"], r["updated_at"], {k: bk(v) for k, v in (r["data"] or {}).items() if k[:2] in ("b:", "q:", "d:") and isinstance(v, dict) and v.get("ref") in ("BFKR", "J23E", "R4XP")}] for r in get("plan23", "&updated_at=gte.2026-12-30T12:00:00Z")]
           m = (get("settings", "&id=eq.main") or [{"data": {}}])[0]["data"] or {}
           oe = str(m.get("ownerEmail") or ""); out["owner_email_masked"] = re.sub(r"^(..).*(@.*)$", r"\1***\2", oe) if oe else ""
           out["devices"] = [[r["id"], r["updated_at"], {k: (r["data"] or {}).get(k) for k in ("at", "name", "mode", "ver", "off", "who", "waiter")}] for r in get("devices")]
