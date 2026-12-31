@@ -117,18 +117,13 @@ function ticket(t, cols, lg, { copy = 1, copies = 1, training = false, big = fal
       if (guest.trim()) p.bold(true).size(1, 2).wline("   for: " + guest, "     ").size(1, 1).bold(false);
       if (note.trim()) p.image(pics.textPic((isAlg ? "> !! " : "> ") + note, paper, (big ? 52 : 42) * tk, 32));
       p.feed(1);
-    } else if (big) {
-      p.bold(true).size(2, 2).wline(name).size(1, 1).bold(false);
-      const w = guest.trim() ? "   for: " + guest : "";
-      if (w.length + price.length + 1 > cols) p.wline(w, "     ").lr("", price); else p.lr(w, price);
-      if (note.trim()) p.bold(true).size(1, 2).wline((isAlg ? " > !! " : " > ") + note, "   ").size(1, 1).bold(false);
-      p.feed(1);
     } else {
-      p.bold(true).size(1, 2);
-      if (name.length + price.length + 1 > cols) p.wline(name).lr("", price); else p.lr(name, price);
-      p.size(1, 1).bold(false);
-      if (guest.trim()) p.wline("   for: " + guest, "     ");
-      if (note.trim()) { if (isAlg) p.bold(true).wline("   > !! " + note, "     ").bold(false); else p.wline("   > " + note, "     "); }
+      // bar (owner, 31 Dec 2026): drinks in the big heavy letters, in the middle of the paper; who it's for and the price
+      // underneath, then the note ("No ice"), all in the middle too
+      p.image(pics.textPic(name, paper, big ? 76 : 64, 0, true), 1);
+      p.align(1).bold(true).wline([guest.trim() ? "for: " + guest : "", price].filter(Boolean).join(" · "), "");
+      if (note.trim()) p.size(1, 2).wline((isAlg ? "> !! " : "> ") + note, "").size(1, 1);
+      p.bold(false).feed(1).align(0);
     }
   }
   p.rule();

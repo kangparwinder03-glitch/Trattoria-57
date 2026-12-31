@@ -86,11 +86,11 @@ class EscPos {
     return this;
   }
   reverse(on) { return this.raw(0x1D, 0x42, on ? 1 : 0); }
-  image(m) {
+  image(m, al = 0) {   // al = 1: also ask the printer to centre it (paper wider than the setting)
     if (!m) return this;
     const paper = this.paper();
     const w = Math.min(m.w, paper), left = Math.floor((paper - w) / 2), bpr = paper / 8;
-    this.align(0);
+    this.align(al);
     for (let y0 = 0; y0 < m.h; y0 += 48) {
       const bh = Math.min(48, m.h - y0);
       this.raw(0x1D, 0x76, 0x30, 0x00, bpr & 0xFF, bpr >> 8, bh & 0xFF, bh >> 8);

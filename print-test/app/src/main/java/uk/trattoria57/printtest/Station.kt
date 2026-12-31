@@ -187,21 +187,14 @@ object Format {
                 if (guest.isNotBlank()) bold(true).size(1, 2).wline("   for: $guest", "     ").size(1, 1).bold(false)
                 if (note.isNotBlank()) image(TextPic.make((if (isAlg) "> !! " else "> ") + note, paper, (if (big) 52f else 42f) * tk, 32))
                 feed(1)
-            } else if (big) {
-                // extra-large: dish name double width + double height (the printer wraps long names), price small underneath
-                bold(true).size(2, 2).wline(name).size(1, 1).bold(false)
-                val w = if (guest.isNotBlank()) "   for: $guest" else ""
-                if (w.length + price.length + 1 > cols) wline(w, "     ").lr("", price) else lr(w, price)
-                if (note.isNotBlank()) bold(true).size(1, 2).wline((if (isAlg) " > !! " else " > ") + note, "   ").size(1, 1).bold(false)
-                feed(1)
             } else {
-                bold(true).size(1, 2)
-                if (name.length + price.length + 1 > cols) wline(name).lr("", price) else lr(name, price)
-                size(1, 1).bold(false)
-                if (guest.isNotBlank()) wline("   for: $guest", "     ")
-                if (note.isNotBlank()) {
-                    if (isAlg) bold(true).wline("   > !! $note", "     ").bold(false) else wline("   > $note", "     ")
-                }
+                // bar (owner, 31 Dec 2026): drinks in the big heavy letters, in the middle of the paper; who it's for and the price
+                // underneath, then the note ("No ice"), all in the middle too
+                val paper = if (cols >= 48) 576 else 384
+                image(TextPic.make("$q x $dish", paper, if (big) 76f else 64f, centre = true), 1)
+                align(1).bold(true).wline(listOf(if (guest.isNotBlank()) "for: $guest" else "", price).filter { it.isNotEmpty() }.joinToString(" · "), "")
+                if (note.isNotBlank()) size(1, 2).wline((if (isAlg) "> !! " else "> ") + note, "").size(1, 1)
+                bold(false).feed(1).align(0)
             }
         }
         rule()

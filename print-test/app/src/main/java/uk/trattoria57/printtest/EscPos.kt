@@ -55,11 +55,11 @@ class EscPos(val cols: Int) {
     fun reverse(on: Boolean): EscPos = raw(0x1D, 0x42, if (on) 1 else 0)
 
     /** Prints a black & white picture (the logo), centred on the paper. Sent in bands so cheap printers keep up. */
-    fun image(m: Mono?): EscPos {
+    fun image(m: Mono?, al: Int = 0): EscPos {   // al = 1: also ask the printer to centre it (paper wider than the setting)
         if (m == null) return this
         val paper = if (cols >= 48) 576 else 384
         val w = minOf(m.w, paper); val left = (paper - w) / 2; val bpr = paper / 8
-        align(0)
+        align(al)
         var y0 = 0
         while (y0 < m.h) {
             val bh = minOf(48, m.h - y0)

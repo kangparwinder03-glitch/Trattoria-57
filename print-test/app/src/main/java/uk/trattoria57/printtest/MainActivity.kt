@@ -247,7 +247,7 @@ class MainActivity : Activity() {
         test("🖨  Test slip") { c, l -> Samples.test(c, l) }
         test("🍝  Sample kitchen ticket") { c, l -> Samples.kitchenTicket(c, l) }
         test("🔔  Test buzzer & light") { c, _ -> EscPos(c).buzz().bytes() }
-        test("🍸  Sample bar ticket") { c, l -> Samples.barTicket(c, l) }
+        test("🍸  Sample bar ticket") { c, l -> Samples.barTicket(c, l, bigBox.isChecked) }
         test("🧾  Sample bill") { c, l -> Samples.bill(c, l) }
         test("📊  Sample end-of-day report") { c, l -> Samples.dayReport(c, l) }
         test("📈  Sample weekly report") { c, l -> Samples.weekReport(c, l) }

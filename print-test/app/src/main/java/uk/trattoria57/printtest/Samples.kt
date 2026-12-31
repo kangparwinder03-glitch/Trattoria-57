@@ -1,5 +1,7 @@
 package uk.trattoria57.printtest
 
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,13 +43,12 @@ object Samples {
         rule(); align(1).bold(true).size(1, 2).line("!! NUT ALLERGY AT TABLE !!").size(1, 1).bold(false).align(0); feed(4); cut()
     }.bytes()
 
-    fun barTicket(cols: Int, lg: Logos) = EscPos(cols).apply {
-        heavy()
-        align(1).bold(true).line("*** BAR ***").size(3, 3).line("TABLE B4").size(1, 1).bold(false)
-        line("Order #8 · ${now()}").line("Waiter: Gopi").align(0).rule()
-        bold(true).size(1, 2).line("2 x Peroni · Pint").line("1 x Aperol Spritz").line("1 x Coke · Regular").size(1, 1).bold(false).line("    > No ice")
-        rule(); feed(4); cut()
-    }.bytes()
+    /** Printed by the same code as a real bar order, so the sample always looks like the real thing. */
+    fun barTicket(cols: Int, lg: Logos, big: Boolean = false): ByteArray {
+        fun drink(n: String, q: Int, p: Double, note: String = "") = JSONObject().put("n", n).put("q", q).put("p", p).put("note", note)
+        return Format.ticket(JSONObject().put("station", "bar").put("label", "Table B4").put("no", 8).put("createdAt", System.currentTimeMillis()).put("byName", "Gopi")
+            .put("items", JSONArray().put(drink("Peroni · Pint", 2, 6.0)).put(drink("Aperol Spritz", 1, 8.5)).put(drink("Coke · Regular", 1, 2.4, "No ice"))), cols, lg, big = big)
+    }
 
     fun pickupTicket(cols: Int, lg: Logos) = EscPos(cols).apply {
         smallHeader(this, lg)

@@ -26,7 +26,7 @@ function toMono(g, w, h, test) {
 }
 
 /** Kitchen tickets: dish and options drawn as a picture in a big, heavy font. Sizes are 80mm dots; 58mm scales down. */
-function textPic(text, paper, size80, indent80 = 0) {
+function textPic(text, paper, size80, indent80 = 0, centre = false) {
   const k = paper / 576, size = size80 * k, indent = indent80 * k;
   const [, m] = canvas(4, 4);
   m.font = `bold ${size}px ${FONT}`;
@@ -36,7 +36,7 @@ function textPic(text, paper, size80, indent80 = 0) {
   const [, g] = canvas(paper, h);
   g.font = `bold ${size}px ${FONT}`; g.textBaseline = "alphabetic";
   g.lineWidth = size * 0.035; g.lineJoin = "round";
-  lines.forEach((s, i) => { const x = i === 0 ? 0 : indent, y = i * lh + asc; g.fillText(s, x, y); g.strokeText(s, x, y); });
+  lines.forEach((s, i) => { const x = centre ? (paper - m.measureText(s).width) / 2 : i === 0 ? 0 : indent, y = i * lh + asc; g.fillText(s, x, y); g.strokeText(s, x, y); });
   return toMono(g, paper, h, lum => lum < 140);
 }
 

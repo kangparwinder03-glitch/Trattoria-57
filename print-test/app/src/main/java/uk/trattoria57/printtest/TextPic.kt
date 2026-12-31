@@ -12,7 +12,7 @@ import android.graphics.Typeface
  * Sizes are in printer dots for 80mm paper (8 dots = 1mm); 58mm paper scales them down to fit.
  */
 object TextPic {
-    fun make(text: String, paper: Int, size80: Float, indent80: Int = 0): Mono {
+    fun make(text: String, paper: Int, size80: Float, indent80: Int = 0, centre: Boolean = false): Mono {
         val k = paper / 576f
         val p = Paint().apply {
             color = Color.BLACK; isAntiAlias = true; textSize = size80 * k
@@ -26,7 +26,7 @@ object TextPic {
         val h = maxOf(1, lines.size * lh + 4)
         val bmp = Bitmap.createBitmap(paper, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp); c.drawColor(Color.WHITE)
-        lines.forEachIndexed { i, s -> c.drawText(s, if (i == 0) 0f else indent, i * lh - fm.ascent, p) }
+        lines.forEachIndexed { i, s -> c.drawText(s, if (centre) (paper - p.measureText(s)) / 2 else if (i == 0) 0f else indent, i * lh - fm.ascent, p) }
         val px = IntArray(paper * h); bmp.getPixels(px, 0, paper, 0, 0, paper, h); bmp.recycle()
         return Mono(paper, h, BooleanArray(px.size) { val v = px[it]; ((v shr 16 and 255) * 30 + (v shr 8 and 255) * 59 + (v and 255) * 11) / 100 < 140 })
     }
