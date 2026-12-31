@@ -9,10 +9,10 @@
 -- every other booking on it is at least one sitting away (Settings → sitting length, 1h30 unless changed).
 -- On a table that already has a booking, the website one goes in as a later booking ("Next 19:00" on the floor plan)
 -- and moves up by itself when the table frees, exactly as when staff add a later booking.
--- Today, a table with an open order counts as taken for one sitting from now. Bar 1, 2 and 3 are never booked online.
+-- Today, a table with an open order counts as taken for one sitting from now. Bar 1, 2 and 3 are never booked online, nor is Bar 5 (owner, 31 Dec 2026).
 -- Bar 8 and Bar 9 are offered online too (27 Dec 2026): each on its own for up to 4, or the two joined for 5 or 6. The join is
 -- for that booking's time only. The bar is the last resort (owner, 28 Dec 2026): it's used only when no restaurant table that
--- fits is free at that time, whatever its size. Then Bar 8 and 9 go first, then Bar 7, 6, 5 and 4 in that order, for 1 or 2 people.
+-- fits is free at that time, whatever its size. Then Bar 8 and 9 go first, then Bar 7, 6 and 4 in that order, for 1 or 2 people.
 -- If nothing fits, the website asks the customer to pick another time or call. It can never overbook.
 --
 -- The website can't read who has booked or change anything else. It only gets back the booking's reference (booked), "full" or "no",
@@ -180,7 +180,7 @@ declare
   ulist jsonb; u jsonb; ids int[]; used int[] := '{}'; i int; s int; lead int;
   busy int[] := '{}';                       -- tables with an open order today
   bar8 constant int := 8; bar9 constant int := 9;   -- Bar 8 and Bar 9
-  bar2s constant int[] := array[7,6,5,4];           -- the bar tables used after those, in this order, for 1 or 2 people only
+  bar2s constant int[] := array[7,6,4];             -- the bar tables used after those, in this order, for 1 or 2 people only. Bar 5: staff only (owner, 31 Dec 2026)
   rank int; best_rank int := 0;                     -- 0 = restaurant, 1 = Bar 8 / 9, 2 and up = the rest of the bar in order
   best_lead int := 0; best_seats int := 999; best_ids int[];
 begin
@@ -213,7 +213,7 @@ begin
     ulist := ulist || jsonb_build_array(jsonb_build_array(bar8), jsonb_build_array(bar9), jsonb_build_array(bar8, bar9));
   end if;
 
-  -- then Bar 7, 6, 5 and 4, each on its own. One that staff joined to another table stays for staff.
+  -- then Bar 7, 6 and 4, each on its own. One that staff joined to another table stays for staff.
   foreach i in array bar2s loop
     if not (i = any(used)) then ulist := ulist || jsonb_build_array(jsonb_build_array(i)); end if;
   end loop;
@@ -228,7 +228,7 @@ begin
     lead := ids[1];
     s := (select sum(seats[x]) from unnest(ids) as x);
     if rank = 1 and array_length(ids, 1) = 2 then s := 6; end if;    -- Bar 8 + 9 joined: up to 6 online (owner, 27 Dec 2026)
-    if rank > 1 then s := 2; end if;                               -- Bar 7, 6, 5, 4: bookings of 2 only (Bar 4 has 4 seats)
+    if rank > 1 then s := 2; end if;                               -- Bar 7, 6, 4: bookings of 2 only (Bar 4 has 4 seats)
     if 16 = any(ids) and 17 = any(ids) then s := s + 2; end if;   -- tables 6 + 7 pushed together seat 10, not 8
     if s < n or (best_lead > 0 and (rank, s, lead) > (best_rank, best_seats, best_lead)) then continue; end if;
     -- open order on it today: taken for one sitting from now
