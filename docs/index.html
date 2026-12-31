@@ -1338,6 +1338,7 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
       </div>
       <div class="row2">
         <div class="fld"><label for="fNotes">Notes</label><input id="fNotes" placeholder="Birthday, allergies…" maxlength="200"></div>
+        <div class="fld"><label for="fMins">Table for how long</label><select id="fMins"></select></div>
       </div>
       <div class="row2">
         <div class="fld" style="flex:1.4"><label for="fEmail">Customer email</label><input id="fEmail" type="email" inputmode="email" autocomplete="off" placeholder="For the booking email" maxlength="80"></div>
@@ -1459,7 +1460,7 @@ html.skin-apple .note{background:#fff8e6;color:#8a5a00}
       <div id="nbReg"></div><div id="nbProf"></div>
       <div class="row2"><div class="fld"><label for="nbEmail">Email (optional)</label><input id="nbEmail" type="email" inputmode="email" maxlength="80"></div>
         <div class="fld"><label for="nbNotes">Notes</label><input id="nbNotes" maxlength="200" placeholder="Allergies, high chair…"></div></div>
-      <div class="row2"><div class="fld"><label for="nbBday">Birthday (optional)</label><input id="nbBday" maxlength="5" inputmode="numeric" placeholder="dd/mm"></div><div class="fld"></div></div>
+      <div class="row2"><div class="fld"><label for="nbBday">Birthday (optional)</label><input id="nbBday" maxlength="5" inputmode="numeric" placeholder="dd/mm"></div><div class="fld"><label for="nbMins">Table for how long</label><select id="nbMins"></select></div></div>
       <div class="gl-title"><span>Tables at that time</span><em id="nbFreeN"></em></div>
       <div class="tpick" id="nbTables"></div>
       <p class="trial" id="nbHint" style="margin-top:8px"></p>
@@ -1740,10 +1741,12 @@ async function newBkRef(day){for(let i=0;i<30;i++){const c=Array.from(crypto.get
 async function giveRef(day,b){if(!b||okRef(b.ref)||b.walkin||readOnly)return;const c=await newBkRef(day);if(!c||dateKey!==day)return;
   const r=refOf(state,b),bb=r&&bkRef(state,r);if(!bb||okRef(bb.ref))return;bb.ref=c;save();
   if(sheetGroup&&$("sheetOv").classList.contains("show")&&sheetSlotRef()===r)showRef(bb)}
+// mins = a party that's fine with a shorter stay (owner, 31 Dec 2026): staff pick it on the till. Nothing saved = the usual time.
+const cleanMins=v=>{v=Math.round(+v);return v>=5&&v<=600?v:0};
 function cleanBooking(b){
   const guests=Array.isArray(b.guests)?b.guests.slice(0,60).map(g=>({name:str(g&&g.name,60),phone:str(g&&g.phone,30)})):[];
   return {time:str(b.time,5),notes:str(b.notes,200),guests,email:str(b.email,80),size:Math.max(0,Math.min(60,Math.floor(+b.size)||0)),walkin:!!b.walkin,
-    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(b.app?{app:true}:{}),...(b.enq?{enq:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
+    xc:Math.max(0,Math.min(60,Math.floor(+b.xc)||0)),status:["confirmed","noshow","cancelled","walkout"].includes(b.status)?b.status:"pending",sentOwner:+b.sentOwner||0,sentCustomer:+b.sentCustomer||0,reminded:+b.reminded||0,...(b.web?{web:true}:{}),...(okRef(b.ref)?{ref:b.ref}:{}),...(cleanMins(b.mins)?{mins:cleanMins(b.mins)}:{}),...(b.app?{app:true}:{}),...(b.enq?{enq:true}:{}),...(()=>{const p=cleanPre(b.pre);return p?{pre:p}:{}})(),...(()=>{const d=cleanDep(b.dep);return d?{dep:d}:{}})()};
 }
 // ---- deposits (Dec 2026): money a party paid before the night (card, cash or bank transfer), kept on the booking.
 // On the night it goes on the bill as "Deposit paid" and only the rest is left to pay.
@@ -1947,7 +1950,7 @@ function layoutTry(groups,tidy){
 // ---------- geometry ----------
 function groupsOf(){return unitsOf(state.groups)}
 const leadOf=g=>Math.min.apply(null,g);
-const farApart=(a,b)=>!!a&&!!b&&tMin(a.time)!=null&&tMin(b.time)!=null&&Math.abs(tMin(a.time)-tMin(b.time))>=turnMins();
+const farApart=(a,b)=>!!a&&!!b&&tMin(a.time)!=null&&tMin(b.time)!=null&&Math.abs(tMin(a.time)-tMin(b.time))>=bkMins(tMin(a.time)<=tMin(b.time)?a:b);
 // change groups and keep bookings on the right tables. movedSet = tables that left their group.
 function commit(newGroups,movedSet,silent){
   const L=layoutFrom(newGroups);if(!L.ok){if(!silent)toast("No room in that row — split another table first");return false}
@@ -2175,7 +2178,7 @@ function renderTiles(){
     const L=leadOf(g),b=state.bookings[L],act=activeFor(g),os=orderStatus(g),fk=flashFor(g),cap=capOf(g);
     const lead=b&&b.guests[0]&&b.guests[0].name;
     let cls="free",tag="",who="Free",meta="Tap to book";
-    if(b){cls=act.length?"seated":"booked";who=lead||"Booked";meta=`${b.time||""} · ${partyOf(b)}/${cap} guests`;tag=act.length?(os?ST_LABEL[os.st]:"Ordering"):(b.status==="confirmed"?"Booked ✓":"Booked")}
+    if(b){cls=act.length?"seated":"booked";who=lead||"Booked";meta=`${b.time||""}${endTxt(b)?" to "+endTxt(b):""} · ${partyOf(b)}/${cap} guests`;tag=act.length?(os?ST_LABEL[os.st]:"Ordering"):(b.status==="confirmed"?"Booked ✓":"Booked")}
     else if(act.length){cls="seated";who="Seated";tag=os?ST_LABEL[os.st]:"Ordering"}
     if(fk==="srv"){cls="ready";tag="🔔 Ready"}
     if(fk==="qr"){cls="qr";tag="📱 QR order"}
@@ -2232,7 +2235,7 @@ function renderFloor(){
     const lead=b&&b.guests[0]&&b.guests[0].name.trim();
     const short=shortNames(g);
     const main=b?(lead||"Booked"):(os?"Seated":short);
-    const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${esc(b.time||"—")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
+    const sub=os&&!b?`£${os.total.toFixed(2)}`:b?`${endTxt(b)&&(b.walkin||os)?"till "+endTxt(b):esc(b.time||"—")+(endTxt(b)?"–"+endTxt(b):"")} · <span class="${party>cap?"warn":""}">${party}/${cap}</span>${b.pre&&!b.pre.sent?" · 📋":""}`:cap+" seats";
     const top=b||os?short:"";
     let bw=x1-x0,bh=a.h,lx=x0,ly=p0.y;
     if(comboIn(g)&&g.length===2){ly=Math.min(...g.map(id=>state.tables[id].y));bh=Math.max(...g.map(id=>state.tables[id].y+T[id].h))-ly}   // 6+7 stand one above the other
@@ -2383,6 +2386,14 @@ function groupFor(id){return groupsOf(state.tables).find(g=>g.includes(id))}
 // state.bookings[lead] is the party on (or due at) the table now; the rest wait in state.later and move up when the table frees.
 const tMin=t=>{const m=/^(\d\d):(\d\d)$/.exec(t||"");return m?+m[1]*60+ +m[2]:null};
 const turnMins=()=>settings.turn||90;   // 1h30 per booking unless changed in Settings (owner, 9 Dec)
+const bkMins=b=>b&&cleanMins(b.mins)||turnMins();   // how long this party has the table
+const endTxt=b=>{const t=tMin(b&&b.time);return t==null||!cleanMins(b.mins)?"":hm2((t+cleanMins(b.mins))%1440)};
+const minTxt=m=>m<60?m+" min":turnTxt(m);
+// the choices: every 5 minutes up to an hour, then every 15, always shorter than the usual time (the website keeps a table for the usual time)
+function minOpts(v){v=cleanMins(v);const T0=turnMins(),l=[];for(let m=5;m<T0;m+=m<60?5:15)l.push(m);if(v&&!l.includes(v))l.push(v);l.sort((a,b)=>a-b);
+  return `<option value="">Usual (${turnTxt(T0)})</option>`+l.map(m=>`<option value="${m}">${minTxt(m)}</option>`).join("")}
+const setMins=(id,v)=>{$(id).innerHTML=minOpts(v);$(id).value=cleanMins(v)?String(cleanMins(v)):""};
+const keepTxt=m=>cleanMins(m)?`This one is for ${minTxt(cleanMins(m))}`:`Each booking keeps the table ${turnTxt(turnMins())}. If they're fine with less, set “Table for how long”`;
 const turnTxt=m=>Math.floor(m/60)+"h"+(m%60?String(m%60).padStart(2,"0"):"");
 // ---- 22 Dec 2026: joined by the time, not for the whole day. Each later booking knows its own tables (tb), so 11+12 can be one party at
 // 17:00 and two separate bookings at 19:00. state.groups is how the room stands for the bookings on the tables now (or due first).
@@ -2404,8 +2415,8 @@ function allBk(st){const units=unitsOf(st.groups),out=[];
   for(const id in st.later||{}){const b=st.later[id],g=tablesOf(st,b);out.push({ref:"q:"+id,L:leadOf(g),b,g,later:true})}
   return out.sort((a,c)=>(a.b.time||"").localeCompare(c.b.time||"")||(a.later?1:0)-(c.later?1:0))}
 // other bookings on the same table less than one sitting (Settings: 2 hours unless changed) away from `time`
-function clashesAt(st,g,time,skipRef){const t=tMin(time);if(t==null)return [];
-  return allBk(st).filter(x=>x.g.some(i=>g.includes(i))&&x.ref!==skipRef&&x.b.status!=="noshow"&&x.b.status!=="cancelled").filter(x=>{const u=tMin(x.b.time);return u!=null&&Math.abs(u-t)<turnMins()})}
+function clashesAt(st,g,time,skipRef,mins){const t=tMin(time);if(t==null)return [];const len=mins===undefined?bkMins(bkRef(st,skipRef)):cleanMins(mins)||turnMins();
+  return allBk(st).filter(x=>x.g.some(i=>g.includes(i))&&x.ref!==skipRef&&x.b.status!=="noshow"&&x.b.status!=="cancelled").filter(x=>{const u=tMin(x.b.time);return u!=null&&u<t+len&&t<u+bkMins(x.b)})}
 const clashTxt=list=>list.map(x=>`${x.b.time} ${(x.b.guests[0]&&x.b.guests[0].name)||"booking"} (${partyOf(x.b)})`).join(", ");
 const seatedNow=(st,g)=>{const b=st.bookings[leadOf(g)];return !!(b&&b.walkin)||(st===state&&activeFor(g).length>0)};
 // put a booking on a table: straight on if it's empty; ahead of the party there if they haven't sat down and the new one is earlier; otherwise next in line
@@ -2453,7 +2464,7 @@ function turnTables(st){if(!st.later)st.later={};if(!Object.keys(st.later).lengt
   return ch}
 // the tables you can book at a time of day: the ones booked around then as they'll stand, the rest apart again.
 // A join nobody is booked on yet was made by hand, so it stays.
-function unitsAt(st,t){const near=allBk(st).filter(x=>tMin(x.b.time)!=null&&Math.abs(tMin(x.b.time)-t)<turnMins()).sort((a,c)=>Math.abs(tMin(a.b.time)-t)-Math.abs(tMin(c.b.time)-t)||(a.ref<c.ref?-1:1));
+function unitsAt(st,t){const near=allBk(st).filter(x=>tMin(x.b.time)!=null&&Math.abs(tMin(x.b.time)-t)<turnMins()&&t<tMin(x.b.time)+bkMins(x.b)).sort((a,c)=>Math.abs(tMin(a.b.time)-t)-Math.abs(tMin(c.b.time)-t)||(a.ref<c.ref?-1:1));
   const used=new Set(),out=[];
   for(const x of near)if(!x.g.some(i=>used.has(i))){x.g.forEach(i=>used.add(i));out.push({g:x.g.slice(),x})}
   for(const u of unitsOf(st.groups)){const rest=u.filter(i=>!used.has(i)&&!isSpare(i));if(!rest.length)continue;
@@ -2509,10 +2520,10 @@ let sheetPick=null,sheetMore=false;
 const sheetTb=()=>sheetPick&&sheetPick.length?sheetPick:sheetGroup;
 function sheetTables(){const el=$("shTbl");if(!el||!sheetGroup)return;if(!sheetPick){el.innerHTML="";return}
   const g=sheetGroup,own=sheetSlot==="first"?g:g.concat(sheetPick.filter(i=>!g.includes(i))),ps=piecesOf(own),ref=String(sheetSlot).startsWith("q:")?sheetSlot:"",tm=$("fTime").value;
-  const more=sheetSlot==="first"?[]:unitsOf(state.groups).flatMap(u=>piecesOf(u.filter(i=>!isSpare(i)))).filter(p=>!p.some(i=>own.includes(i))&&canJoin(sheetPick,p)&&!clashesAt(state,p,tm,ref).length);
+  const more=sheetSlot==="first"?[]:unitsOf(state.groups).flatMap(u=>piecesOf(u.filter(i=>!isSpare(i)))).filter(p=>!p.some(i=>own.includes(i))&&canJoin(sheetPick,p)&&!clashesAt(state,p,tm,ref,$("fMins").value).length);
   if(ps.length<2&&!more.length){el.innerHTML="";return}
   const hp=homePos(leadOf(g));more.sort((a,b)=>{const d=p=>{const q=homePos(leadOf(p));return Math.hypot(q.x-hp.x,q.y-hp.y)};return d(a)-d(b)});
-  const bt=p=>{const on=p.every(i=>sheetPick.includes(i)),c=!on&&tm&&sheetSlot!=="first"?clashesAt(state,p,tm,ref):[];
+  const bt=p=>{const on=p.every(i=>sheetPick.includes(i)),c=!on&&tm&&sheetSlot!=="first"?clashesAt(state,p,tm,ref,$("fMins").value):[];
     return `<button type="button" data-tp="${p.join(",")}" class="${on?"on":""}${c.length?" busy":""}">${esc(gname(p))}<small>${c.length?"⚠ booked "+esc(c.map(x=>x.b.time).join(", ")):seatsOf(p)+" seats"}</small></button>`};
   el.innerHTML=`<div class="gl-title"><span>${sheetSlot==="first"?"Tables for the walk-in":"Tables for this booking"}</span><em>${esc(gname(sheetPick))} · ${seatsOf(sheetPick)} seats</em></div><div class="tpick">${ps.map(bt).join("")}${sheetMore?more.map(bt).join(""):more.length?`<button type="button" data-tpmore="1">🔗<small>join another</small></button>`:""}</div>`}
 $("shTbl").addEventListener("click",e=>{if(!sheetGroup||!sheetPick)return;if(e.target.closest("[data-tpmore]")){sheetMore=true;sheetTables();return}
@@ -2527,7 +2538,7 @@ function openSheet(id,slot,opt){
   sheetSlot=slot||null;if(String(sheetSlot).startsWith("q:")&&!bkRef(state,sheetSlot))sheetSlot=null;if(sheetSlot==="first"&&!cur)sheetSlot=null;
   const later=String(sheetSlot).startsWith("q:"),b=later?bkRef(state,sheetSlot):sheetSlot?null:cur;
   sheetMore=false;sheetPick=later?tablesOf(state,b).slice():sheetSlot==="first"?g.slice():sheetSlot==="add"?(opt&&opt.w||g).slice():null;
-  setXc(b&&b.xc||0);
+  setXc(b&&b.xc||0);setMins("fMins",b&&b.mins);
   const day0=tableDay(state,g);
   $("shSub").textContent=later?"Later booking on this table":sheetSlot==="add"?(day0.length?"Another booking, at a different time":"New booking"):sheetSlot==="first"?`Walk-in before the ${cur.time||"next"} booking`:b?(webBk(b)?"Booked online (website)":"Booked"):(g.length>1?`${g.length} tables joined`:"Free");
   const nowT=(()=>{const d=new Date();let h=d.getHours(),m=d.getMinutes()<30?"30":"00";if(m==="00")h++;return String(Math.min(22,Math.max(12,h))).padStart(2,"0")+":"+m})();
@@ -2537,13 +2548,13 @@ function openSheet(id,slot,opt){
   let afterT=opt&&opt.t||nextT(g);
   if(sheetSlot==="add"&&!(opt&&opt.w)&&joinedUp(g)){const c=piecesOf(g.filter(i=>!isSpare(i))).map(p=>({p,t:nextT(p)})).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0)[0];sheetPick=c.p;afterT=c.t}
   sheetHead();const cap=seatsOf(sheetTb())+xcN();
-  $("fTime").innerHTML=`<option value="">—</option>`+timeOpts(dateKey);
+  $("fTime").innerHTML=`<option value="">—</option>`+(b&&b.time&&!TIMES.includes(b.time)&&!sitAt(dateKey).includes(b.time)?`<option>${esc(b.time)}</option>`:"")+timeOpts(dateKey);   // a walk-in's 17:27 isn't in the list: without it, saving the sheet lost the time
   $("fTime").value=b?b.time:sheetSlot==="add"?afterT:(dateKey===todayKey()?nowT:sitAt(dateKey)[0]||"19:30");$("fNotes").value=b?b.notes:"";
   // every booking on this table today, so staff can see the turns and add the next one
   const myRef=later?sheetSlot:sheetSlot?"":"b:"+L;
-  $("shDay").innerHTML=day.length?`<div class="tday"><div class="tdh"><b>This table today</b><small>kept ${turnTxt(turnMins())} per booking</small></div><div class="tdl">`+
+  $("shDay").innerHTML=day.length?`<div class="tday"><div class="tdh"><b>This table today</b><small>usually ${turnTxt(turnMins())} each</small></div><div class="tdl">`+
     day.map(x=>{const n=(x.b.guests[0]&&x.b.guests[0].name)||"Guest";const tag=x.now?(seatedNow(state,g)?"seated now":"due first"):"later";
-      return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span>${joinedUp(g)||x.b.tb&&!sameSet(x.b.tb,g)?`<span>${esc(gname(x.now?g:tablesOf(state,x.b)))}</span>`:""}<i>${tag}</i></button>`}).join("")+
+      return `<button type="button" class="tdc${x.ref===myRef?" on":""}" data-slot="${x.now?"":x.ref}"><b>${esc(x.b.time||"—")}</b><span>${esc(n)} · ${partyOf(x.b)}</span>${endTxt(x.b)?`<span>until ${endTxt(x.b)}</span>`:""}${joinedUp(g)||x.b.tb&&!sameSet(x.b.tb,g)?`<span>${esc(gname(x.now?g:tablesOf(state,x.b)))}</span>`:""}<i>${tag}</i></button>`}).join("")+
     (sheetSlot==="add"?`<button type="button" class="tdc on add"><b>${esc($("fTime").value)}</b><span>New booking</span><i>adding</i></button>`:sheetSlot==="first"?"":`<button type="button" class="tdc add" data-slot="add"><b>＋</b><span>${joinedUp(g)?"Book one of these tables later":"Add a later booking"}</span></button>`)+`</div></div>`:"";
   $("fSize").innerHTML=sizeOpts(partyOf(b));
   $("fSize").value=String(b?Math.max(1,partyOf(b)):Math.min(seatsOf(sheetTb()),2));
@@ -2635,6 +2646,7 @@ function updateCount(){
 $("guestList").addEventListener("input",e=>{needChairs();updateCount();sizeNote();if(e.target.matches(".guest.lead .gp"))showReg("shReg",e.target.value,$("fEmail").value)});
 function closeSheet(){$("sheetOv").classList.remove("show");sheetGroup=null;sheetSlot=null;sheetPick=null;render();applySnapshotLater()}
 $("fTime").addEventListener("change",()=>{const c=document.querySelector("#shDay .tdc.add.on b");if(c)c.textContent=$("fTime").value;sheetTables()});
+$("fMins").addEventListener("change",sheetTables);
 $("shDay").addEventListener("click",e=>{const c=e.target.closest(".tdc[data-slot]");if(!c||!sheetGroup)return;const id=sheetGroup[0];openSheet(id,c.dataset.slot||null)});
 // find a booking again after a save (turnTables may have moved it on or off the table)
 function refOf(st,b){const n=(b.guests[0]&&b.guests[0].name)||"";const x=allBk(st).find(y=>y.b.time===b.time&&((y.b.guests[0]&&y.b.guests[0].name)||"")===n&&y.b.size===b.size);return x?x.ref:null}
@@ -2652,6 +2664,7 @@ $("shSave").onclick=()=>{
   const isNew=!old;
   const nb={time:$("fTime").value,notes:$("fNotes").value.trim(),guests:rows,email:em,status:$("fStatus").dataset.v||"pending",size:+$("fSize").value||0,xc:xcN(),walkin:old?old.walkin:false,
     sentOwner:old?old.sentOwner:0,sentCustomer:old&&old.email===em?old.sentCustomer:0,reminded:old?old.reminded||0:0};
+  if(cleanMins($("fMins").value))nb.mins=cleanMins($("fMins").value);
   if(old){if(old.pre)nb.pre=old.pre;if(old.dep)nb.dep=old.dep;if(webBk(old))nb.web=true;   // online stays online (owner, 14 Dec): older website bookings were only known by "Website" in the notes, so editing the notes lost it
   if(old.app)nb.app=true;if(okRef(old.ref))nb.ref=old.ref}
   const go=()=>{
@@ -2662,23 +2675,28 @@ $("shSave").onclick=()=>{
     if(!okRef(nb.ref))giveRef(dateKey,nb).then(()=>{if(okRef(nb.ref)&&isNew)toast(`📲 Booking reference ${nb.ref} — read it out: they can pre-order food in the Trattoria 57 app`,7000)});
     const ref=refOf(state,nb),b2=ref&&bkRef(state,ref);
     /* booking emails are automatic now (Dec 2026): the old write-it-yourself panel no longer opens */};
-  const cl=clashesAt(state,w,nb.time,later?slot:slot?"":"b:"+L);
-  if(cl.length)ask(`Too close to another booking`,`${gname(w)} also has ${clashTxt(cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Save anyway?`,go);else go();
+  const cl=clashesAt(state,w,nb.time,later?slot:slot?"":"b:"+L,nb.mins||0);
+  if(cl.length)ask(`Too close to another booking`,`${gname(w)} also has ${clashTxt(cl)}. ${keepTxt(nb.mins)}. Save anyway?`,go);else go();
 };
 $("shWalk").onclick=()=>{
   if(readOnly){toast("View only");return}
   let g=groupFor(sheetGroup[0]),L=leadOf(g);
   const rows=[...document.querySelectorAll("#guestList .guest")].map(r=>({name:r.querySelector(".gn").value.trim(),phone:r.querySelector(".gp").value.trim()})).filter(x=>x.name||x.phone);
   if(!rows.length||!rows[0].name)rows.unshift({name:"Walk-in",phone:rows[0]?rows[0].phone:""});
-  const d=new Date();
+  const d=new Date(),n0=d.getHours()*60+d.getMinutes();
+  // how long they have: what staff picked, else until the next booking on these tables when that's sooner than the usual time
+  let mins=cleanMins($("fMins").value);
+  if(!mins&&dateKey===todayKey()){const on=sheetSlot==="first"?sheetTb():g,ts=allBk(state).filter(x=>x.g.some(i=>on.includes(i))&&x.b.status!=="noshow"&&x.b.status!=="cancelled").map(x=>tMin(x.b.time)).filter(t=>t!=null&&t>n0);
+    if(ts.length&&Math.min(...ts)-n0<turnMins())mins=cleanMins(Math.min(...ts)-n0)}
   if(sheetSlot==="first"&&state.bookings[L]){const cur=state.bookings[L],id=newLaterId();state.later[id]=Object.assign({},cur,{table:L,tb:g.slice(),id});
     // the walk-in only needs some of the joined tables: the rest stay free until the party booked on them arrives
     const w=sheetTb().slice();if(w.length&&!sameSet(w,g)){delete state.bookings[L];const left=g.filter(i=>!w.includes(i));
       state.groups=state.groups.filter(x=>!sameSet(x,g)).concat(w.length>1?[w]:[],PAIRS.filter(p=>p.ids.every(i=>left.includes(i))).map(p=>p.ids.slice()));state.tables=layoutFrom(state.groups).tables;g=w;L=leadOf(w)}}
   state.bookings[L]={time:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"),notes:$("fNotes").value.trim(),guests:rows.slice(0,1).concat(rows.slice(1).filter(x=>x.name)),
-    email:"",status:"confirmed",size:+$("fSize").value||2,xc:xcN(),walkin:true,sentOwner:0,sentCustomer:0};
+    email:"",status:"confirmed",size:+$("fSize").value||2,xc:xcN(),walkin:true,sentOwner:0,sentCustomer:0,...(mins?{mins}:{})};
+  const till=endTxt(state.bookings[L]);
   pendBk(L,state.bookings[L]);save();closeSheet();
-  {const nx=laterFor(state,g)[0];toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`+(nx?` · next booking ${nx.time} (${(nx.guests[0]&&nx.guests[0].name)||"guest"})`:""),nx?5000:2200)}
+  {const nx=laterFor(state,g)[0];toast(`${gname(g)} seated · ${+$("fSize").value||2} guests`+(till?` · until ${till}`:"")+(nx?` · next booking ${nx.time} (${(nx.guests[0]&&nx.guests[0].name)||"guest"})`:""),nx?5000:2200)}
   openOrder(L);
 };
 // a party has gone: joined tables go back to how they normally stand (Table 4, 10 and 11 stay as their pairs)
@@ -2820,7 +2838,7 @@ $("oStrip").addEventListener("click",e=>{if(!ord||ord.pickup)return;if(e.target.
 // the customer's online booking and reference stay the same and no email or text goes out (booking emails are matched on the
 // customer's phone/email and time, never the table). Once they have ordered, Move table on the order screen moves the bill too.
 function bkMoveTargets(g,b,ref){const t=tMin(b.time);
-  return unitsOf(state.groups).filter(o=>!allStand(o)&&!o.some(i=>g.includes(i))&&!(activeFor(o).length&&!state.bookings[leadOf(o)])&&!(state.bookings[leadOf(o)]&&state.bookings[leadOf(o)].walkin&&t!=null&&t<=tMin(state.bookings[leadOf(o)].time)+turnMins()))
+  return unitsOf(state.groups).filter(o=>!allStand(o)&&!o.some(i=>g.includes(i))&&!(activeFor(o).length&&!state.bookings[leadOf(o)])&&!(state.bookings[leadOf(o)]&&state.bookings[leadOf(o)].walkin&&t!=null&&t<=tMin(state.bookings[leadOf(o)].time)+bkMins(state.bookings[leadOf(o)])))
     .map(o=>({o,cl:clashesAt(state,o,b.time,ref)}))}
 $("shMove").onclick=()=>{
   if(readOnly){toast("View only");return}
@@ -2838,7 +2856,7 @@ $("shMove").onclick=()=>{
       const nref=placeBooking(state,Lt,mv);
       if(!later){if(carts[L]&&!(carts[Lt]&&carts[Lt].length)){carts[Lt]=carts[L];delete carts[L];if(cartOwner[L]){cartOwner[Lt]=cartOwner[L];delete cartOwner[L]}keepCarts()}}
       save();render();toast(`${who} (${b.time}) moved to ${gname(to)}`+(nref.startsWith("q:")?" · after the booking already there":""),4000)};
-    if(it.cl.length)ask(`${gname(to)} has another booking close to ${b.time}`,`${clashTxt(it.cl)}. Each booking keeps the table ${turnTxt(turnMins())}. Move anyway?`,go);
+    if(it.cl.length)ask(`${gname(to)} has another booking close to ${b.time}`,`${clashTxt(it.cl)}. ${cleanMins(b.mins)?keepTxt(b.mins):`Each booking keeps the table ${turnTxt(turnMins())}`}. Move anyway?`,go);
     else ask(`Move ${who} → ${gname(to)}?`,`The ${b.time} booking moves from ${gname(g)} to ${gname(to)}. The customer's online booking stays the same and nothing is emailed.`,go)});
   const ok=list.filter(x=>!x.cl.length),near=list.filter(x=>x.cl.length);
   const btn=x=>`<button data-bm="${leadOf(x.o)}"><span class="ic">${T[x.o[0]].ch==="round"?"⭕":"▭"}</span><b>${esc(gname(x.o))}</b><small>${seatsOf(x.o)} seats${x.cl.length?" · has "+esc(clashTxt(x.cl)):""}</small></button>`;
@@ -4238,7 +4256,7 @@ function renderOrder(){
     $("oSub").textContent=ord.walk?(ord.pname?ord.pname+" · ":"")+"Served and paid at the bar":(ord.pname?ord.pname+(ord.pphone?" · "+ord.pphone:""):"Collection order")+(ord.pat?" · ⏰ ready for "+ord.pat:ord.patOk?" · ASAP":" · ⏰ pick Now or a time")+" · tell the customer their number";}
   else{const lb=ord.pre&&String(ord.pre.ref).startsWith("q:")?bkRef(state,ord.pre.ref):null,tg=lb?tablesOf(state,lb):g;$("oTitle").innerHTML=esc(gnameLong(tg))+`<span class="chip">${lb?seatsOf(tg)+(lb.xc||0):capOf(g)} seats</span>`;
   const lead=b&&b.guests[0]&&b.guests[0].name;
-  $("oSub").textContent=(ord.pre?"📋 PRE-ORDER · "+shortDate(ord.pre.key)+" · ":"")+(b?`${lead||"Booked"}${b.time?" · "+b.time:""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
+  $("oSub").textContent=(ord.pre?"📋 PRE-ORDER · "+shortDate(ord.pre.key)+" · ":"")+(b?`${lead||"Booked"}${b.time?" · "+b.time:""}${endTxt(b)?" · table until "+endTxt(b):""} · ${partyOf(b)} guests`:"Walk-in")+(waiter?" · 👤 "+waiter.name:"");}
   if(ord.pre)$("oStrip").innerHTML=preStrip(b);else
   {const waiting=!ord.pickup&&b&&!b.walkin&&!ordTickets().length;const lead=b&&b.guests[0]&&b.guests[0].name;
    const bal=(!ord.pickup&&b&&isAlg(b.notes)?`<div class="ostrip alg"><b>⚠ Booking note: ${esc(b.notes)}</b></div>`:"")+(!ord.pickup&&b?profStrip(b):"");
@@ -5996,7 +6014,7 @@ function bfTables(st){const used=new Set(allBk(st).filter(x=>!(x.b.walkin&&allSt
 // when one table is taken: its bookings, and guests ordering there without one. Anyone still on it past their time keeps it for now.
 function bfBusy(st,g,k,now,open,end){const out=[];
   for(const x of allBk(st)){if(!x.g.some(i=>g.includes(i))||x.b.status==="noshow"||x.b.status==="cancelled")continue;
-    const t=tMin(x.b.time);let e=t==null?end:t+turnMins();if(now!=null&&!x.later&&e<=now)e=(Math.floor(now/15)+1)*15;
+    const t=tMin(x.b.time);let e=t==null?end:t+bkMins(x.b);if(now!=null&&!x.later&&e<=now)e=(Math.floor(now/15)+1)*15;
     out.push({s:t==null?open:t,e,x})}
   if(k===dateKey&&now!=null&&!out.some(y=>!y.x.later)){const act=activeFor(g);if(act.length){const d=new Date(Math.min(...act.map(t=>t.createdAt))),s=(d.getHours()<5?1440:0)+d.getHours()*60+d.getMinutes();
     out.push({s,e:Math.max(s+turnMins(),(Math.floor(now/15)+1)*15),x:null})}}
@@ -6010,7 +6028,7 @@ function bfPlan(st,k,paper){const H=hoursOnDay(k),bk=allBk(st),now=bfNow(k);if(!
   const rows=bfTables(st).map(g=>{const busy=bfBusy(st,g,k,now,open,end),gaps=bfGaps(busy,from,close,end);let p=-1;
     return {g,busy:busy.map((b,i)=>{const s=Math.max(b.s,p),nx=busy[i+1],e=Math.min(end,nx&&nx.s>s?Math.min(b.e,nx.s):Math.max(b.e,s+20));p=e;
         const n=b.x?(b.x.b.guests[0]&&b.x.b.guests[0].name)||(b.x.b.walkin?"Walk-in":"Guest"):"Seated";
-        return {s,e,x:b.x,name:n+(b.x?` · ${partyOf(b.x.b)}`:""),sub:(b.x&&!b.x.b.time?"No time":t12(b.s))+(b.x&&(joinedUp(b.x.g)||b.x.g.length>g.length)?" · "+shortNames(b.x.g)+(pairName(b.x.g)?" joined":""):"")}}),
+        return {s,e,x:b.x,name:n+(b.x?` · ${partyOf(b.x.b)}`:""),sub:(b.x&&!b.x.b.time?"No time":t12(b.s))+(b.x&&endTxt(b.x.b)?" to "+t12(b.s+bkMins(b.x.b)):"")+(b.x&&(joinedUp(b.x.g)||b.x.g.length>g.length)?" · "+shortNames(b.x.g)+(pairName(b.x.g)?" joined":""):"")}}),
       gaps:gaps.map(q=>{const m=q.e-q.s,sh=!q.last&&m<turnMins(),n0=!paper&&now!=null&&q.s===now&&now>open;
         const full=q.last?(q.s<=open&&!busy.length?"Free all night":n0?"Free from now":"Free from "+t12(q.s)):(n0?"Free now to ":`Free ${t12(q.s)} to `)+t12(q.e);
         const txt=q.last?(m<90?"From "+t12(q.s):full):m<25?"":m<60?m+"m":m<90?(n0?"to "+t12(q.e):bare(q.s)+" to "+bare(q.e)):m<120?full.replace(/^Free /,""):full;
@@ -6023,7 +6041,7 @@ function renderFree(top){const el=$("bkFree"),st=bfSt,k=bfDay;if(!st||el.hidden)
   const {open,end,now,W}=D,pc=m=>((m-open)/W*100).toFixed(2)+"%",wd=x=>((x.e-x.s)/W*100).toFixed(2)+"%";
   const row=({g,busy,gaps})=>{
     const kb=busy.map(b=>`<button type="button" class="bfk" style="left:${pc(b.s)};width:${wd(b)}"${b.x?` data-bfl="${b.x.L}" data-bfr="${b.x.later?b.x.ref:""}"`:" disabled"}>${esc(b.name)}<small>${esc(b.sub)}</small></button>`).join("");
-    const fb=gaps.map(q=>`<button type="button" class="bff${q.sh?" sh":""}${q.m<60&&!q.last?" xs":""}" style="left:${pc(q.s)};width:${wd(q)}" data-bfg="${g.join(",")}" data-bft="${q.s}" aria-label="${esc(gname(g)+": "+q.full)}">${esc(q.txt)}</button>`).join("");
+    const fb=gaps.map(q=>`<button type="button" class="bff${q.sh?" sh":""}${q.m<60&&!q.last?" xs":""}" style="left:${pc(q.s)};width:${wd(q)}" data-bfg="${g.join(",")}" data-bft="${q.s}" data-bfe="${q.last?"":q.e}" aria-label="${esc(gname(g)+": "+q.full)}">${esc(q.txt)}</button>`).join("");
     return `<div class="bfr"><div class="bfn"><b>${esc(shortNames(g))}</b><small>${seatsOf(g)} seats</small></div><div class="bft">${kb}${fb}</div></div>`};
   const part=(h,l)=>l.length?(h?`<div class="bfh">${h}</div>`:"")+l.map(row).join(""):"";
   const hrs=D.hrs.map(([m,t])=>`<span style="left:${pc(m)}">${t}</span>`).join("");
@@ -6082,7 +6100,9 @@ $("bkFree").addEventListener("click",e=>{
   const f=e.target.closest("[data-bfg]");if(!f)return;   // a free gap: New booking, with the day, table and time filled in
   if(readOnly){toast("View only");return}
   const day=bfDay,g=f.dataset.bfg.split(",").map(Number),t=hm2(Math.min(22*60,Math.max(12*60,Math.ceil(+f.dataset.bft/30)*30)));
-  openNewBooking();$("nbDate").value=day;nbTimes();$("nbTime").value=t;$("nbSize").value=String(Math.min(2,seatsOf(g)));nb.w=g;nbRefresh()});
+  openNewBooking();$("nbDate").value=day;nbTimes();$("nbTime").value=t;$("nbSize").value=String(Math.min(2,seatsOf(g)));
+  {const m=f.dataset.bfe?+f.dataset.bfe-tMin(t):0;if(m>=5&&m<turnMins())setMins("nbMins",m)}   // a short gap: offered for as long as it's free
+  nb.w=g;nbRefresh()});
 ["pickBtn","bkBtn"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}}));
 $("bkClose").onclick=()=>$("bkOv").classList.remove("show");
 $("bkBody").addEventListener("click",e=>{
@@ -6104,15 +6124,15 @@ function nbTimes(){const k=$("nbDate").value;$("nbTime").innerHTML=timeOpts(k);$
 function nbDateTimes(){const k=$("nbDate").value,was=$("nbTime").dataset.k||"";if(k===was)return;if(sitAt(k).length||sitAt(was).length)nbTimes();else $("nbTime").dataset.k=k}
 async function nbRefresh(){
   const k=$("nbDate").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
-  const size=+$("nbSize").value||2,tm=$("nbTime").value;const st=await loadDay(k);if(k!==$("nbDate").value||tm!==$("nbTime").value)return;nb.day=st;
+  const size=+$("nbSize").value||2,tm=$("nbTime").value,mn=$("nbMins").value;const st=await loadDay(k);if(k!==$("nbDate").value||tm!==$("nbTime").value||mn!==$("nbMins").value)return;nb.day=st;
   // the tables as they stand at that time: joined for a party at 17:00 can be booked one by one at 19:00
   let us=unitsAt(st,tMin(tm)).map(x=>x.g);
   // a join made for another time can be used again for a big party at this one
-  unitsOf(st.groups).forEach(u=>{if(joinedUp(u)&&!us.some(g=>sameSet(g,u))&&!clashesAt(st,u,tm,"").length)us.push(u)});
+  unitsOf(st.groups).forEach(u=>{if(joinedUp(u)&&!us.some(g=>sameSet(g,u))&&!clashesAt(st,u,tm,"",mn).length)us.push(u)});
   us=us.filter(g=>!allStand(g));
   // one half picked on Free tables (11A) while the pair still stands together then: offer the halves
   if(nb.w&&!nb.join)us=us.flatMap(g=>pairName(g)&&nb.w.length===1&&g.includes(nb.w[0])?g.map(i=>[i]):[g]);
-  const all=us.map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"")}));
+  const all=us.map(g=>({g,cap:seatsOf(g),day:tableDay(st,g),cl:clashesAt(st,g,tm,"",mn)}));
   if(nb.join){   // picking several tables to push together, just for this booking
     const fr=all.filter(x=>!x.cl.length&&(!joinedUp(x.g)||!all.some(y=>y!==x&&y.g.some(i=>x.g.includes(i))))).sort((a,c)=>gname(a.g).localeCompare(gname(c.g),undefined,{numeric:true}));
     nb.w=nb.w&&nb.w.every(i=>fr.some(x=>x.g.includes(i)))?nb.w:null;const w=nb.w||[];
@@ -6128,12 +6148,12 @@ async function nbRefresh(){
   $("nbFreeN").textContent=`${ok.length} free at ${tm} for ${size}`;
   $("nbTables").innerHTML=ok.map(x=>`<button data-w="${x.g.join(",")}" class="${isOn(x.g)?"on":""}${x.cap===best?" best":""}">${esc(gname(x.g))}<small>${x.cap} seats${isBar(x.g[0])?" · bar":""}${around(x)}</small></button>`).join("")+
     busy.map(x=>`<button data-w="${x.g.join(",")}" class="busy${isOn(x.g)?" on":""}">${esc(gname(x.g))}<small>⚠ booked ${esc(x.cl.map(y=>y.b.time).join(", "))}</small></button>`).join("")+(ok.length||busy.length?"":`<div class="note" style="grid-column:1/-1">No single table fits ${size} at that time. Join some for this booking:</div>`)+`<button data-nbjoin="1">🔗<small>join tables</small></button>`;
-  $("nbHint").textContent=ok.length||busy.length?`Green = best fit. Tables are free if their other bookings are ${turnTxt(turnMins())} or more away (change it in Settings). Need tables joined? Press 🔗.`:"";
+  $("nbHint").textContent=ok.length||busy.length?`Green = best fit. ${cleanMins(mn)?`Tables with ${minTxt(cleanMins(mn))} free from ${tm} count as free`:`Tables are free if their other bookings are ${turnTxt(turnMins())} or more away (change it in Settings). Party fine with less? Set “Table for how long”`}. Need tables joined? Press 🔗.`:"";
 }
 function openNewBooking(){
   const t=todayKey();$("nbDate").value=dateKey>=t?dateKey:t;$("nbDate").min=t;
   nbTimes();
-  $("nbSize").innerHTML=sizeOpts();$("nbSize").value="2";
+  $("nbSize").innerHTML=sizeOpts();$("nbSize").value="2";setMins("nbMins",0);
   ["nbName","nbPhone","nbEmail","nbNotes"].forEach(id=>$(id).value="");nb.w=null;nb.join=false;nb.enq=null;$("nbReg").innerHTML="";guestIndex();
   $("bkOv").classList.remove("show");$("nbOv").classList.add("show");nbRefresh();
 }
@@ -6141,7 +6161,7 @@ $("bkNew").onclick=openNewBooking;
 $("nbClose").onclick=()=>$("nbOv").classList.remove("show");
 $("nbBack").onclick=()=>{$("nbOv").classList.remove("show");openBookings();if(!$("bkFree").hidden)bfGo(bfDay)};
 $("nbDate").addEventListener("change",nbDateTimes);
-["nbDate","nbSize","nbTime"].forEach(id=>$(id).addEventListener("change",nbRefresh));
+["nbDate","nbSize","nbTime","nbMins"].forEach(id=>$(id).addEventListener("change",nbRefresh));
 $("nbTables").addEventListener("click",e=>{const j=e.target.closest("[data-nbjoin]");if(j){nb.join=j.dataset.nbjoin==="1";nb.w=null;nbRefresh();return}
   const b=e.target.closest("button[data-w]");if(!b)return;const w=b.dataset.w.split(",").map(Number);
   if(nb.join){const c=nb.w||[],on=w.every(i=>c.includes(i)),nx=on?c.filter(i=>!w.includes(i)):c.concat(w);if(!on&&!mixOk(nx)){toast("Round and square tables can't be joined");return}nb.w=nx.length?nx:null;nbRefresh();return}
@@ -6158,11 +6178,12 @@ $("nbSave").onclick=async()=>{
   const st=k===dateKey?state:await loadDay(k);
   const g=nb.w.slice();const L=leadOf(g);
   const nbk={time:$("nbTime").value,notes:$("nbNotes").value.trim(),guests:[{name,phone:$("nbPhone").value.trim()}],email:em,status:nb.enq?"confirmed":"pending",size:+$("nbSize").value||2,walkin:false,sentOwner:0,sentCustomer:0};
+  if(cleanMins($("nbMins").value))nbk.mins=cleanMins($("nbMins").value);
   if(nb.enq&&enqStore.docs[nb.enq]){nbk.web=true;nbk.enq=true}   // enq: its emails were sent by the enquiry, so the booking emails leave it alone (27 Dec 2026)
     // 21 Dec 2026: a large party that came in online (website or app enquiry) is an online booking: ONLINE badge, and counted as online on the reports
   {const dq=nb.enq&&enqDepOf(enqStore.docs[nb.enq]);if(dq)nbk.dep=dq}
-  const cl=clashesAt(st,g,nbk.time,"");
-  if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. Each booking keeps the table ${turnTxt(turnMins())}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
+  const cl=clashesAt(st,g,nbk.time,"",nbk.mins||0);
+  if(cl.length&&!nb.okClash){ask("Too close to another booking",`${gname(g)} also has ${clashTxt(cl)} that day. ${keepTxt(nbk.mins)}. Book it anyway?`,()=>{nb.okClash=true;$("nbSave").onclick()});return}
   nb.okClash=false;
   placeBooking(st,L,nbk,g);if(k===dateKey)pendBk(L,nbk,g);
   try{await saveDay(k,st)}catch(e){toast("Couldn't save — try again");return}
@@ -8978,7 +8999,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261231085359";const APP_VER=197;   // both stamped by the publish script
+const APP_BUILD="20261231173248";const APP_VER=198;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
