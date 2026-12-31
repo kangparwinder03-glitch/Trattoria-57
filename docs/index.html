@@ -5928,16 +5928,19 @@ setInterval(()=>{if($("listOv").classList.contains("show"))renderList()},30000);
 const dayLabel=k=>{const t=todayKey();if(k===t)return "Today";const tm=new Date(t+"T12:00:00");tm.setDate(tm.getDate()+1);
   if(k===tm.toISOString().slice(0,10))return "Tomorrow";return new Date(k+"T12:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})};
 const addDays=(k,n)=>{const d=new Date(k+"T12:00:00");d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const dayWas=new WeakMap();
 async function loadDay(k){
-  if(k===dateKey)return state;
-  if(db){try{const sn=await db.doc("plan23/"+k).get();return sn.exists?sanitize(clone(sn.data())):defaultState()}catch(e){return loadLocal(k)||defaultState()}}
-  return loadLocal(k)||defaultState();
+  if(k===dateKey)return state;const mk=st=>{dayWas.set(st,clone(st));return st};
+  if(db){try{const sn=await db.doc("plan23/"+k).get();return mk(sn.exists?sanitize(clone(sn.data())):defaultState())}catch(e){return mk(loadLocal(k)||defaultState())}}
+  return mk(loadLocal(k)||defaultState());
 }
 async function saveDay(k,st){
   if(k===dateKey){state=st;render();save();return}
-  try{localStorage.setItem(LK+"p23-"+k,JSON.stringify(st))}catch(e){}
-  if(db){let base=defaultState();try{const sn=await db.doc("plan23/"+k).get();if(sn.exists)base=sanitize(clone(sn.data()))}catch(e){}
-    const patch=planPatch(base,st);if(Object.keys(patch).length){patch.updatedAt=Date.now();await db.doc("plan23/"+k).update(patch)}}
+  const keep=o=>{if(isDirty(k))return;try{localStorage.setItem(LK+"p23-"+k,JSON.stringify(o));localStorage.setItem(LK+"p23sync-"+k,JSON.stringify(o))}catch(e){}};   // both copies together, or neither (31 Dec 2026): one without the other looked like changes still to send
+  if(!db){try{localStorage.setItem(LK+"p23-"+k,JSON.stringify(st))}catch(e){}return}
+  // what this day was when it was opened (loadDay). Only what was changed since goes up, never the whole copy
+  const was=dayWas.get(st),sn=await db.doc("plan23/"+k).get(),now=sn.exists?sanitize(clone(sn.data())):defaultState();
+  const patch=planPatch(was||now,st);if(Object.keys(patch).length){const sent={...patch};patch.updatedAt=Date.now();await db.doc("plan23/"+k).update(patch);dayWas.set(st,clone(st));keep(applyPlanPatch(now,sent))}else keep(now)
 }
 // Every saved day from the cloud. The first time it downloads them all; after that only the days that changed
 // (the list of days grows every day, so downloading it all each time used a lot of data).
@@ -8671,7 +8674,7 @@ function setDate(k){
   const d=new Date(k+"T12:00:00");const today=todayKey();
   $("dateLabel").textContent=k===today?"Today":d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
   setDayBanner();
-  state=loadLocal(k)||defaultState();synced=loadSynced(k)||(Object.keys(state.bookings).length?null:(()=>{const s=clone(state);s._k=k;return s})());if(sheetGroup)closeSheet();if(typeof closeOrder==="function"&&ord)closeOrder();render();subscribe();if(typeof subscribeTickets==="function")subscribeTickets();
+  openSaved(k);if(sheetGroup)closeSheet();if(typeof closeOrder==="function"&&ord)closeOrder();render();subscribe();if(typeof subscribeTickets==="function")subscribeTickets();
 }
 // the date banner: another day, or a special / closed day (📅 Website manager → Special open & closed days)
 function setDayBanner(){const bn=$("dateBanner");if(!bn)return;const k=dateKey,today=todayKey(),d=new Date(k+"T12:00:00"),note=dayNote(k);
@@ -8690,6 +8693,25 @@ function saveLocal(){try{localStorage.setItem(LK+"p23-"+dateKey,JSON.stringify(s
 let synced=null;   // the plan exactly as the cloud last had it ({…, _k: day})
 function loadSynced(k){try{const v=JSON.parse(localStorage.getItem(LK+"p23sync-"+k)||"null");if(v){const s=sanitize(v);s._k=k;return s}}catch(e){}return null}
 function setSynced(s,k){synced=clone(s);synced._k=k}
+// 31 Dec 2026: this device's saved copy of a day can be days old, and must never be sent as if it was news. (At 5am a device moved on to
+// New Year's Eve with an old copy and saved it over the cloud: a cancelled party of 20 came back and three bookings were wiped.)
+// Only a day marked "not all sent yet" has anything to send. Any other copy is just something to show until the cloud's arrives.
+// oldCopy = the day whose unsent changes come from storage: they're checked against the cloud (unsentOnly) before anything is sent.
+let oldCopy="";
+function openSaved(k){state=loadLocal(k)||defaultState();const sv=loadSynced(k);oldCopy="";
+  if(isDirty(k)&&sv){synced=sv;oldCopy=k}
+  else{synced=clone(state);synced._k=k;if(isDirty(k)&&(allBk(state).length||(state.done||[]).length)){synced=null;oldCopy=k}}}
+// the changes in an old copy that are still safe to send: only where the cloud hasn't changed since, and never a booking the cloud
+// already has somewhere else, or has finished with (cancelled, paid, no-show)
+function unsentOnly(mine,was,server){const out={},same=(a,b)=>JSON.stringify(a||null)===JSON.stringify(b||null);
+  const at=(st,k)=>{if(!st)return null;const b=k[0]==="b"?(st.bookings||{})[k.slice(2)]:(st.later||{})[k.slice(2)];return b?(k[0]==="b"?cleanBooking(b):cleanLater(b,k.slice(2))):null};
+  const nm=b=>String(((b.guests||[])[0]||{}).name||"").trim().toLowerCase(),is=(a,b)=>okRef(a.ref)&&okRef(b.ref)?a.ref===b.ref:a.time===b.time&&!!a.walkin===!!b.walkin&&nm(a)===nm(b);
+  for(const k in mine){const m=mine[k];
+    if(/^[bq]:/.test(k)){if(!same(at(was,k),at(server,k)))continue;
+      if(m&&(allBk(server).some(x=>x.ref!==k&&mine[x.ref]===undefined&&is(m,x.b))||(server.done||[]).some(d=>!m.walkin&&is(m,d))))continue}
+    else if(k==="groups"&&!same(was&&was.groups,server.groups))continue;
+    out[k]=m}
+  return out}
 let writing=false,again=false,pendingSnap=null;
 // the cloud's own time on each copy of the floor plan: a copy older than the newest one seen is out of date (live updates can arrive
 // after this tablet has already read a newer copy). Before this, a late copy briefly removed a table just seated here and shut its order screen.
@@ -8701,13 +8723,15 @@ const isDirty=k=>{try{return localStorage.getItem(LK+"p23dirty-"+k)==="1"}catch(
 async function save(){
   try{if(turnTables(state))setTimeout(()=>whenFree(render),0)}catch(e){}
   saveLocal();
-  if(!db||readOnly){if(!db)setStatus("local","This device");return}
+  if(!db||readOnly){if(!db){setStatus("local","This device");if(!readOnly)markDirty(dateKey,true)}return}
   if(pendingSnap&&!dragging){const s=pendingSnap;pendingSnap=null;rebase(s,dateKey);whenFree(render)}   // changes held back while the booking form was open go in first (this saves again if there's anything to send)
   if(writing){again=true;return}
   writing=true;setStatus("saving","Saving…");
   const key=dateKey;markDirty(key,true);
   try{
+    if(oldCopy===key){const sn=await db.doc("plan23/"+key).get();if(key===dateKey&&oldCopy===key){rebase(sn.exists?sanitize(clone(sn.data())):defaultState(),key);whenFree(render)}}   // unsent changes from storage: checked against the cloud first
     if(!synced||synced._k!==key){const sv=loadSynced(key);if(sv)synced=sv;else{const sn=await db.doc("plan23/"+key).get();setSynced(sn.exists?sanitize(clone(sn.data())):defaultState(),key)}}
+    if(key!==dateKey){writing=false;again=false;save();return}   // the day was changed while waiting: what's on screen now is another day's plan (this day's changes stay marked unsent)
     const base=synced,patch=planPatch(base,state);
     if(Object.keys(patch).length){patch.updatedAt=Date.now();await db.doc("plan23/"+key).update(patch);if(synced===base){setSynced(applyPlanPatch(base,patch),key);saveLocal()}}
     setStatus("live","Saved · live");if(!again)markDirty(key,false);
@@ -8725,11 +8749,12 @@ async function save(){
 function rebase(server,key){let mine;
   if(synced&&synced._k===key)mine=planPatch(synced,state);
   else{mine={};const A=server.bookings||{};for(const id in state.bookings||{})if(!A[id])mine["b:"+id]=clone(state.bookings[id]);const Q=server.later||{};for(const id in state.later||{})if(!Q[id])mine["q:"+id]=clone(state.later[id])}   // don't know what the cloud had: keep only tables this tablet added
+  if(oldCopy===key){mine=unsentOnly(mine,synced&&synced._k===key?synced:null,server);oldCopy=""}
   // a booking changed here whose pre-order or deposit was changed on another tablet meanwhile: keep theirs, or this tablet's older copy wipes it
   for(const k in mine){const m=mine[k];if(!/^[bq]:/.test(k)||!m)continue;const f=st=>st&&(allBk(st).find(x=>preIs(preWhoIs(m),x.b))||{}).b,sv=f(server),bs=f(synced&&synced._k===key?synced:null);if(!sv||!bs)continue;
     for(const q of ["pre","dep"])if(JSON.stringify(m[q])===JSON.stringify(bs[q])&&JSON.stringify(sv[q])!==JSON.stringify(bs[q])){if(sv[q])m[q]=clone(sv[q]);else delete m[q]}}
   setSynced(server,key);
-  let n=Object.keys(mine).length;state=n?applyPlanPatch(server,mine):clone(server);try{n+=checkBkPend()}catch(e){}saveLocal();if(n&&!writing)save();else if(n)again=true}
+  let n=Object.keys(mine).length;state=n?applyPlanPatch(server,mine):clone(server);try{n+=checkBkPend()}catch(e){}saveLocal();if(n&&!writing)save();else if(n)again=true;else if(!writing)markDirty(key,false)}
 function applySnapshotLater(){if(pendingSnap&&!dragging&&!$("sheetOv").classList.contains("show")){const s=pendingSnap;pendingSnap=null;rebase(s,dateKey);afterRemote()}}
 // a change from another tablet held back while the booking form was open is never left waiting (the app used to re-download everything every 20s, which hid this)
 setInterval(applySnapshotLater,3000);
@@ -8953,7 +8978,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261230134651";const APP_VER=196;   // both stamped by the publish script
+const APP_BUILD="20261231085359";const APP_VER=197;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
