@@ -60,7 +60,7 @@
 //                           and the owner, and the till puts it on the party's booking so it comes off the bill
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, reminderMail, send, webBookings, REDUCED, takeawayMail, type MailDeps } from "./mail.ts";
+import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, nyeMail, reminderMail, send, webBookings, REDUCED, takeawayMail, type MailDeps } from "./mail.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -765,6 +765,31 @@ async function remind(b: Doc) {
   const m = reminderMail({ name, date, time, size, pp, link, ref: String(bk?.ref || ""), phone, tomorrow: date === ymd(ukParts(Date.now() + 864e5)) });
   const sent = await send(mailDeps, { to: String((bk || q)!.email).trim(), reply: s(main?.ownerEmail, 80), ...m });
   return json({ ok: sent, sent, link, ...info });
+}
+
+// ---------- the New Year's Eve email, sent by hand once (owner, 31 Dec 2026) ----------
+// POST {a:"nye", k, n, send}. Only whoever holds the key can use it, on 31 December 2026 only. Without send:true it only lists who
+// would get it. With it, n must be the number of people in that list. Each address gets it once, however often this is called.
+const NYE_HASH = "7c8336116ae5c92c9e164fb9d14faac77d94fb0b518b2c4bf38933115c37d184", NYE_DAY = "2026-12-31";
+async function nye(b: Doc) {
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s(b.k, 100))))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  if (ymd(ukParts(Date.now())) !== NYE_DAY || !sameStr(hash, NYE_HASH)) return fail("unknown", 404);
+  const [plan, main] = await Promise.all([getDoc("plan23", NYE_DAY), getDoc("settings", "main")]);
+  const seen = new Set<string>(), list: Doc[] = [];
+  for (const { b: bk, active } of webBookings(plan)) {
+    const to = String(bk.email || "").trim(), em = to.toLowerCase();
+    if (!active || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) || seen.has(em) || bk.status !== "confirmed") continue;
+    seen.add(em); list.push({ to, name: String(bk.guests?.[0]?.name || "").trim(), date: NYE_DAY, time: String(bk.time), size: +bk.size || 0 });
+  }
+  if (b.send !== true) return json({ ok: true, sent: 0, key: !!env("RESEND_API_KEY"), list });
+  if (list.length !== +b.n) return fail(`the list is now ${list.length}`);
+  const out: Doc[] = [];
+  for (const x of list) {
+    if (!(await claim("mailed", `nye-${NYE_DAY}-${x.to.toLowerCase().replace(/[^a-z0-9]/g, "")}`, { kind: "nye", date: NYE_DAY, at: Date.now() }))) { out.push({ name: x.name, r: "already sent" }); continue; }
+    out.push({ name: x.name, r: (await send(mailDeps, { to: x.to, reply: s(main?.ownerEmail, 80), ...nyeMail(x as { name: string; date: string; time: string; size: number }) })) ? "sent" : "failed" });
+    await new Promise((r) => setTimeout(r, 600));   // Resend takes 2 a second
+  }
+  return json({ ok: out.every((o) => o.r !== "failed"), sent: out.filter((o) => o.r === "sent").length, out });
 }
 
 // ---------- the handlers ----------
@@ -1687,6 +1712,7 @@ Deno.serve(async (req) => {
     if (b.a === "req") return json({ ok: true, ...(await appRequestMail(mailDeps, s(b.id, 30))) });
     if (b.a === "bk") return json({ ok: true, ...(await bookingMail(mailDeps, s(b.d, 10))) });
     if (b.a === "remind") return await remind(b);
+    if (b.a === "nye") return await nye(b);
     if (b.a === "enq") return json({ ok: true, ...(await enquiryMail(mailDeps, s(b.id, 30))) });
     return fail("unknown", 404);
   } catch (e) {

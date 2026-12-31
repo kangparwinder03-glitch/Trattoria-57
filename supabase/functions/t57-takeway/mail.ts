@@ -17,6 +17,7 @@
 // The domain trattoria57.co.uk must be verified in Resend (3 DNS records in GoDaddy).
 
 import { JANUARY_MENU_JPG } from "./january-menu.ts";
+import { LOGO_PNG } from "./logo.ts";
 
 type Doc = Record<string, any>;
 export type MailDeps = {
@@ -508,4 +509,25 @@ export async function takeawayMail(deps: MailDeps, o: Doc, email: string) {
       p(`Anything wrong? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a>.`),
     ]),
   });
+}
+
+// ---------- New Year's Eve, 31 December 2026: "see you tonight" to everyone booked with an email (sent once, by hand) ----------
+export function nyeMail(x: { name: string; date: string; time: string; size: number }) {
+  const w = x.name.trim().split(/\s+/), titled = /^(mr|mrs|ms|miss|dr)\.?$/i.test(w[0] || ""), cap = (t: string) => t.charAt(0).toUpperCase() + (t === t.toUpperCase() ? t.slice(1).toLowerCase() : t.slice(1));
+  const first = (titled ? w : w.slice(0, 1)).map(cap).join(" ");
+  const c = (html: string) => p(html).replace('style="', 'style="text-align:center;');
+  const line = (k: string, v: string) => `<div style="font-size:16px;line-height:1.7;text-align:center"><span style="color:#6b6058">${esc(k)}:</span> ${esc(v)}</div>`;
+  return {
+    subject: "See you tonight! Let's celebrate New Year's Eve at Trattoria 57",
+    html: page(`Let's get ready to celebrate${first ? ", " + first : ""}!`, [
+      c("New Year's Eve is here, and we can't wait to see you tonight. Your table is booked:"),
+      `<div style="margin:6px 0 18px">${line("When", `Tonight, ${longDate(x.date)}, at ${t12(x.time)}`)}${line("Party", guests(x.size))}${line("Name", x.name)}</div>`,
+      `<div style="border-top:2px solid #b3261e;border-bottom:2px solid #b3261e;text-align:center;padding:14px 8px;margin:4px 0 16px"><div style="font-size:14px;letter-spacing:2px;color:#6b6058">OUR NEW YEAR'S EVE OFFER</div><div style="font-size:30px;color:#b3261e;margin:4px 0">£25</div><div style="font-size:16px;line-height:1.4">Any starter, pasta or pizza, and dessert</div></div>`,
+      c("So come hungry, bring your party spirit, and let's see out 2026 together with good food and good company."),
+      c(`Running late, or has your party size changed? Call us on <a href="tel:${R.tel.replace(/\s/g, "")}" style="color:#b3261e">${R.tel}</a> or reply to this email. Please tell us about any allergies when you arrive.`),
+      c("Buon anno, and see you tonight!<br>Everyone at Trattoria 57"),
+    ]).replace(/<div style="text-align:center;letter-spacing:4px[^]*?<\/span><\/div>/, `<div style="text-align:center"><img src="cid:t57-logo" alt="Trattoria 57, Italian Kitchen &amp; Bar" width="240" style="width:240px;max-width:70%;height:auto;border:0"></div>`)
+      .replace("<h1 style=\"", "<h1 style=\"text-align:center;"),
+    attachments: [{ filename: "trattoria57-logo.png", content: LOGO_PNG, content_id: "t57-logo" }],
+  };
 }
