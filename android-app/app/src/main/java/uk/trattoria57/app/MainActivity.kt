@@ -88,6 +88,34 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
         override fun run() { Updater.check(this@MainActivity, false) { say(it) }; main.postDelayed(this, 30 * 60_000L) }
     }
 
+    // ---- frozen page: ask the till to answer every 10 seconds; 4 misses in a row and it's reloaded ----
+    private var missed = 0
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, 10_000)
+            val w = web ?: return
+            // A question box (like "Guest name") rightly pauses the page, and so does another app on top: don't count those.
+            if (!hasWindowFocus()) { missed = 0; return }
+            if (missed >= 4) { missed = 0; unfreeze(w); return }
+            missed++
+            w.evaluateJavascript("1") { if (web === w) missed = 0 }
+        }
+    }
+
+    private fun unfreeze(w: WebView) {
+        say("The till stopped responding, so it's being reloaded")
+        // stopping the page's engine lands in onRenderProcessGone below, which rebuilds the page
+        if (Build.VERSION.SDK_INT >= 29 && w.webViewRenderProcess?.terminate() == true) return
+        rebuild(w)
+    }
+
+    private fun rebuild(old: WebView) {
+        if (web !== old) return
+        val last = old.url
+        frame.removeView(old); old.destroy(); web = null; missed = 0
+        main.post { if (!isDestroyed && web == null) { makeWeb(null, last?.takeIf { isOurs(it) } ?: HOME) } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         live?.let { it.replaced = true; it.finishAndRemoveTask() }
@@ -125,12 +153,13 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
         KeepAlive.start(this)
         nextStep()
         main.postDelayed(updateTick, 60_000L)
+        main.postDelayed(heartbeat, 30_000L)
     }
 
     private fun adbOn() = try { Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1 } catch (_: Exception) { false }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun makeWeb(state: Bundle?) {
+    private fun makeWeb(state: Bundle?, start: String = HOME) {
         val w = WebView(this)
         web = w
         w.setBackgroundColor(Color.parseColor("#f4ecdc"))
@@ -174,14 +203,12 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
             }
             // If the page's engine crashes or Android reclaims it, rebuild it and carry on (instead of the app closing).
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                val last = view.url
-                frame.removeView(view); view.destroy(); web = null
-                main.post { makeWeb(null); web?.loadUrl(last?.takeIf { isOurs(it) } ?: HOME) }
+                rebuild(view)
                 return true
             }
         }
         frame.addView(w, 0, FrameLayout.LayoutParams(-1, -1))
-        if (state == null || w.restoreState(state) == null) w.loadUrl(HOME)
+        if (state == null || w.restoreState(state) == null) w.loadUrl(start)
     }
 
     private fun noPage() {

@@ -51,7 +51,7 @@ def js(code):
     s = re.findall(r"webview_devtools_remote_\d+", sh("cat /proc/net/unix"))[0]
     adb("forward", "tcp:9222", "localabstract:" + s)
     pg = [p for p in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=8)) if p["type"] == "page"][0]
-    ws = websocket.create_connection(pg["webSocketDebuggerUrl"], suppress_origin=True, timeout=30)
+    ws = websocket.create_connection(pg["webSocketDebuggerUrl"], suppress_origin=True, timeout=12)
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": code, "returnByValue": True, "awaitPromise": True}}))
     while True:
         m = json.loads(ws.recv())
@@ -107,6 +107,26 @@ if not OLD:
 # --- a report download ---
 js("(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['hello'],{type:'application/pdf'}));a.download='T57 test.pdf';document.body.appendChild(a);a.click();a.remove();return 1})()")
 check("a report is saved on the tablet", wait(lambda: find("Saved in this tablet"), 10) and "T57 test.pdf" in sh("ls /sdcard/Download")); shot("saved"); tap("^Close$")
+# --- freezes and crashes: each time the till must come back by itself ---
+def breaks(how):   # breaks the page without waiting for an answer
+    s = re.findall(r"webview_devtools_remote_\d+", sh("cat /proc/net/unix"))[0]; adb("forward", "tcp:9222", "localabstract:" + s)
+    pg = [p for p in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=8)) if p["type"] == "page"][0]
+    ws = websocket.create_connection(pg["webSocketDebuggerUrl"], suppress_origin=True, timeout=8); ws.send(json.dumps({"id": 1, **how})); time.sleep(1.5)
+    try: ws.close(timeout=1)
+    except Exception: pass
+FRESH = "(%s) && !window.__old" % LOGIN
+js("window.__old=1"); t0 = time.time(); breaks({"method": "Runtime.evaluate", "params": {"expression": "setTimeout(()=>{for(;;){}},300)"}})
+time.sleep(5); stuck = False
+try: js("1")
+except Exception: stuck = True
+check("the page is really frozen", stuck)
+check("a frozen till reloads by itself", wait(lambda: js(FRESH), 100), f"after about {round(time.time()-t0)}s"); shot("after-freeze")
+js("window.__old=1"); time.sleep(50); check("a healthy till is never reloaded", js("window.__old") == 1)
+breaks({"method": "Page.crash"}); check("a crashed page reloads by itself", wait(lambda: js(FRESH), 60)); shot("after-page-crash")
+p0 = sh("pidof " + PKG).strip(); sh("am crash " + PKG); time.sleep(6); shot("app-crashed"); tap("close app|^close$|^ok$", 4); confirm_pinning()
+check("a crashed app opens again by itself", wait(lambda: PKG in top() and sh("pidof " + PKG).strip() not in ("", p0) and js(LOGIN), 60), f"lock {state()}"); adb("logcat", "-b", "crash", "-c")
+if OLD: close_old()
+confirm_pinning(); check("locked again after the crash", state() != "NONE", state())
 # --- PIN and menu ---
 hold(); check("holding the corner asks for the PIN", find("Enter the tablet")); shot("ask-pin")
 pin("1111"); check("a wrong PIN is refused", find("Wrong PIN") and state() != "NONE"); pin("5757")
