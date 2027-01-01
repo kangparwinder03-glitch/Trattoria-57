@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 
 /**
@@ -80,6 +82,13 @@ class KeepAlive : Service() {
             wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(mode, "t57:app").apply { setReferenceCounted(false); acquire() }
         } catch (_: Exception) {}
         running = true
+        // No intent: Android restarted this by itself after the whole app died. If the till hasn't come back, open it.
+        if (intent == null && getSharedPreferences("t57", MODE_PRIVATE).getBoolean("open", false)) Handler(Looper.getMainLooper()).postDelayed({
+            if (!MainActivity.isOpen()) {
+                try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                Handler(Looper.getMainLooper()).postDelayed({ if (!MainActivity.isOpen()) reopenNotice(this, "Trattoria 57 was closed", "Tap to open it again", true) }, 4000)
+            }
+        }, 3000)
         return START_STICKY
     }
 

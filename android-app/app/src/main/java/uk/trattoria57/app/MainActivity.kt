@@ -62,6 +62,7 @@ class MainActivity : Activity() {
         private var live: MainActivity? = null
         fun isOpen() = live != null
         private var toldOld = false
+        private var crashSet = false
         private const val ASK_NOTIF = 1; private const val ASK_STEP = 2; private const val ASK_FILE = 3
         /** The website saves reports with a download link; a WebView can't save those itself, so hand the file to the app. */
         private const val SAVE_JS = """(function(){if(window.__t57dl)return;window.__t57dl=1;document.addEventListener('click',function(e){
@@ -118,6 +119,7 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        comeBackAfterCrash()
         live?.let { it.replaced = true; it.finishAndRemoveTask() }
         live = this
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -154,6 +156,19 @@ f.onload=function(){T57App.saveFile(String(f.result).split(',')[1]||'',n,b.type|
         nextStep()
         main.postDelayed(updateTick, 60_000L)
         main.postDelayed(heartbeat, 30_000L)
+    }
+
+    /** A fault in the app: close at once instead of showing "has stopped", so Android opens the till again. Twice in a minute: let Android deal with it. */
+    private fun comeBackAfterCrash() {
+        if (crashSet) return
+        crashSet = true
+        val usual = Thread.getDefaultUncaughtExceptionHandler(); val p = applicationContext.getSharedPreferences("t57", MODE_PRIVATE)
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            val now = System.currentTimeMillis(); val again = now - p.getLong("crashAt", 0) in 0..60_000
+            p.edit().putLong("crashAt", now).commit()
+            android.util.Log.e("T57", "app fault", e)
+            if (again && usual != null) usual.uncaughtException(t, e) else android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     private fun adbOn() = try { Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1 } catch (_: Exception) { false }

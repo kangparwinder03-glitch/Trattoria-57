@@ -125,7 +125,7 @@ js("window.__old=1"); time.sleep(50); check("a healthy till is never reloaded", 
 breaks({"method": "Page.crash"}); check("a crashed page reloads by itself", wait(lambda: js(FRESH), 60)); shot("after-page-crash")
 def app_pid(): return sh("pidof " + PKG).strip()
 def back(p0): return PKG in top() and app_pid() not in ("", p0) and js(LOGIN)
-def why(p0): return f"process {p0} -> {app_pid()}, lock {state()}, front: {top()[-90:]}, windows: {re.findall(r'(?:text)=.([^=]{3,40}?). resource', ui())[:6]}"
+def why(p0): return f"process {p0} -> {app_pid()}, lock {state()}, front: {re.sub(r'\s+', ' ', top())[-120:]}, windows: {re.findall(r'(?:text)=.([^=]{3,40}?). resource', ui())[:6]}"
 adb("root"); time.sleep(4); adb("wait-for-device")
 # the whole app dies at once (what happens when a tablet runs out of memory)
 p0 = app_pid(); print("kill:", sh(f"kill -9 {p0}")); t0 = time.time()
@@ -145,9 +145,13 @@ tap("Tablet settings"); time.sleep(3); check("menu opens the tablet settings", "
 sh("input keyevent 3"); time.sleep(3); confirm_pinning(); check("Home comes back to the till and locks it", PKG in top() and state() != "NONE", state())
 hold(); pin("5757"); tap("Leave the till"); time.sleep(2); check("the menu can leave the till", PKG not in top(), top())
 # --- restart ---
-reboot(); shot("after-restart"); close_old()
+reboot(); adb("root"); time.sleep(3); shot("after-restart"); close_old()
 check("the till opens by itself after a restart", wait(lambda: PKG in top(), 60), top()); confirm_pinning()
 check("locked again after the restart", wait(lambda: state() != "NONE", 15), state()); check("till page loads after the restart", wait(lambda: js(LOGIN), 90))
+p0 = app_pid(); sh(f"kill -9 {p0}"); t0 = time.time()
+check("killed after a restart: opens again by itself", wait(lambda: back(p0), 60), f"{round(time.time()-t0)}s, " + why(p0))
+if OLD: close_old()
+confirm_pinning()
 # --- full lock (device owner) ---
 print(sh(f"dpm set-device-owner {PKG}/.AdminReceiver")); reboot(); close_old(); check("full lock is on after a restart", wait(lambda: PKG in top() and state() == "LOCKED", 60), state()); shot("full-lock-restart")
 hold(); pin("5757"); 
