@@ -266,6 +266,7 @@ textarea{resize:vertical;min-height:44px}
 .collph{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #cbbd9c;border-radius:12px;padding:10px 14px;margin:4px 0 8px;font-size:15px}
 .collph b{font-size:22px;letter-spacing:.5px;font-variant-numeric:tabular-nums}
 .collph.none{color:#8a7d62;border-style:dashed}
+.sheet:has(.bkask) .sh-foot .btn{flex:1}.bkask{margin-top:12px;max-height:38vh;overflow:auto;border:1px solid #d9cfb3;border-radius:12px;padding:4px 12px}.bkask>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:8px 0;font-size:15px;font-weight:600}.bkask>div+div{border-top:1px solid #d9cfb3}.bkask>.sub{padding-left:16px;font-weight:400}.bkask i{display:block;font-weight:400;font-size:13px;opacity:.75}.bkask b{flex:none;color:#b3261e;font-size:13px}.bkwarn{margin:10px 0 2px;color:#b3261e;font-weight:600;font-size:14px}
 #confTip:empty{display:none}#confTip{padding:0 18px 6px}
 .tiprow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px}
 .tiprow button{border:1px solid #d9cfb3;background:#fff;border-radius:10px;padding:10px 4px;font-weight:700;font-size:15px;color:var(--ink)}
@@ -4167,8 +4168,25 @@ function openOrder(id,tab,preRef){   // preRef "q:<id>": pre-order food for a la
   if(preRef&&bkRef(state,preRef))startPre(preRef);
   else{const b=state.bookings[L];if(b&&!b.walkin&&dateKey>todayKey())startPre("b:"+L)}   // a booking on a later day: the order is a pre-order
   sheetGroup=g;render();
-  $("ordOv").classList.add("show");renderOrder();
+  $("ordOv").classList.add("show");renderOrder();askBasket();
 }
+// ---- something left in the basket (owner, 1 Jan 2027) ----
+// a dish typed in on this tablet but never sent used to sit there quietly, then went out (and on the bill) with the next thing added.
+// Now opening a table or takeaway with food still in its basket asks first: carry on, or clear it. An order screen left open
+// with food in it asks the same when somebody comes back to it.
+const BASKET_IDLE=5*60000;let basketTouch=0;
+function basketSent(x){const same=[];let q=0;ordTickets().forEach(t=>{if(t.hold||t.rejected)return;t.items.forEach(y=>{if(!y.v&&y.n===x.n&&(y.g||"")===(x.g||"")){q+=y.q;same.push(t.createdAt)}})});
+  return q>=x.q?Math.max(...same):0}   // as many already on the bill: when the last of them went
+function askBasket(){basketTouch=Date.now();if(!ord||ord.pre)return false;const c=cart();if(!c.length)return false;
+  const lead=ord.lead,n=c.filter(x=>!x.of).reduce((a,x)=>a+x.q,0),where=ord.pickup?(ord.walk?"Bar walk-up #":"Takeaway #")+ord.pno:gname(curGroup()),L=c.map(x=>[x,basketSent(x)]),dup=L.some(y=>y[1]);
+  ask("There's something in the basket",`${where}: ${n} item${n===1?"":"s"} added on this tablet but not sent. Do you want to continue or clear the basket?`,()=>{
+    if(!ord||ord.lead!==lead||ord.pre||cart()!==c)return;carts[lead]=[];keepCarts();ord.note="";ord.fromPre=0;ord.pop=null;ord.review=false;renderOrder();toast("Basket cleared")});
+  $("confTip").innerHTML=`<div class="bkask">${L.map(([x,at])=>`<div${x.of?' class="sub"':""}><span>${x.q}× ${esc(x.n)}${x.g?` · 👤 ${esc(x.g)}`:""}${x.note?`<i>${esc(x.note)}</i>`:""}</span>${at?`<b>Already sent ${timeOf(at)}</b>`:""}</div>`).join("")}</div>${dup?`<p class="bkwarn">⚠ Some of this is already on the bill. Sending it again charges for it again.</p>`:""}`;
+  $("confNo").textContent="Continue";$("confYes").textContent="🗑 Clear basket";return true}
+["pointerdown","click"].forEach(ev=>$("ordOv").addEventListener(ev,e=>{if(e.target===$("ordOv")||e.target.closest("#oClose"))return;
+  const idle=basketTouch&&Date.now()-basketTouch>BASKET_IDLE;basketTouch=Date.now();
+  if(idle&&askBasket()){e.stopPropagation();e.preventDefault();if(ev==="pointerdown")swallowClicks(500)}},true));
+$("ordOv").addEventListener("input",()=>{basketTouch=Date.now()},true);
 function curGroup(){if(ord&&ord.pickup)return [];return groupsOf(state.tables).find(g=>g.includes(ord.lead))||[ord.lead]}
 function pickupActive(pno){return tickets.filter(t=>t.pickup&&t.pno===pno&&!t.closed)}
 function ordTickets(){return ord&&ord.pickup?pickupActive(ord.pno):activeFor(curGroup())}
@@ -4185,7 +4203,7 @@ function openPickup(pno,tab){
   const pool=pno?[pno]:pickupPool(),p=pool[0];const ex=tickets.find(t=>t.pickup&&t.pno===p);
   if(!pno){delete carts["P"+p]}cartOwner["P"+p]="pickup";   // a brand-new pickup always starts with an empty basket
   ord={pickup:true,pno:p,lead:"P"+p,tab:tab||"menu",cat:firstFood(),review:false,pname:ex?ex.pname:"",pphone:ex?ex.pphone:"",walk:!!(ex&&ex.walk),pat:ex?ex.pat||"":"",patOk:!!ex};   // patOk: Now or a time was actually picked
-  sheetGroup=null;$("ordOv").classList.add("show");renderOrder();
+  sheetGroup=null;$("ordOv").classList.add("show");renderOrder();askBasket();
   if(!pno){const o=ord;o.fresh=true;o.pnoClaim=claimNo("pno",pool).then(n=>{o.pnoClaim=null;renumber(o,n)})}
 }
 // another tablet or a website order got this takeaway number a moment earlier: move the basket over to the number this tablet was given.
@@ -4832,7 +4850,7 @@ $("oFoot").addEventListener("click",async e=>{if(Date.now()<footLockUntil){e.sto
     if(sendBusy||cart()!==c)return;   // two taps waiting on the same takeaway number: only the first one sends
     sendBusy=true;try{
     const no0=tickets.reduce((m,t)=>Math.max(m,t.no||0),0)+1;bt.disabled=true;
-    const lead0=ord.lead,no=await claimNo("no",Array.from({length:30},(_,i)=>no0+i)).finally(()=>{bt.disabled=false});if(!ord||ord.lead!==lead0)return;
+    const lead0=ord.lead,no=await claimNo("no",Array.from({length:30},(_,i)=>no0+i)).finally(()=>{bt.disabled=false});if(!ord||ord.lead!==lead0){toast(`⚠ ${gname(g)||"That order"} was NOT sent: the screen was closed too soon. It's still in the basket`,6000);return}
     const first=!ordTickets().length&&!ord.pickup;let coversLeft=first?(ord.covers||0):0;
     const preDone=(()=>{const bb=!ord.pickup&&state.bookings[leadOf(curGroup())];return bb&&bb.pre&&bb.pre.pv&&bb.pre.pv===bb.pre.ver?bb.pre.ver:0})();   // the pre-order already printed in the kitchen
     const silentPre=x=>preDone&&x.fp===preDone;
@@ -8999,7 +9017,7 @@ async function goLive(){
 }
 
 // ---------- auto-update (website only): checks for a newer published version and refreshes ----------
-const APP_BUILD="20261231173248";const APP_VER=198;   // both stamped by the publish script
+const APP_BUILD="20270101113147";const APP_VER=199;   // both stamped by the publish script
 function buildWhen(b){const m=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/.exec(b||"");if(!m)return "";
   const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
 async function latestVer(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;return await r.json()}catch(_){return null}}
