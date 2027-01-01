@@ -1,0 +1,39 @@
+name: Double charge look (read-only, encrypted)
+# Reads the 31 Dec 2026 orders so the owner's double-charged bill can be traced. Phones and emails are taken out.
+# The result is ENCRYPTED with tools/double-charge-pub.pem because this repo's logs are public. Nothing is written.
+on:
+  push:
+    branches: ["claude/double-charge-look"]
+    paths: ["tools/double-charge.txt"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and encrypt
+        env:
+          T57_EMAIL: ${{ secrets.T57_EMAIL }}
+          T57_PASSWORD: ${{ secrets.T57_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, gzip, urllib.request
+          BASE = "https://uzrkewizkqdnqpovwune.supabase.co"; KEY = "sb_publishable_Hix2EgA_xpjxMYFvmarVIQ_Hj0qx3YM"
+          def call(url, data=None, headers={}):
+              req = urllib.request.Request(BASE + url, data=json.dumps(data).encode() if data is not None else None,
+                                           headers={"apikey": KEY, "Content-Type": "application/json", **headers})
+              with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read() or b"null")
+          tok = call("/auth/v1/token?grant_type=password", {"email": os.environ["T57_EMAIL"], "password": os.environ["T57_PASSWORD"]})["access_token"]
+          A = {"Authorization": "Bearer " + tok}
+          T = call("/rest/v1/t57_docs?coll=eq.tickets&data->>date=eq.2026-12-31&select=id,updated_at,data&order=id.asc&limit=1000", headers=A)
+          for r in T:
+              for k in ("pphone", "pemail", "email", "addr"): (r["data"] or {}).pop(k, None)
+          with gzip.open("out.json.gz", "wt", encoding="utf-8") as f: json.dump(T, f)
+          PY
+          openssl rand -hex 32 > k.txt
+          openssl pkeyutl -encrypt -pubin -inkey tools/double-charge-pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out key.enc
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in out.json.gz -out out.enc -pass file:k.txt
+          rm k.txt out.json.gz
+          echo "KEYENC:$(base64 -w0 key.enc)"
+          base64 -w 4000 out.enc | sed 's/^/OUTENC:/'
