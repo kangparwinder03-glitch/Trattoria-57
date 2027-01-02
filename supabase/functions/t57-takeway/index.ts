@@ -14,6 +14,8 @@
 //   POST (from Stripe)        → payment confirmed → the order goes to the till
 //   POST {a:"pts",code}       → the app card's loyalty points (when ⭐ Loyalty points is on in the App manager): balance,
 //                               whether the welcome offer is used, the rewards and the card's history. Points are added at the till.
+//   GET  ?a=pass&code=…       → the loyalty card for Apple Wallet (a .pkpass file); /wallet/v1/… is Apple's own service that keeps it up
+//                               to date, ?a=walletcsr the signing request for the Wallet certificate (wallet.ts, website/WALLET-SETUP.md)
 //   POST {a:"apple",token,name?} → Sign in with Apple (the app): the customer's account (coll "accounts": name, phone,
 //                               email, delivery address), a sign-in key for this phone, and their loyalty card if they have one
 //   POST {a:"acct",key,p}     → save the signed-in customer's details        POST {a:"logout",key} → forget this phone's key
@@ -61,6 +63,7 @@
 // Deploy with JWT verification OFF (Stripe can't send a Supabase login): supabase functions deploy t57-takeway --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { appRequestMail, bookingMail, bookingText, depositAmount, depositMail, enquiryMail, nyeMail, reminderMail, send, webBookings, REDUCED, takeawayMail, type MailDeps } from "./mail.ts";
+import { walletCsr, walletPass, walletReady, walletService, walletSync, type CardNow, type WalletDeps } from "./wallet.ts";
 
 // Secrets typed by hand in the Supabase dashboard can end up named "stripe_secret_key" or similar, so match the name loosely,
 // and for the two Stripe secrets fall back to any secret whose value has Stripe's own prefix.
@@ -896,7 +899,8 @@ async function menu() {
   else if (!dsl.slots.some((x) => !x.full)) dwhy = "There are no delivery times left today.";
   const del = { on: dc.on, open: dc.on && !dwhy, why: dwhy, bands: dc.bands, radius: dc.radius, min: dc.min, free: dc.free, lead: dc.lead, slots: dsl?.slots || [] };
   const apay = card ? applePk() : "";
-  return json({ ok: true, open: !why, why, lim: { ...REDUCED, names: lim }, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers.filter((o) => !hideXmas(o.n)), done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
+  const wal = await walletReady(walletDeps).catch(() => false);          // show "Add to Apple Wallet" on the loyalty card
+  return json({ ok: true, open: !why, why, ...(wal ? { wal } : {}), lim: { ...REDUCED, names: lim }, del, ...(apay ? { apay } : {}), cats, extra, addons, halves: m.halves, deals, offers: m.offers.filter((o) => !hideXmas(o.n)), done: m.done, alg: m.alg, slots: sl.slots, busy: cfg.busy, card, cash, cap: cfg.cap, tko: cfg.tko, loy: cfg.loy, loyEv: cfg.loyEv, pts: ptsCfg(appDoc), app: appCfg(appDoc), web: webCfg(webDoc), bot: env("TURNSTILE_SITE_KEY") || "" });
 }
 
 // delivery quote for the app's checkout: { mi, fee } for this address, or a message why not
@@ -1185,8 +1189,9 @@ async function forget(b: Doc) {
       ...(d.ph ? { fpP: await cardFp("ph", String(d.ph)) } : d.fpP ? { fpP: d.fpP } : {}),
       ...(d.apple ? { fpA: await cardFp("apple", String(d.apple)) } : d.fpA ? { fpA: d.fpA } : {}) });
   }
-  // the points record keeps the scans and points, without the name
+  // the points record keeps the scans and points, without the name; Apple Wallet sign-ups for the card go
   for (const c of codes) {
+    await sb.from("t57_docs").delete().eq("coll", "walletreg").filter("data->>code", "eq", c);
     for (const coll of ["loylog", "loybill"]) {
       const { data: rows } = await sb.from("t57_docs").select("id,data").eq("coll", coll).filter("data->>code", "eq", c).limit(1000);
       for (const r of rows || []) if (r.data?.name) { const { name: _n, ...rest } = r.data; await putDoc(coll, r.id, rest); }
@@ -1377,6 +1382,7 @@ async function rescue() {
     const since = +now?.placingSince || +now?.placingAt || +now?.at || 0;
     if (now?.status === "placing" && Date.now() - since > 3 * 60e3) await stuckAlert(r.id, now).catch((e) => console.error("stuck alert", e));
   }
+  await walletSync(walletDeps).catch((e) => console.error("wallet sync", e));   // cards in Apple Wallet whose points changed
 }
 async function stuckAlert(id: string, o: Doc) {
   if (await getDoc("claims", "stuck-" + id)) return;   // already emailed about this order
@@ -1674,17 +1680,36 @@ async function bkSms(b: Doc) {
   return ok ? json({ ok: true, to: "•••• " + ukMobile(phone).slice(-3) }) : fail("The text didn't go. Please check the number.");
 }
 
+// ---------- the loyalty card in Apple Wallet (wallet.ts) ----------
+// what the card says right now: the same numbers the app's My 57 shows
+async function cardNow(code: string): Promise<CardNow | null> {
+  const [card, p, appDoc, cfg] = await Promise.all([getDocStrict("loyalty", code), getDocStrict("loypts", code), getDocStrict("settings", "app"), loadCfg()]);
+  if (!card) return null;
+  const pc = ptsCfg(appDoc);
+  return { code, name: card.off ? "" : s(card.name, 40), off: !!card.off, pct: cfg.loy, on: pc.on, per: pc.per, rw: pc.rw, bal: Math.max(0, Math.round(+(p?.bal) || 0)), wel: !!(p?.wel) || +card.uses > 0 };
+}
+const walletDeps: WalletDeps = {
+  sb, secret: env("SUPABASE_SERVICE_ROLE_KEY"), base: env("SUPABASE_URL").replace(/\/$/, "") + "/functions/v1/t57-takeway", site: "https://trattoria57.co.uk",
+  getDoc: getDocStrict, putDoc, claim, cardNow,
+  // (settings/main is read strictly first: a database hiccup must not look like a changed loyalty %)
+  rules: async () => { await getDocStrict("settings", "main"); const [cfg, appDoc] = await Promise.all([loadCfg(), getDocStrict("settings", "app")]); return [cfg.loy, ptsCfg(appDoc)]; },
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     if (req.headers.get("stripe-signature")) return await webhook(req);
     const u = new URL(req.url);
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60);
+    const wp = u.pathname.indexOf("/wallet/");
+    if (wp >= 0) return await walletService(walletDeps, req, u.pathname.slice(wp + 8));
     if (req.method === "GET") {
       const a = u.searchParams.get("a");
       if (a === "rescue") { await rescue(); return json({ ok: true }); }   // the regular check, every 5 minutes (rescue.yml), still at most once a minute
       if (a === "menu") { await rescue().catch((e) => console.error("rescue", e)); return await menu(); }
       if (a === "status") return await status(s(u.searchParams.get("id"), 40));
+      if (a === "pass") return await walletPass(walletDeps, s(u.searchParams.get("code"), 12));
+      if (a === "walletcsr") return await walletCsr(walletDeps);
       if (a === "pic") return await webPic();
       if (a === "dep") return await depPay(s(u.searchParams.get("id"), 30), s(u.searchParams.get("k"), 40));
       return fail("unknown", 404);
